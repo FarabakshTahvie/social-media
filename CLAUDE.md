@@ -1,0 +1,71 @@
+# Slidegen — راهنمای Claude Code
+
+این فایل را هر بار قبل از کار بخوان، بعد **`STATUS.md`** را (کجای کار هستیم). جزئیات هر فاز در `docs/phases/` است. **آخر هر سشن STATUS.md را به‌روز و commit کن.**
+
+## پروژه چیست
+یک سیستم چندایجنتی برای **جستجو، پژوهش، سناریو‌نویسی و ساخت اسلاید/کاروسل (خروجی PNG)** با پنل شخصی. کاربر فقط یک نفر است (مالک). ایجنت‌ها با LangGraph اجرا می‌شوند و همه‌ی مدل‌ها و کلیدها از دیتابیس و پنل مدیریت می‌شوند.
+
+**خارج از دامنه (نساز):** ساخت/ادیت ویدیو، تولید صوت و موزیک. تصویر فقط از Firecrawl می‌آید.
+
+## استک
+Python 3.13 · uv · Django 6.1 · DRF · **htmx + django-htmx** (پنل) · LangGraph · PostgreSQL 17 · OpenAI SDK (Claude و DeepSeek، `base_url` را کاربر می‌گذارد) · google-genai (Gemini، AI Studio) · Tavily · Firecrawl · Pillow · Playwright.
+رابط کاربری: Tailwind + daisyUI + فونت وزیرمتن + htmx + marked + DOMPurify + highlight.js، **همه از CDN با نسخه‌ی pin‌شده** (نه self-host).
+
+## دستورها
+```bash
+make up        # Postgres
+make migrate
+make run       # http://127.0.0.1:8000/panel/  و /admin/
+make test      # pytest
+make lint      # ruff
+uv run python manage.py doctor        # سلامت محیط
+uv run python manage.py seed_models   # مدل‌ها و پروفایل‌های پیش‌فرض (کلید نمی‌سازد)
+```
+تست‌ها باید روی Postgres هم سبز باشند. برای اجرای سریع می‌شود `DATABASE_URL=sqlite:///:memory:` گذاشت (تنظیمات برای SQLite از فایل WAL با busy-timeout استفاده می‌کند چون گره‌های موازی هم‌زمان می‌نویسند).
+
+## ساختار
+```
+config/            تنظیمات، urls
+apps/core/         رمزنگاری، دستور doctor
+apps/llm/          Provider, ApiKey, LLMModel, Profile, router, adapters, structured output
+apps/services/     ServiceKey (Tavily/Firecrawl) و کلاینت‌ها
+apps/workflows/    Run/Event، workspace فایل، assetها، image_finder، حلقه‌ی ایجنت، ابزارها، رندر، گراف‌ها، runner
+apps/panel/        پنل (view + قالب htmx) و API (DRF)
+tests/
+```
+
+## قوانین سخت (نقض هرکدام باگ است)
+1. **هر تماس LLM فقط از `apps.llm.router.generate`** (یا `generate_model` / `run_agent` که از آن استفاده می‌کنند). مستقیم `openai` یا `genai` را در کد برنامه صدا نزن (به‌جز آداپترها و `keytest`).
+2. **کلید API هرگز** در لاگ، `RunEvent`، `LLMCall.request`، پاسخ API، پیام خطا، prompt یا قالب نیاید. روی فیلد `secret` فیلتر SQL نزن (Fernet غیرقطعی است). در UI فقط `masked`.
+3. **فایل فقط از `Workspace`** و ابزارهای `fs_*`. مسیر مطلق و `..` ممنوع. نوشتن فقط داخل scope هر ایجنت.
+4. **تصویر فقط با `asset_id` جابه‌جا می‌شود.** بایت و base64 تصویر نباید در state گراف، `RunEvent`، یا تاریخچه‌ی پیام‌ها بماند (فقط درون یک تماس vision).
+5. **تصویر فقط از Firecrawl** و فقط از مسیر `image_finder` (یا ابزارهای `image_search`/`asset_download`). دانلود فقط با `register_image` (SSRF guard، سقف حجم، Pillow).
+6. نام و `model_id` مدل‌ها **داده‌اند** (جدول `LLMModel`) نه ثابت در کد. فقط `seed.py` مقدار پیش‌فرض دارد.
+7. همه‌چیز **sync** است (نودهای LangGraph هم). async اضافه نکن مگر فاز بگوید.
+8. خروجی ساختاریافته‌ی LLM فقط با `generate_model` (JSON + validate + repair) تا روی همه‌ی providerها کار کند.
+9. قالب‌های پنل: متن مدل را فقط به‌صورت متن (auto-escape) در `[data-md]` بگذار؛ `|safe` روی داده‌ی مدل/کاربر ممنوع.
+10. **رندر:** CDN فقط از `RENDER_ALLOWED_HOSTS` با نسخه‌ی pin‌شده (هرگز `latest`)؛ تصویر در اسلاید **فقط محلی** (`assets/img_*.jpg`)؛ هر درخواست رندر از `render_policy.decide()` می‌گذرد. آدرس خصوصی/loopback همیشه بسته است.
+11. **Orchestrator ویرایش نمی‌کند**؛ می‌بیند (`slide_card`/`view_slide`) و `delegate_edit` می‌دهد. تصمیم درباره‌ی یک اسلاید بدون دیدنش ممنوع است.
+12. **Builderها یک `DesignSpec` مشترک دارند** (`slide-kit/design.css`)؛ رنگ/فونت جدید نسازند. اسلایدی که رندر شده ولی مشکل دارد `needs_attention` است، نه ok.
+13. **اسکیل:** نسخه‌ی تاییدشده تغییرناپذیر است؛ هر تغییر یک نسخه‌ی draft جدید و تایید کاربر. ساخت اسکیل فقط با `SkillInterview` معتبر (مصاحبه‌ی قبلی). SVG لوگو همیشه `sanitize_svg`.
+14. **`effort` متن آزاد است** و فقط از `LLMModel.effort_template` به پارامتر تبدیل می‌شود؛ نام پارامتر هر provider را در کد ثابت نکن.
+15. هر قابلیت جدید با تست رفتاری. بدون تست، کار تمام نشده است.
+
+## روش کار
+1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.
+2. فاز را به ترتیب انجام بده؛ تا معیار پذیرشِ فاز قبل سبز نشده فاز بعد را شروع نکن.
+3. کد داخل اسناد **مرجع تست‌شده** است؛ می‌توانی عیناً بگیری و در صورت نیاز بهتر کنی، ولی تست‌های همان فاز باید سبز بمانند.
+4. هر فاز را با commit جدا ببند (`phase-N: ...`). migrationها را commit کن.
+5. جایی که سند «تصمیم باز» دارد، بپرس؛ حدس نزن.
+6. بعد از هر فاز: `make lint && make test && uv run python manage.py doctor`.
+
+## دام‌های شناخته‌شده
+- کش پرامپت وابسته به کلید/حساب است. در حلقه‌ی ایجنت کلید `smart` برای هر (run, agent, step) چسبنده است؛ این را با چرخش دستی کلیدها خراب نکن.
+- `view_image` پیکسل را فقط برای یک نوبت می‌دهد (`strip_old_images`)؛ تصویر همیشه آخرین پیام است، پس این کار کش متنی را خراب نمی‌کند (فاز ۵ و معماری). تصویر را وسط تاریخچه درج نکن.
+- نوشتن/خواندن بزرگ‌تر از `WORKSPACE_MAX_TEXT_BYTES` (پیش‌فرض ۲۰۰KB) رد می‌شود؛ فقط حفاظت است.
+- Gemini 3.5+: پارامترهای `temperature/top_p/top_k` رد می‌شوند → `LLMModel.blocked_params`.
+- Gemini 3 در function calling به `thought_signature` نیاز دارد → در `provider_data` ذخیره و برگردانده می‌شود.
+- DeepSeek با thinking + tools باید `reasoning_content` را برگرداند (فلگ `Provider.echo_reasoning_content`).
+- `model_id` دیپ‌سیک بین نسخه‌های مستندات فرق دارد (`deepseek-flash` / `deepseek-v4-flash`) → قبل از تکیه، با کلید واقعی امتحان کن.
+- `PostgresSaver` نیاز دارد کانکشن‌ها `autocommit=True` و `row_factory=dict_row` باشند.
+- Chromium در بعضی محیط‌ها نصب نمی‌شود؛ منطق سیاست شبکه‌ی رندر تست شده ولی اتصال Playwright باید روی ماشین خودت تست شود (فاز ۸).

@@ -1,0 +1,41 @@
+[project]
+name = "agenticcontentcreator"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "cryptography>=51.0.1",
+    "django>=6.1,<6.2",
+    "django-environ>=0.14.0",
+    "django-htmx>=1.29.0",
+    "djangorestframework>=3.18.3",
+    "drf-spectacular>=0.30.0",
+    "firecrawl-py>=4.60.0",
+    "google-genai>=3.7.0",
+    "httpx>=0.29.0",
+    "langgraph>=1.2.25",
+    "langgraph-checkpoint-postgres>=3.2.1",
+    "openai>=3.63.0",
+    "pillow>=13.0.0",
+    "playwright>=1.65.3",
+    "psycopg[binary,pool]>=3.3.9",
+    "pydantic>=2.14.4",
+    "tavily-python>=0.8.5",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "DJ"]
+ignore = ["E501", "DJ008"]  # formatter خطوط را می‌شکند؛ __str__ برای مدل‌های لاگ اختیاری است
