@@ -1,0 +1,193 @@
+"""Tool loop for agents: routes every turn through apps.llm.router.generate.
+
+Supports:
+  * typed tool arguments via Pydantic (ToolSpec)
+  * tool errors returned as text to the model (never crashing the loop)
+  * ToolOutput.images attached ONLY for the next turn (and stripped on subsequent turns
+    without mutating earlier prefix messages, preserving provider prompt caches)
+  * RunEvent logging (llm, tool_call, tool_result)
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from pydantic import BaseModel, ValidationError
+
+from apps.llm import router
+from apps.workflows.assets import image_data_url
+from apps.workflows.events import emit
+from apps.workflows.workspace import Workspace, WorkspaceError
+
+
+@dataclass
+class Ctx:
+    run_id: object
+    agent: str
+    workspace: Workspace
+    extra: dict = field(default_factory=dict)
+
+
+@dataclass
+class ToolOutput:
+    text: str
+    images: list[Path] = field(default_factory=list)
+
+
+@dataclass
+class ToolSpec:
+    name: str
+    description: str
+    args: type[BaseModel]
+    fn: Callable
+
+    def schema(self) -> dict:
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": self.args.model_json_schema(),
+            },
+        }
+
+
+@dataclass
+class AgentResult:
+    text: str
+    steps: int
+    stopped: str  # 'final' | 'max_steps'
+    tokens: dict[str, int] = field(default_factory=dict)
+
+
+def _strip_old_images(messages: list[dict]) -> list[dict]:
+    """Replace image parts in earlier turns with a fixed text marker, leaving the prefix stable."""
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if isinstance(c, list) and any(
+            isinstance(p, dict) and p.get("type") == "image_url" for p in c
+        ):
+            new_parts = [
+                {"type": "text", "text": "[تصویر حذف شد]"}
+                if isinstance(p, dict) and p.get("type") == "image_url"
+                else p
+                for p in c
+            ]
+            out.append({**m, "content": new_parts})
+        else:
+            out.append(m)
+    return out
+
+
+def run_agent(
+    *,
+    ctx: Ctx,
+    profile: str,
+    system: str,
+    task: str,
+    tools: list[ToolSpec],
+    history: list[dict] | None = None,
+    max_steps: int = 12,
+    generate=None,
+    effort: str = "",
+) -> AgentResult:
+    generate = generate or ctx.extra.get("generate") or router.generate
+    tool_map = {t.name: t for t in tools}
+    tool_schemas = [t.schema() for t in tools] or None
+    messages: list[dict] = [{"role": "system", "content": system}]
+    if history:
+        messages.extend(history)
+    messages.append({"role": "user", "content": task})
+
+    totals = {"input": 0, "output": 0, "reasoning": 0, "cached": 0}
+    pending_images: list[Path] = []
+    last_text = ""
+
+    for step in range(1, max_steps + 1):
+        call_messages = list(messages)
+        if pending_images:
+            # Strip any older images from the prefix and attach current turn images as the LAST message.
+            call_messages = _strip_old_images(call_messages)
+            parts: list[dict] = [{"type": "text", "text": "Attached images (this turn only):"}]
+            for p in pending_images:
+                parts.append({"type": "image_url", "image_url": {"url": image_data_url(p)}})
+            call_messages.append({"role": "user", "content": parts})
+            pending_images = []
+
+        res = generate(
+            profile,
+            call_messages,
+            tools=tool_schemas,
+            run_id=ctx.run_id,
+            agent=ctx.agent,
+            effort=effort,
+        )
+        # Keep the non-image prefix messages append-only; if we injected a transient image turn,
+        # record a fixed placeholder once so subsequent turns keep an identical prefix.
+        if len(call_messages) > len(messages):
+            messages.append({"role": "user", "content": "[تصویر حذف شد]"})
+
+        u = res.usage
+        totals["input"] += u.input_tokens
+        totals["output"] += u.output_tokens
+        totals["reasoning"] += u.reasoning_tokens
+        totals["cached"] += u.cached_tokens
+
+        last_text = res.text or ""
+        emit(
+            ctx.run_id,
+            "llm",
+            agent=ctx.agent,
+            llm_call_id=res.call_id,
+            text=last_text[:4000],
+            tool_calls=[c.name for c in res.tool_calls],
+        )
+
+        assistant_msg = res.assistant_message or {"role": "assistant", "content": res.text or None}
+        messages.append(assistant_msg)
+
+        if not res.tool_calls:
+            return AgentResult(text=last_text, steps=step, stopped="final", tokens=totals)
+
+        for tc in res.tool_calls:
+            emit(ctx.run_id, "tool_call", agent=ctx.agent, tool=tc.name, args=tc.arguments)
+            spec = tool_map.get(tc.name)
+            if spec is None:
+                out_text = f"ERROR: unknown tool {tc.name}"
+                ok = False
+            else:
+                try:
+                    parsed = spec.args.model_validate(tc.arguments)
+                    result = spec.fn(ctx, parsed)
+                    if not isinstance(result, ToolOutput):
+                        result = ToolOutput(str(result))
+                    out_text = result.text
+                    ok = not out_text.startswith("ERROR:")
+                    if result.images:
+                        pending_images.extend(result.images)
+                except (ValidationError, WorkspaceError) as exc:
+                    out_text = f"ERROR: {exc}"
+                    ok = False
+                except Exception as exc:  # noqa: BLE001
+                    out_text = f"ERROR: {type(exc).__name__}: {exc}"
+                    ok = False
+
+            emit(
+                ctx.run_id,
+                "tool_result",
+                agent=ctx.agent,
+                tool=tc.name,
+                ok=ok,
+                text=out_text[:4000],
+            )
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tc.id,
+                    "name": tc.name,
+                    "content": out_text,
+                }
+            )
+
+    return AgentResult(text=last_text, steps=max_steps, stopped="max_steps", tokens=totals)
