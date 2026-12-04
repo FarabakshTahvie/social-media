@@ -123,6 +123,7 @@ FIELD_ENCRYPTION_KEY = env("FIELD_ENCRYPTION_KEY", default="")
 LANGGRAPH_CHECKPOINT_URL = env("LANGGRAPH_CHECKPOINT_URL", default=env("DATABASE_URL"))
 LANGGRAPH_CHECKPOINTER = env("LANGGRAPH_CHECKPOINTER", default="postgres")  # 'postgres' | 'memory'
 MEDIA_ROOT = BASE_DIR / "media"  # workspace هر اجرا: media/jobs/<run_id>/
+WORKSPACE_MAX_TEXT_BYTES = env.int("WORKSPACE_MAX_TEXT_BYTES", default=200_000)
 
 # رندر اسلاید: offline | allowlist (پیش‌فرض) | open
 RENDER_NETWORK = env("RENDER_NETWORK", default="allowlist")

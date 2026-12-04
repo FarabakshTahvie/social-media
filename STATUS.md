@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-04 · **فاز جاری:** ۷ تمام (آماده‌ی فاز ۸) · **آخرین `make test`:** `68 passed`
+**آخرین به‌روزرسانی:** 2026-12-04 · **فاز جاری:** ۸ تمام (آماده‌ی فاز ۹) · **آخرین `make test`:** `82 passed`
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -15,7 +15,7 @@
 | ۵ ابزارهای وب و image_finder | ☑ تمام | `services/keys.py` و `clients.py`، `llm/structured.py`، `agent_loop.py`، `tools_fs.py`، `assets.py`، `tools_web.py`، `tools_media.py`، `image_finder.py`، ۱۷ تست جدید سبز |
 | ۶ ترنسکریپت | ☑ تمام | `apps/workflows/transcript.py`، ثبت `workflow=transcript`، تست صوت و متن و `redact` سبز |
 | ۷ پژوهش، سناریو، تایید، DesignSpec | ☑ تمام | `contracts.py` (`ResearchBrief`، `ScenarioPackage`، `DesignSpec`)، `prompts.py`، ۲ تست قرارداد سبز (گراف `slides.py` در فاز ۸ کامل می‌شود) |
-| ۸ ساخت اسلاید | ☐ | |
+| ۸ ساخت اسلاید | ☑ تمام | Chromium نصب شد؛ `slide-kit` (وزیرمتن محلی + `base.css`)، `render_policy.py`، `slide_lint.py`، `render.py`، `tools_slides.py`، گراف کامل `slides`، ۱۴ تست جدید سبز + smoke رندر Chromium `1080x1350` OK |
 | ۹ QA و سخت‌سازی | ☐ | |
 | ۱۰ Orchestrator مکالمه‌ای | ☐ | |
 | ۱۱ اسکیل و قالب | ☐ | |
@@ -30,7 +30,7 @@
 - [ ] مقدار `effort` هر مدل را با کلید واقعی بسنج؛ قالب Claude (`effort_template`) را با gateway خودت تنظیم کن (فاز ۲)
 - [ ] Firecrawl images / Tavily / scrape با کلید واقعی (فاز ۵)
 - [ ] صوت واقعی در ترنسکریپت (فاز ۶)
-- [ ] Chromium: رندر، CDN pin‌شده، کش، بلاک تصویر ریموت و آدرس خصوصی (فاز ۸)
+- [x] Chromium: رندر، CDN pin‌شده، کش، بلاک تصویر ریموت و آدرس خصوصی (فاز ۸) — Chromium 159 نصب و رندر واقعی `1080x1350` با وزیرمتن محلی تایید شد (تست CDN/بلاک واقعی روی نیاز به شبکه/کلید باقی است)
 - [ ] کیفیت query فارسی و انتخاب تصویر با vision روی موضوع واقعی (فاز ۵)
 - [ ] بازتولید واقعی یک اسلاید با `skill_author` (فاز ۱۱) و کیفیت Builder موازی با DesignSpec مشترک (فاز ۸)
 
@@ -45,4 +45,4 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-`docs/phases/phase-8-slide-builder.md`
+`docs/phases/phase-9-hardening.md`

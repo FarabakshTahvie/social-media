@@ -1,0 +1,34 @@
+/* Slide kit: copied into every job as slide-kit/base.css. Builders link it, never edit it.
+   slide-kit/design.css (generated from the approved DesignSpec) overrides the variables below. */
+:root {
+  --w: 1080px; --h: 1350px;
+  --bg: #0f172a; --fg: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --accent-2: #a78bfa;
+  --font-heading: Vazirmatn, sans-serif; --font-body: Vazirmatn, sans-serif;
+  --fs-h1: 84px; --fs-h2: 56px; --fs-body: 40px;
+  --safe: 72px; --gap: 32px; --radius: 28px;
+}
+@font-face { font-family: Vazirmatn; font-weight: 400; src: url("fonts/Vazirmatn-Regular.woff2") format("woff2"); }
+@font-face { font-family: Vazirmatn; font-weight: 700; src: url("fonts/Vazirmatn-Bold.woff2") format("woff2"); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: var(--w); height: var(--h); overflow: hidden; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); line-height: 1.7; }
+.slide { position: relative; width: var(--w); height: var(--h); padding: var(--safe); display: flex; flex-direction: column; gap: var(--gap); }
+.slide h1 { font-family: var(--font-heading); font-size: var(--fs-h1); line-height: 1.25; font-weight: 700; }
+.slide h2 { font-family: var(--font-heading); font-size: var(--fs-h2); line-height: 1.3; font-weight: 700; }
+.slide p  { font-size: var(--fs-body); }
+.slide .muted { color: var(--muted); }
+.slide .accent { color: var(--accent); }
+.slide img.hero { width: 100%; height: 46%; object-fit: cover; border-radius: var(--radius); }
+.slide .bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+.slide .scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.75), rgba(0,0,0,.1) 60%); z-index: 1; }
+.slide .content { position: relative; z-index: 2; }
+.slide .logo { height: 72px; width: auto; }
+/* layout archetypes (the DesignSpec maps scene roles to these) */
+.layout-hero-top { justify-content: flex-start; }
+.layout-text-center { justify-content: center; text-align: center; align-items: center; }
+.layout-split { justify-content: space-between; }
+.layout-full-bleed { justify-content: flex-end; }
+.layout-quote { justify-content: center; }
+.layout-quote p { font-size: calc(var(--fs-body) * 1.4); }
+.layout-cta { justify-content: center; align-items: center; text-align: center; }
+.layout-cta .button { background: var(--accent); color: var(--bg); padding: 24px 56px; border-radius: 999px; font-size: var(--fs-body); font-weight: 700; }
