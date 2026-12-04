@@ -1,1 +1,149 @@
-# Create your models here.
+import uuid
+
+from django.db import models
+
+
+class Run(models.Model):
+    class Status(models.TextChoices):
+        QUEUED = "queued"
+        RUNNING = "running"
+        WAITING = "waiting_input"  # paused on interrupt()
+        DONE = "done"
+        FAILED = "failed"
+        CANCELLED = "cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workflow = models.CharField(max_length=60)
+    title = models.CharField(max_length=200, blank=True)
+    status = models.CharField(max_length=15, choices=Status.choices, default=Status.QUEUED)
+    input = models.JSONField(default=dict)
+    output = models.JSONField(default=dict, blank=True)
+    error = models.TextField(blank=True)
+    token_budget = models.PositiveIntegerField(null=True, blank=True)
+    busy = models.BooleanField(default=False)  # an orchestrator chat turn is running
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def thread_id(self) -> str:  # LangGraph checkpointer thread
+        return str(self.id)
+
+
+class RunEvent(models.Model):
+    """Append-only timeline. Order by id; the panel polls/streams `id > last_id`."""
+
+    run = models.ForeignKey(Run, on_delete=models.CASCADE, related_name="events")
+    type = models.CharField(
+        max_length=30
+    )  # node_start node_end llm tool_call tool_result file render asset interrupt error
+    agent = models.CharField(max_length=60, blank=True)
+    node = models.CharField(max_length=60, blank=True)
+    payload = models.JSONField(default=dict)
+    llm_call_id = models.PositiveIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [models.Index(fields=["run", "id"])]
+
+
+class FileRevision(models.Model):
+    run = models.ForeignKey(Run, on_delete=models.CASCADE, related_name="revisions")
+    path = models.CharField(max_length=300)
+    agent = models.CharField(max_length=60, blank=True)
+    before_sha = models.CharField(max_length=64, blank=True)
+    after_sha = models.CharField(max_length=64)
+    content = models.TextField()  # full text after the change (rollback + diff view)
+    diff = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
+class Asset(models.Model):
+    """An image inside a run's workspace. Agents exchange `asset_id`, never bytes."""
+
+    run = models.ForeignKey(Run, on_delete=models.CASCADE, related_name="assets")
+    asset_id = models.CharField(max_length=20)  # img_ab12cd34
+    path = models.CharField(max_length=300)  # relative to the workspace root
+    sha256 = models.CharField(max_length=64)
+    mime = models.CharField(max_length=40)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    size_bytes = models.PositiveIntegerField()
+    source_url = models.URLField(max_length=1000)
+    page_url = models.URLField(max_length=1000, blank=True)
+    query = models.CharField(max_length=300, blank=True)
+    caption = models.TextField(blank=True)
+    alt = models.CharField(max_length=300, blank=True)
+    meta = models.JSONField(default=dict, blank=True)  # dominant color, luminance, ...
+    found_by = models.CharField(max_length=60, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["run", "asset_id"], name="uniq_run_asset")]
+
+    def brief(self) -> dict:
+        """What agents get to see about an image (text only)."""
+        return {
+            "asset_id": self.asset_id,
+            "path": self.path,
+            "width": self.width,
+            "height": self.height,
+            "aspect": round(self.width / self.height, 3),
+            "caption": self.caption,
+            "alt": self.alt,
+            "page_url": self.page_url,
+            **self.meta,
+        }
+
+
+class RunMessage(models.Model):
+    """The user <-> Orchestrator conversation about a finished run. Text only: images never live here."""
+
+    run = models.ForeignKey(Run, on_delete=models.CASCADE, related_name="messages")
+    role = models.CharField(max_length=10)  # user | assistant
+    content = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
+class Skill(models.Model):
+    """A reusable, versioned style/template package (files live in MEDIA_ROOT/skills/<slug>/vN/)."""
+
+    slug = models.SlugField(unique=True)
+    name = models.CharField(max_length=120)
+    description = models.TextField(
+        blank=True
+    )  # WHEN to use it: this is what the Orchestrator reads
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def current(self):
+        return self.versions.filter(status="approved").order_by("-number").first()
+
+
+class SkillVersion(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft"
+        APPROVED = "approved"
+        REJECTED = "rejected"
+
+    skill = models.ForeignKey(Skill, on_delete=models.CASCADE, related_name="versions")
+    number = models.PositiveIntegerField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    changelog = models.TextField(blank=True)
+    manifest = models.JSONField(default=dict)
+    source_run = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-number"]
+        constraints = [
+            models.UniqueConstraint(fields=["skill", "number"], name="uniq_skill_version")
+        ]

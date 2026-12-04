@@ -1,0 +1,20 @@
+{% extends "panel/base.html" %}
+{% block title %}اجراها{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow mb-4"><div class="card-body">
+  <h2 class="card-title">اجرای جدید</h2>
+  <form class="grid md:grid-cols-4 gap-2" hx-post="{% url 'panel-run-create' %}" hx-target="#run-msg" hx-disabled-elt="find button">
+    <select name="workflow" class="select select-bordered ltr">{% for w in workflows %}<option>{{ w }}</option>{% endfor %}</select>
+    <input name="title" class="input input-bordered" placeholder="عنوان (اختیاری)">
+    <input name="token_budget" type="number" class="input input-bordered" placeholder="سقف توکن (اختیاری)">
+    <button class="btn btn-primary">شروع</button>
+    <textarea name="input" class="textarea textarea-bordered md:col-span-4 ltr font-mono" rows="4">{"topic": "نمونه"}</textarea>
+  </form>
+  <div id="run-msg"></div>
+</div></div>
+<div class="card bg-base-100 shadow"><div class="card-body">
+  <table class="table"><thead><tr><th>عنوان</th><th>workflow</th><th>وضعیت</th><th>زمان</th></tr></thead>
+  <tbody>{% for r in runs %}<tr class="hover"><td><a class="link" href="{% url 'panel-run' r.pk %}\">{{ r.title|default:r.pk|truncatechars:40 }}</a></td>
+    <td class="ltr">{{ r.workflow }}</td><td><span class="badge">{{ r.status }}</span></td><td class="text-xs">{{ r.created_at|date:"m/d H:i" }}</td></tr>{% endfor %}</tbody></table>
+</div></div>
+{% endblock %}

@@ -6,13 +6,19 @@ from django.test import Client
 from apps.llm import router
 from apps.llm.models import ApiKey, LLMModel, Profile, Provider
 from apps.llm.types import ChatResult, Usage
+from apps.workflows import runner
+from apps.workflows.models import Run
 
 pytestmark = pytest.mark.django_db
 HX = {"HTTP_HX_REQUEST": "true"}
 
 
 @pytest.fixture
-def c():
+def c(settings, tmp_path, monkeypatch):
+    settings.LANGGRAPH_CHECKPOINTER = "memory"
+    settings.MEDIA_ROOT = tmp_path
+    monkeypatch.setattr(runner, "_checkpointer", None)
+    monkeypatch.setattr(runner, "start", lambda rid, resume=None: runner.execute(rid, resume))
     call_command("seed_models")
     u = get_user_model().objects.create_user("admin", password="x", is_staff=True)
     client = Client()
@@ -26,6 +32,7 @@ def test_pages_are_staff_only_and_load_htmx_from_cdn(c):
         "/panel/keys/",
         "/panel/models/",
         "/panel/usage/",
+        "/panel/runs/",
     ]:
         assert Client().get(url).status_code == 302
         html = c.get(url).content.decode()
@@ -176,3 +183,76 @@ def test_profile_editor_saves_free_text_effort_and_warns_on_unknown(c):
     c.post(url, {**base, "effort": ""}, **HX)
     first.refresh_from_db()
     assert first.effort == ""
+
+
+def test_run_timeline_poll_approve(c):
+    r = c.post(
+        "/panel/runs/create/", {"workflow": "demo", "title": "t", "input": '{"topic": "x"}'}, **HX
+    )
+    assert r.status_code == 204 and r["HX-Redirect"].startswith("/panel/runs/")
+    run = Run.objects.get()
+    page = c.get(r["HX-Redirect"]).content.decode()
+    assert 'hx-trigger="load"' in page and "every 1s" not in page
+    frag = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
+    assert (
+        "منتظر تایید شماست" in frag and "approve_scenario" in frag and 'hx-swap-oob="true"' in frag
+    )
+    assert "every 1s" not in frag  # paused: polling stops, approval form appears
+    last = frag.split('name="after" value="')[1].split('"')[0]
+    done = c.post(
+        f"/panel/runs/{run.pk}/resume/", {"decision": "approve", "after": last}, **HX
+    ).content.decode()
+    run.refresh_from_db()
+    assert run.status == "done"
+    assert "node_end" in done and "منتظر تایید" not in done
+    # right after resume the response keeps a poller; the NEXT poll sees the final state and stops
+    assert "every 1s" in done
+    after = done.split("?after=")[1].split('"')[0]
+    final = c.get(f"/panel/runs/{run.pk}/events/?after={after}", **HX).content.decode()
+    assert "every 1s" not in final and "منتظر تایید" not in final and ">done<" in final
+    assert c.post(f"/panel/runs/{run.pk}/resume/", {"decision": "approve"}, **HX).status_code == 409
+    bad_json = c.post(
+        "/panel/runs/create/", {"workflow": "demo", "input": "{bad"}, **HX
+    ).content.decode()
+    assert "JSON نامعتبر" in bad_json
+
+
+def test_timeline_shows_image_finder_report(c):
+    from apps.workflows.models import RunEvent
+
+    run = Run.objects.create(workflow="slides", status="done")
+    RunEvent.objects.create(
+        run=run,
+        type="find",
+        agent="image_finder",
+        payload={
+            "key": "s1",
+            "status": "ok",
+            "verified": True,
+            "queries": ["a", "b"],
+            "candidates": 9,
+            "downloaded": 3,
+            "asset_id": "img_ab12cd34",
+            "reason": "clear",
+            "problems": ["x: not an image"],
+        },
+    )
+    RunEvent.objects.create(
+        run=run,
+        type="asset",
+        agent="image_finder",
+        payload={
+            "asset_id": "img_ab12cd34",
+            "path": "assets/img_ab12cd34.jpg",
+            "width": 1600,
+            "height": 1200,
+            "luminance": 0.4,
+            "dominant_hex": "#aa8844",
+            "caption": "c",
+            "page_url": "http://p",
+            "chosen": True,
+        },
+    )
+    html = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
+    assert "image finder" in html and "vision ✓" in html and "candidates 9 → downloaded 3" in html
+    assert "انتخاب‌شده" in html and "not an image" in html

@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from apps.panel import api, views
+from apps.panel import api, api_runs, views
 
 router = DefaultRouter()
 router.register("providers", api.ProviderViewSet)
@@ -10,12 +10,14 @@ router.register("service-keys", api.ServiceKeyViewSet)
 router.register("models", api.LLMModelViewSet)
 router.register("profiles", api.ProfileViewSet)
 router.register("calls", api.LLMCallViewSet)
+router.register("runs", api_runs.RunViewSet)
 
 urlpatterns = [
     # JSON API (DRF): automation, scripts, future clients
     path("api/", include(router.urls)),
     path("api/usage/", api.UsageView.as_view()),
     path("api/playground/", api.PlaygroundView.as_view()),
+    path("media/<uuid:run_id>/<path:path>", api_runs.media),
     # HTML pages + htmx fragments (server-rendered)
     path("", views.playground, name="panel-home"),
     path("playground/", views.playground, name="panel-playground"),
@@ -28,4 +30,10 @@ urlpatterns = [
     path("profiles/<int:pk>/<str:action>/", views.profile_action, name="panel-profile-action"),
     path("usage/", views.usage, name="panel-usage"),
     path("usage/table/", views.usage_table, name="panel-usage-table"),
+    path("runs/", views.runs, name="panel-runs"),
+    path("runs/create/", views.run_create, name="panel-run-create"),
+    path("runs/<uuid:pk>/", views.run_detail, name="panel-run"),
+    path("runs/<uuid:pk>/events/", views.run_events, name="panel-run-events"),
+    path("runs/<uuid:pk>/resume/", views.run_resume, name="panel-run-resume"),
+    path("runs/<uuid:pk>/cancel/", views.run_cancel, name="panel-run-cancel"),
 ]

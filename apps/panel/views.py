@@ -4,6 +4,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from apps.llm import router
@@ -13,6 +14,8 @@ from apps.llm.models import ApiKey, LLMCall, LLMModel, Profile, ProfileStep, Ste
 from apps.panel.forms import ApiKeyForm, ServiceKeyForm, StepForm
 from apps.panel.usage import summarize
 from apps.services.models import ServiceKey
+from apps.workflows import registry, runner
+from apps.workflows.models import Run, RunEvent
 
 
 def staff(view):
@@ -236,3 +239,123 @@ def usage_table(request):
         "panel/_usage.html",
         {"u": summarize(request.GET.get("run_id") or None, int(request.GET.get("days", 7)))},
     )
+
+
+# ----------------------------------------------------------------------- runs
+@staff
+def runs(request):
+    return render(
+        request,
+        "panel/runs.html",
+        {"page": "runs", "runs": Run.objects.all()[:50], "workflows": sorted(_workflows())},
+    )
+
+
+def _workflows():
+    from apps.workflows import graphs  # noqa: F401
+
+    return registry.WORKFLOWS
+
+
+@staff
+@require_POST
+def run_create(request):
+    try:
+        data = json.loads(request.POST.get("input") or "{}")
+    except json.JSONDecodeError as exc:
+        return HttpResponse(f'<div class="alert alert-error">JSON نامعتبر: {exc.msg}</div>')
+    run = Run.objects.create(
+        workflow=request.POST["workflow"],
+        title=request.POST.get("title", ""),
+        input=data,
+        token_budget=request.POST.get("token_budget") or None,
+    )
+    runner.start(run.id)
+    resp = HttpResponse(status=204)
+    resp["HX-Redirect"] = reverse("panel-run", args=[run.pk])
+    return resp
+
+
+@staff
+def run_detail(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    return render(
+        request,
+        "panel/run_detail.html",
+        {
+            "page": "runs",
+            "run": run,
+            "usage": summarize(run_id=run.pk)["total"],
+            "messages": run.messages.all(),
+            "can_chat": run.status == Run.Status.DONE and "scenario" in (run.output or {}),
+        },
+    )
+
+
+def _events_ctx(run, after: int):
+    run.refresh_from_db()
+    events = list(RunEvent.objects.filter(run=run, id__gt=after)[:300])
+    calls = {
+        c.pk: c
+        for c in LLMCall.objects.filter(
+            pk__in=[e.llm_call_id for e in events if e.llm_call_id]
+        ).select_related("model", "key")
+    }
+    for e in events:
+        e.llm = calls.get(e.llm_call_id)
+    interrupt, interrupt_json, interrupt_kind, interrupt_images = None, "", "", []
+    if run.status == Run.Status.WAITING:
+        interrupt = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
+        payload = ((interrupt.payload.get("payload") or [{}])[0]) if interrupt else {}
+        interrupt_kind = payload.get("kind", "")
+        interrupt_images = payload.get("images", [])
+        shown = {
+            k: v for k, v in payload.items() if k != "images"
+        }  # pictures are shown as pictures
+        interrupt_json = json.dumps(shown, ensure_ascii=False, indent=1)
+    return {
+        "run": run,
+        "events": events,
+        "after": events[-1].id if events else after,
+        "interrupt": interrupt,
+        "interrupt_json": interrupt_json,
+        "interrupt_kind": interrupt_kind,
+        "interrupt_images": interrupt_images,
+        "usage": summarize(run_id=run.pk)["total"],
+        "polling": run.status in (Run.Status.QUEUED, Run.Status.RUNNING) or run.busy,
+    }
+
+
+@staff
+def run_events(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    return render(request, "panel/_events.html", _events_ctx(run, int(request.GET.get("after", 0))))
+
+
+@staff
+@require_POST
+def run_resume(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    if run.status != Run.Status.WAITING:
+        return HttpResponse('<div id="slot"></div>', status=409)
+    value = {"approved": request.POST.get("decision") == "approve"}
+    if request.POST.get("scenario", "").strip():
+        try:
+            value["scenario"] = json.loads(request.POST["scenario"])
+        except json.JSONDecodeError as exc:
+            return HttpResponse(
+                f'<div id="slot" class="alert alert-error">JSON نامعتبر: {exc.msg}</div>'
+            )
+    runner.start(run.id, resume=value)
+    return render(
+        request,
+        "panel/_events.html",
+        {**_events_ctx(run, int(request.POST.get("after", 0))), "polling": True},
+    )
+
+
+@staff
+@require_POST
+def run_cancel(request, pk):
+    Run.objects.filter(pk=pk).exclude(status__in=["done", "failed"]).update(status="cancelled")
+    return HttpResponse(status=204)

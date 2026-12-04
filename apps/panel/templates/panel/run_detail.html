@@ -1,0 +1,20 @@
+{% extends "panel/base.html" %}
+{% block title %}اجرا {{ run.workflow }}{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center gap-3 mb-3">
+  <h1 class="text-xl font-bold ltr">{{ run.workflow }}</h1><span class="opacity-70">{{ run.title }}</span>
+  <span id="run-status" class="badge badge-lg">{{ run.status }}</span>
+  <button class="btn btn-sm btn-error btn-outline mr-auto" hx-post="{% url 'panel-run-cancel' run.pk %}" hx-confirm="اجرا لغو شود؟" hx-swap="none">لغو</button>
+</div>
+<div id="run-usage" class="stats shadow bg-base-100 w-full mb-4 ltr">
+  <div class="stat py-2"><div class="stat-title">LLM calls</div><div class="stat-value text-2xl">{{ usage.calls }}</div></div>
+  <div class="stat py-2"><div class="stat-title">input tokens</div><div class="stat-value text-2xl">{{ usage.input }}</div></div>
+  <div class="stat py-2"><div class="stat-title">output tokens</div><div class="stat-value text-2xl">{{ usage.output }}</div><div class="stat-desc">reasoning {{ usage.reasoning }} · cached {{ usage.cached }}</div></div>
+  <div class="stat py-2"><div class="stat-title">cost (est.)</div><div class="stat-value text-2xl">${{ usage.cost_usd|floatformat:4 }}</div></div>
+</div>
+{% if run.error %}<div class="alert alert-error mb-3 ltr">{{ run.error }}</div>{% endif %}
+<div id="timeline" class="space-y-2">
+  <!-- Self-replacing poller: each response = new events + the next poller (or nothing when the run ended). -->
+  <div id="slot" hx-get="{% url 'panel-run-events' run.pk %}?after=0" hx-trigger="load" hx-swap="outerHTML"></div>
+</div>
+{% endblock %}
