@@ -1,0 +1,11 @@
+{% extends "panel/base.html" %}
+{% block title %}مصرف{% endblock %}
+{% block content %}
+<div class="flex gap-2 mb-3 items-center">
+  <select name="days" class="select select-bordered" hx-get="{% url 'panel-usage-table' %}" hx-target="#usage" hx-trigger="change">
+    <option value="1">۱ روز</option><option value="7" selected>۷ روز</option><option value="30">۳۰ روز</option>
+  </select>
+  <span class="loading loading-spinner htmx-indicator"></span>
+</div>
+<div id="usage" hx-get="{% url 'panel-usage-table' %}" hx-trigger="load, every 10s [document.activeElement.tagName!='SELECT']"></div>
+{% endblock %}

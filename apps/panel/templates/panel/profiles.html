@@ -1,0 +1,18 @@
+{% extends "panel/base.html" %}
+{% block title %}مدل‌ها و پروفایل‌ها{% endblock %}
+{% block content %}
+<div class="alert alert-info mb-4 text-sm">هر <b>پروفایل</b> یک نقش است (مثلاً <span class="ltr">transcript</span>) با فهرست مرتب‌شده‌ی مدل‌ها. اگر یک مدل خطا بدهد، قانون همان گام تعیین می‌کند چه شود: کلید بعدی، مدل بعدی، تلاش دوباره یا توقف.</div>
+{% for ctx in ctxs %}{% include "panel/_profile.html" with p=ctx.p steps=ctx.steps models=ctx.models error="" %}{% endfor %}
+<div class="card bg-base-100 shadow mt-6"><div class="card-body">
+  <h2 class="card-title">همه‌ی مدل‌ها</h2>
+  <div class="overflow-x-auto"><table class="table table-sm ltr">
+    <thead><tr><th>name</th><th>provider</th><th>model_id</th><th>vision</th><th>blocked params</th><th>$ in/out per 1M</th><th></th></tr></thead>
+    <tbody>{% for m in all_models %}<tr>
+      <td>{{ m.display_name }}</td><td>{{ m.provider.slug }}</td><td class="font-mono">{{ m.model_id }}</td>
+      <td>{{ m.supports_vision|yesno:"✓,—" }}</td><td>{{ m.blocked_params|join:", "|default:"—" }}</td>
+      <td>{{ m.price_in_per_m|default:"—" }} / {{ m.price_out_per_m|default:"—" }}</td>
+      <td><a class="btn btn-xs" href="/admin/llm/llmmodel/{{ m.pk }}/change/">ویرایش</a></td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="text-xs opacity-70">مدل‌ها و provider جدید را از ادمین اضافه کنید؛ شناسه‌ی مدل (model_id) داده است نه کد ثابت.</p>
+</div></div>
+{% endblock %}

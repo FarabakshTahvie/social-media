@@ -1,0 +1,16 @@
+<dialog class="modal modal-open" id="call-modal">
+  <div class="modal-box w-11/12 max-w-5xl">
+    <h3 class="font-bold text-lg ltr">{{ call.model.display_name }} · {{ call.key.label }} · attempt {{ call.attempt }}{% if call.effort %} · effort {{ call.effort }}{% endif %}</h3>
+    <p class="text-sm opacity-70 ltr">{{ call.created_at|date:"Y-m-d H:i:s" }} · {{ call.latency_ms }}ms ·
+      in {{ call.input_tokens }} / out {{ call.output_tokens }} / reasoning {{ call.reasoning_tokens }} / cached {{ call.cached_tokens }}
+      {% if call.cost_usd %}· ${{ call.cost_usd }}{% endif %}</p>
+    {% if not call.ok %}<div class="alert alert-warning my-2 ltr">{{ call.error_kind }} {{ call.http_status|default:"" }} → {{ call.action }}: {{ call.error_message }}</div>{% endif %}
+    <div role="tablist" class="tabs tabs-lift mt-3">
+      <input type="radio" name="t" class="tab" aria-label="Request" checked>
+      <div class="tab-content bg-base-100 p-3 overflow-auto max-h-[60vh]"><pre><code class="language-json">{{ request_json }}</code></pre></div>
+      <input type="radio" name="t" class="tab" aria-label="Response">
+      <div class="tab-content bg-base-100 p-3 overflow-auto max-h-[60vh]"><pre><code class="language-json">{{ response_json }}</code></pre></div>
+    </div>
+    <div class="modal-action"><button class="btn" onclick="document.getElementById('call-modal').remove()">بستن</button></div>
+  </div>
+</dialog>

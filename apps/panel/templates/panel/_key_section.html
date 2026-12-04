@@ -1,0 +1,12 @@
+<div class="card bg-base-100 shadow mb-4">
+  <div class="card-body">
+    <h2 class="card-title">{{ title }}</h2>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead><tr><th>{% if kind == "llm" %}ارائه‌دهنده{% else %}سرویس{% endif %}</th><th>برچسب</th><th>کلید</th><th>وضعیت</th><th>اولویت</th><th>آخرین استفاده</th><th></th></tr></thead>
+        <tbody id="rows-{{ kind }}">{% for k in rows %}{% include "panel/_key_row.html" %}{% endfor %}</tbody>
+      </table>
+    </div>
+    {% include "panel/_key_form.html" %}
+  </div>
+</div>

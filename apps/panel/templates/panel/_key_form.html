@@ -1,0 +1,8 @@
+<form id="key-form-{{ kind }}" class="grid grid-cols-2 md:grid-cols-5 gap-2 items-start"
+      hx-post="{% url 'panel-key-create' kind %}" hx-target="#rows-{{ kind }}" hx-swap="beforeend"
+      hx-disabled-elt="find button" hx-on:key-created="this.reset()">
+  {% for f in form %}
+    <div>{{ f }}{% for e in f.errors %}<div class="text-error text-xs mt-1">{{ e }}</div>{% endfor %}</div>
+  {% endfor %}
+  <button class="btn btn-primary">افزودن</button>
+</form>

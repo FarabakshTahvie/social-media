@@ -1,0 +1,20 @@
+<tr id="key-{{ kind }}-{{ k.pk }}">
+  <td class="ltr">{% if kind == "llm" %}{{ k.provider.slug }}{% else %}{{ k.service }}{% endif %}</td>
+  <td class="ltr">{{ k.label }}</td>
+  <td class="ltr font-mono">{{ k.masked }}</td>
+  <td>
+    <span class="badge {% if k.status == 'ok' %}badge-success{% elif k.status == 'cooldown' %}badge-warning{% else %}badge-error{% endif %}">{{ k.status }}</span>
+    {% if k.cooldown_until %}<div class="text-xs opacity-70 ltr">تا {{ k.cooldown_until|date:"H:i:s" }}</div>{% endif %}
+    {% if k.last_error %}<div class="text-xs text-error ltr max-w-56 truncate" title="{{ k.last_error }}">{{ k.last_error }}</div>{% endif %}
+    {% if result %}<div class="text-xs ltr {% if result.ok %}text-success{% else %}text-error{% endif %}">
+      {% if result.ok %}OK · {{ result.model }} · {{ result.tokens }} tokens{% else %}{{ result.kind|default:"" }} {{ result.error }}{% endif %}</div>{% endif %}
+  </td>
+  <td>{{ k.priority }}</td>
+  <td class="text-xs">{{ k.last_used_at|date:"m/d H:i"|default:"—" }}</td>
+  <td class="whitespace-nowrap">
+    <button class="btn btn-xs" hx-post="{% url 'panel-key-action' kind k.pk 'test' %}" hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="this">تست</button>
+    <button class="btn btn-xs" hx-post="{% url 'panel-key-action' kind k.pk 'reset' %}" hx-target="closest tr" hx-swap="outerHTML">ریست</button>
+    <button class="btn btn-xs" hx-post="{% url 'panel-key-action' kind k.pk 'toggle' %}" hx-target="closest tr" hx-swap="outerHTML">{% if k.status == 'disabled' %}فعال{% else %}غیرفعال{% endif %}</button>
+    <button class="btn btn-xs btn-error btn-outline" hx-post="{% url 'panel-key-action' kind k.pk 'delete' %}" hx-target="closest tr" hx-swap="outerHTML" hx-confirm="این کلید حذف شود؟">حذف</button>
+  </td>
+</tr>

@@ -1,0 +1,11 @@
+<div class="stats shadow bg-base-100 w-full mb-4 ltr">
+  <div class="stat"><div class="stat-title">calls</div><div class="stat-value">{{ u.total.calls }}</div><div class="stat-desc">{{ u.total.ok }} ok</div></div>
+  <div class="stat"><div class="stat-title">input</div><div class="stat-value">{{ u.total.input }}</div></div>
+  <div class="stat"><div class="stat-title">output</div><div class="stat-value">{{ u.total.output }}</div><div class="stat-desc">reasoning {{ u.total.reasoning }} · cached {{ u.total.cached }}</div></div>
+  <div class="stat"><div class="stat-title">cost (est.)</div><div class="stat-value">${{ u.total.cost_usd|floatformat:4 }}</div></div>
+</div>
+<div class="grid md:grid-cols-3 gap-4">
+{% include "panel/_usage_table.html" with title="هر مدل" rows=u.by_model f="model__display_name" %}
+{% include "panel/_usage_table.html" with title="هر کلید" rows=u.by_key f="key__label" %}
+{% include "panel/_usage_table.html" with title="هر پروفایل" rows=u.by_profile f="profile" %}
+</div>
