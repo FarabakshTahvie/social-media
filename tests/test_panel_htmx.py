@@ -256,3 +256,46 @@ def test_timeline_shows_image_finder_report(c):
     html = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
     assert "image finder" in html and "vision ✓" in html and "candidates 9 → downloaded 3" in html
     assert "انتخاب‌شده" in html and "not an image" in html
+
+
+def test_skills_page_approve_and_logo_upload(c):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.workflows import skills
+
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
+    v1 = skills.create_skill(
+        "partners",
+        "Partners",
+        "partner grid",
+        templates={
+            "p": {
+                "html": '<html lang="fa" dir="rtl"><body>{% for l in logos %}<img src="{{ assets|get:l.key }}">{% endfor %}</body></html>',
+                "data": {"logos": [{"key": "acme", "name": "Acme"}]},
+                "slots": [],
+            }
+        },
+        assets={"acme": {"filename": "acme.svg", "bytes": svg, "label": "Acme"}},
+        design={},
+        interview={"liked": "nice", "keep": ["grid"], "vary": []},
+    )
+    assert "/panel/skills/" in c.get("/panel/skills/").content.decode()
+    # Approve v1 via panel
+    r = c.post(f"/panel/skills/partners/v{v1.number}/approved/", **HX)
+    assert r.status_code == 200 and "approved" in r.content.decode()
+    v1.refresh_from_db()
+    assert v1.status == "approved"
+    # Upload new logo -> creates draft v2 with updated data
+    up = SimpleUploadedFile("gamma.svg", svg, content_type="image/svg+xml")
+    r2 = c.post(
+        "/panel/skills/partners/logo/",
+        {"file": up, "key": "gamma", "name": "Gamma", "template": "p"},
+        **HX,
+    )
+    assert r2.status_code == 200 and "v2" in r2.content.decode() and "draft" in r2.content.decode()
+    # Serve asset safely with nosniff + sandbox CSP
+    fresp = c.get("/panel/skills/partners/v2/files/assets/gamma.svg")
+    assert fresp.status_code == 200 and fresp["X-Content-Type-Options"] == "nosniff"
+    assert "sandbox" in fresp["Content-Security-Policy"]
+    # Path traversal refused
+    assert c.get("/panel/skills/partners/v2/files/../../etc/passwd").status_code == 404

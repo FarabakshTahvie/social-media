@@ -1,0 +1,28 @@
+<div id="skill-{{ sk.slug }}" class="card bg-base-100 shadow mb-4"><div class="card-body gap-3">
+  <div class="flex items-baseline gap-3 flex-wrap"><h2 class="card-title">{{ sk.name }}</h2><span class="badge badge-outline ltr">{{ sk.slug }}</span></div>
+  <p class="text-sm">{{ sk.description }}</p>
+  {% if error %}<div class="alert alert-error text-sm">{{ error }}</div>{% endif %}
+  {% for v in versions %}
+  <div class="border border-base-300 rounded-box p-3 grid gap-2">
+    <div class="flex items-center gap-2 flex-wrap">
+      <b class="ltr">v{{ v.number }}</b>
+      <span class="badge {% if v.status == 'approved' %}badge-success{% elif v.status == 'draft' %}badge-warning{% else %}badge-error{% endif %}">{{ v.status }}</span>
+      <span class="text-xs opacity-70">{{ v.changelog }}</span>
+      {% if v.status == 'draft' %}<span class="mr-auto"></span>
+        <button class="btn btn-xs btn-success" hx-post="{% url 'panel-skill-action' sk.slug v.number 'approved' %}" hx-target="#skill-{{ sk.slug }}" hx-swap="outerHTML">تایید</button>
+        <button class="btn btn-xs btn-outline" hx-post="{% url 'panel-skill-action' sk.slug v.number 'rejected' %}" hx-target="#skill-{{ sk.slug }}" hx-swap="outerHTML">رد</button>{% endif %}
+    </div>
+    <div class="flex gap-3 flex-wrap">
+      {% for t in v.manifest.templates %}{% if t.example %}<figure><img class="h-40 rounded border" src="{% url 'panel-skill-file' sk.slug v.number t.example %}" alt="{{ t.name }}"><figcaption class="text-xs ltr">{{ t.name }}</figcaption></figure>{% endif %}{% endfor %}
+      {% for key, a in v.manifest.assets.items %}<figure class="text-center"><img class="h-12 rounded border bg-white p-1" src="{% url 'panel-skill-file' sk.slug v.number a.file %}" alt="{{ a.label }}"><figcaption class="text-xs ltr">{{ key }}</figcaption></figure>{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  <form class="grid md:grid-cols-5 gap-2 items-end" hx-post="{% url 'panel-skill-logo' sk.slug %}" hx-target="#skill-{{ sk.slug }}" hx-swap="outerHTML" hx-encoding="multipart/form-data" hx-disabled-elt="find button">
+    <input type="file" name="file" accept=".svg,.png,.jpg,.jpeg,.webp" class="file-input file-input-bordered file-input-sm md:col-span-2" required>
+    <input name="key" class="input input-sm input-bordered ltr" placeholder="key (acme_corp)" required>
+    <input name="name" class="input input-sm input-bordered" placeholder="نام شرکت" required>
+    <select name="template" class="select select-sm select-bordered ltr"><option value="">(فقط فایل)</option>{% for t in templates %}<option value="{{ t.name }}">{{ t.name }}</option>{% endfor %}</select>
+    <button class="btn btn-sm btn-primary md:col-span-5">افزودن لوگو (نسخه‌ی جدید به‌صورت پیش‌نویس)</button>
+  </form>
+</div></div>

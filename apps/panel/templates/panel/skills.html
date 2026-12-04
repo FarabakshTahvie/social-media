@@ -1,0 +1,6 @@
+{% extends "panel/base.html" %}
+{% block title %}اسکیل‌ها{% endblock %}
+{% block content %}
+<div class="alert alert-info mb-4 text-sm">اسکیل = قالب و سبکی که از اسلایدهای خوب ساخته شده (قالب HTML + داده + لوگوها + نمونه‌ی مرجع). برای ساختن، در صفحه‌ی یک اجرای تمام‌شده به Orchestrator بگویید «این اسلایدها را به‌عنوان قالب ذخیره کن»؛ اول چند سؤال می‌پرسد. نسخه‌ی تاییدشده تغییر نمی‌کند؛ هر تغییر یک <b>پیش‌نویس</b> جدید است که شما تایید می‌کنید.</div>
+{% for it in items %}{% include "panel/_skill.html" with sk=it.sk versions=it.versions templates=it.templates error="" %}{% empty %}<div class="opacity-70">هنوز اسکیلی نیست.</div>{% endfor %}
+{% endblock %}

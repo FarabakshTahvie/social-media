@@ -10,9 +10,10 @@ import re
 from django.conf import settings
 from pydantic import BaseModel, Field
 
-from apps.workflows import image_finder, prompts, runner
+from apps.workflows import image_finder, prompts, runner, skills
 from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec, run_agent
-from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage
+from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage, Skill
+from apps.workflows.skill_author import SkillInterview
 from apps.workflows.tools_media import LOOK_TOOL
 from apps.workflows.tools_slides import SLIDE_TOOLS, contact_sheet, slide_status
 from apps.workflows.workspace import SCOPES, Workspace, WorkspaceError
@@ -231,6 +232,179 @@ def delegate_edit(ctx: Ctx, a: EditArgs) -> ToolOutput:
     )
 
 
+class SkillArgs(BaseModel):
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,40}$")
+    version: str = Field(
+        "latest", description="'latest' (newest approved) or a number to pin, e.g. 2"
+    )
+
+
+class UseTemplateArgs(SkillArgs):
+    scene: str = SCENE_ID
+    template: str
+    data: dict = Field(
+        default_factory=dict, description="Slot values; anything omitted uses the skill's defaults"
+    )
+    preview: bool = Field(
+        False, description="Allow a DRAFT (unapproved) version, only to show the user"
+    )
+
+
+class CreateSkillArgs(BaseModel):
+    scenes: list[str] = Field(min_length=1, description="Scene ids of the slides the user liked")
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,40}$")
+    name: str
+    description: str = Field(description="WHEN to use this skill (what future requests it fits)")
+    interview: SkillInterview
+
+
+class UpgradeOp(BaseModel):
+    op: str = Field(
+        pattern="^(add_logo_from_asset|append_data|set_data|remove_asset|edit_template)$"
+    )
+    key: str = ""
+    name: str = ""
+    asset_id: str = ""
+    template: str = ""
+    path: str = "logos"
+    value: object = None
+    old: str = ""
+    new: str = ""
+
+
+class UpgradeArgs(BaseModel):
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,40}$")
+    note: str = Field(description="One line for the changelog, e.g. 'added Gamma as a partner'")
+    ops: list[UpgradeOp] = Field(min_length=1)
+
+
+def list_skills(ctx: Ctx, a: NoArgs) -> ToolOutput:
+    rows = []
+    for sk in Skill.objects.all():
+        v = sk.current()
+        drafts = list(sk.versions.filter(status="draft").values_list("number", flat=True))
+        rows.append(
+            {
+                "slug": sk.slug,
+                "name": sk.name,
+                "use_when": sk.description,
+                "current_version": v.number if v else None,
+                "pending_drafts": drafts,
+                "templates": [
+                    {
+                        "name": t["name"],
+                        "description": t.get("description", ""),
+                        "slots": [x["key"] for x in t.get("slots", [])],
+                    }
+                    for t in (v.manifest["templates"] if v else [])
+                ],
+                "assets": sorted(v.manifest["assets"]) if v else [],
+            }
+        )
+    return ToolOutput(json.dumps(rows, ensure_ascii=False, indent=1) if rows else "no skills yet")
+
+
+def read_skill(ctx: Ctx, a: SkillArgs) -> ToolOutput:
+    try:
+        v = skills.resolve(a.slug, a.version)
+    except skills.SkillError as exc:
+        return ToolOutput(f"ERROR: {exc}")
+    d = skills.version_dir(a.slug, v.number)
+    data = {
+        t["name"]: json.loads((d / "data" / f"{t['name']}.json").read_text(encoding="utf-8"))
+        for t in v.manifest["templates"]
+    }
+    return ToolOutput(
+        f"{a.slug}@{v.number}\n\n{(d / 'SKILL.md').read_text(encoding='utf-8')}\nDEFAULT DATA:\n"
+        + json.dumps(data, ensure_ascii=False, indent=1)
+    )
+
+
+def use_template(ctx: Ctx, a: UseTemplateArgs) -> ToolOutput:
+    """Skill template -> slides/main/<scene>.html, then the normal render + checks."""
+    from apps.workflows.tools_slides import RenderArgs, render_slide
+
+    try:
+        v = skills.resolve(a.slug, a.version, allow_draft=a.preview)
+        out = skills.instantiate(
+            ctx.run_id, ctx.workspace.root, v, a.template, a.scene, data=a.data
+        )
+    except skills.SkillError as exc:
+        return ToolOutput(f"ERROR: {exc}")
+    rendered = render_slide(ctx, RenderArgs(path=out["path"]))
+    return ToolOutput(f"wrote {out['path']} from {out['skill']}\n{rendered.text}")
+
+
+def create_skill_tool(ctx: Ctx, a: CreateSkillArgs) -> ToolOutput:
+    """Start the skill_author workflow. The interview is validated by SkillInterview: no interview, no skill."""
+    run = Run.objects.get(pk=ctx.run_id)
+    missing = [s for s in a.scenes if s not in _scenes(run)]
+    if missing:
+        return ToolOutput(f"ERROR: unknown scenes {missing}")
+    if skills.Skill.objects.filter(slug=a.slug).exists():
+        return ToolOutput(f"ERROR: skill {a.slug!r} exists; use propose_skill_upgrade")
+    req = {
+        "source_run_id": str(ctx.run_id),
+        "scenes": a.scenes,
+        "slug": a.slug,
+        "name": a.name,
+        "description": a.description,
+        "interview": a.interview.model_dump(),
+    }
+    job = Run.objects.create(
+        workflow="skill_author", title=f"skill: {a.name}", input={"request": req}
+    )
+    runner.start(job.id)
+    return ToolOutput(
+        f"started the skill author (run {job.id}). It will rebuild each slide from a template and compare "
+        "it with the original; the user approves the result in the panel (Runs)."
+    )
+
+
+def propose_skill_upgrade(ctx: Ctx, a: UpgradeArgs) -> ToolOutput:
+    skill = Skill.objects.filter(slug=a.slug).first()
+    if not skill:
+        return ToolOutput(f"ERROR: unknown skill {a.slug!r}")
+    ops: list[dict] = []
+    root = runner.workspace_root(ctx.run_id)
+    for o in a.ops:
+        if o.op == "add_logo_from_asset":
+            asset = Asset.objects.filter(run_id=ctx.run_id, asset_id=o.asset_id).first()
+            if not asset or not o.key or not o.template:
+                return ToolOutput(
+                    "ERROR: add_logo_from_asset needs key, template and an asset_id from this run"
+                )
+            ops += [
+                {
+                    "op": "add_asset",
+                    "key": o.key,
+                    "filename": asset.path,
+                    "bytes": (root / asset.path).read_bytes(),
+                    "label": o.name or o.key,
+                },
+                {
+                    "op": "append_data",
+                    "template": o.template,
+                    "path": o.path,
+                    "value": {"key": o.key, "name": o.name or o.key},
+                },
+            ]
+        elif o.op in ("append_data", "set_data"):
+            ops.append({"op": o.op, "template": o.template, "path": o.path, "value": o.value})
+        elif o.op == "remove_asset":
+            ops.append({"op": "remove_asset", "key": o.key})
+        else:
+            ops.append({"op": "edit_template", "template": o.template, "old": o.old, "new": o.new})
+    try:
+        v = skills.new_version(skill, ops, a.note)
+    except skills.SkillError as exc:
+        return ToolOutput(f"ERROR: {exc}")
+    return ToolOutput(
+        f"created DRAFT {a.slug}@{v.number}: {a.note}. It changes nothing until the user approves it in the "
+        f"panel (Skills). To show them first, call use_template with version={v.number} and preview=true."
+    )
+
+
 CHAT_TOOLS = [
     ToolSpec(
         "list_slides",
@@ -269,6 +443,31 @@ CHAT_TOOLS = [
         "Have the editor change one slide. Give a precise instruction.",
         EditArgs,
         delegate_edit,
+    ),
+    ToolSpec("list_skills", "All saved skills/templates.", NoArgs, list_skills),
+    ToolSpec(
+        "read_skill",
+        "Read a skill's SKILL.md and default slot data before using it.",
+        SkillArgs,
+        read_skill,
+    ),
+    ToolSpec(
+        "use_template",
+        "Build a slide from a skill's template + data, then render and check it.",
+        UseTemplateArgs,
+        use_template,
+    ),
+    ToolSpec(
+        "create_skill",
+        "Save good slides as a versioned skill. MUST interview the user first.",
+        CreateSkillArgs,
+        create_skill_tool,
+    ),
+    ToolSpec(
+        "propose_skill_upgrade",
+        "Create a DRAFT new version of a skill (e.g. add a logo); user approves in panel.",
+        UpgradeArgs,
+        propose_skill_upgrade,
     ),
 ]
 

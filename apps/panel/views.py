@@ -1,8 +1,10 @@
 import json
+import mimetypes
+import re
 
 from django.contrib.admin.views.decorators import staff_member_required
 from django.db import transaction
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -14,8 +16,8 @@ from apps.llm.models import ApiKey, LLMCall, LLMModel, Profile, ProfileStep, Ste
 from apps.panel.forms import ApiKeyForm, ServiceKeyForm, StepForm
 from apps.panel.usage import summarize
 from apps.services.models import ServiceKey
-from apps.workflows import registry, runner
-from apps.workflows.models import Run, RunEvent, RunMessage
+from apps.workflows import registry, runner, skills
+from apps.workflows.models import Run, RunEvent, RunMessage, Skill, SkillVersion
 
 
 def staff(view):
@@ -398,3 +400,91 @@ def run_chat_poll(request, pk):
         "panel/_chat_poll.html",
         {"run": run, "new": new, "after": last, "pending": pending},
     )
+
+
+# ---------------------------------------------------------------------- skills
+def _skill_ctx(sk: Skill, **extra):
+    versions = list(sk.versions.all())
+    cur = sk.current()
+    templates = cur or (versions[0] if versions else None)
+    return {
+        "sk": sk,
+        "versions": versions,
+        "templates": templates.manifest.get("templates", []) if templates else [],
+        **extra,
+    }
+
+
+@staff
+def skills_page(request):
+    return render(
+        request,
+        "panel/skills.html",
+        {"page": "skills", "items": [_skill_ctx(s) for s in Skill.objects.all()]},
+    )
+
+
+@staff
+@require_POST
+def skill_version_action(request, slug, number, action):
+    version = get_object_or_404(SkillVersion, skill__slug=slug, number=number)
+    error = ""
+    try:
+        if action not in ("approved", "rejected"):
+            raise Http404
+        skills.set_status(version, action)
+    except skills.SkillError as exc:
+        error = str(exc)
+    return render(request, "panel/_skill.html", _skill_ctx(version.skill, error=error))
+
+
+@staff
+@require_POST
+def skill_logo_upload(request, slug):
+    skill = get_object_or_404(Skill, slug=slug)
+    f, error = request.FILES.get("file"), ""
+    key, name, template = (
+        request.POST.get("key", "").strip(),
+        request.POST.get("name", "").strip(),
+        request.POST.get("template", ""),
+    )
+    try:
+        if not f or not re.fullmatch(r"[a-z0-9_]{1,30}", key) or not name:
+            raise skills.SkillError(
+                "file, a key like acme_corp (a-z 0-9 _) and a name are required"
+            )
+        if f.size > 5_000_000:
+            raise skills.SkillError("logo is larger than 5 MB")
+        ops = [
+            {"op": "add_asset", "key": key, "filename": f.name, "bytes": f.read(), "label": name}
+        ]
+        if template:
+            ops.append(
+                {
+                    "op": "append_data",
+                    "template": template,
+                    "path": "logos",
+                    "value": {"key": key, "name": name},
+                }
+            )
+        skills.new_version(skill, ops, f"logo added in the panel: {name}")
+    except skills.SkillError as exc:
+        error = str(exc)
+    return render(request, "panel/_skill.html", _skill_ctx(skill, error=error))
+
+
+@staff
+def skill_file(request, slug, number, path):
+    try:
+        real = skills.safe_file(slug, number, path)
+    except skills.SkillError as exc:
+        raise Http404 from exc
+    resp = FileResponse(
+        open(real, "rb"),
+        content_type=mimetypes.guess_type(real.name)[0] or "application/octet-stream",
+    )
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["Content-Security-Policy"] = (
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox"  # an SVG opened directly runs nothing
+    )
+    return resp
