@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-04 · **فاز جاری:** ۵ تمام (آماده‌ی فاز ۶) · **آخرین `make test`:** `65 passed`
+**آخرین به‌روزرسانی:** 2026-12-04 · **فاز جاری:** ۶ تمام (آماده‌ی فاز ۷) · **آخرین `make test`:** `66 passed`
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -13,7 +13,7 @@
 | ۳ API و پنل (htmx) | ☑ تمام | DRF، پنل فارسی RTL با htmx + CDN، کلید/پروفایل/چت/مصرف، ۱۳ تست جدید سبز |
 | ۴ اجرای LangGraph | ☑ تمام | Run/RunEvent/FileRevision/Asset/Skill، `runner.py`، گراف `demo`، تایم‌لاین زنده، ازسرگیری در Postgres بین دو پروسه‌ی جدا تایید شد |
 | ۵ ابزارهای وب و image_finder | ☑ تمام | `services/keys.py` و `clients.py`، `llm/structured.py`، `agent_loop.py`، `tools_fs.py`، `assets.py`، `tools_web.py`، `tools_media.py`، `image_finder.py`، ۱۷ تست جدید سبز |
-| ۶ ترنسکریپت | ☐ | |
+| ۶ ترنسکریپت | ☑ تمام | `apps/workflows/transcript.py`، ثبت `workflow=transcript`، تست صوت و متن و `redact` سبز |
 | ۷ پژوهش، سناریو، تایید، DesignSpec | ☐ | |
 | ۸ ساخت اسلاید | ☐ | |
 | ۹ QA و سخت‌سازی | ☐ | |
@@ -45,4 +45,4 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-`docs/phases/phase-6-transcript-module.md`
+`docs/phases/phase-7-research-scenario.md`
