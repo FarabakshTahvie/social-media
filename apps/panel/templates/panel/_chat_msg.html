@@ -1,0 +1,5 @@
+<div class="chat {% if m.role == 'user' %}chat-end{% else %}chat-start{% endif %}">
+  <div class="chat-bubble {% if m.role == 'assistant' %}bg-base-200 text-base-content max-w-full{% endif %}">
+    {% if m.role == 'assistant' %}<div class="markdown-body" data-md>{{ m.content }}</div>{% else %}<span class="whitespace-pre-wrap">{{ m.content }}</span>{% endif %}
+  </div>
+</div>

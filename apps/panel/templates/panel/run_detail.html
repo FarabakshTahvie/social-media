@@ -13,6 +13,23 @@
   <div class="stat py-2"><div class="stat-title">cost (est.)</div><div class="stat-value text-2xl">${{ usage.cost_usd|floatformat:4 }}</div></div>
 </div>
 {% if run.error %}<div class="alert alert-error mb-3 ltr">{{ run.error }}</div>{% endif %}
+{% if can_chat %}
+<div class="card bg-base-100 shadow mb-4"><div class="card-body gap-3">
+  <h2 class="card-title text-base">گفتگو با Orchestrator</h2>
+  <div id="chat-log" class="space-y-2 max-h-96 overflow-y-auto">
+    {% for m in messages %}{% include "panel/_chat_msg.html" %}{% endfor %}
+    {% if run.busy %}
+      <div id="chat-slot" hx-get="{% url 'panel-run-chat-poll' run.pk %}?after={{ messages.last.id|default:0 }}" hx-trigger="every 1s" hx-swap="outerHTML"><span class="loading loading-dots"></span></div>
+    {% else %}
+      <div id="chat-slot"></div>
+    {% endif %}
+  </div>
+  <form class="flex gap-2" hx-post="{% url 'panel-run-chat' run.pk %}" hx-target="#chat-slot" hx-swap="outerHTML" hx-on::after-request="if(event.detail.successful) this.reset()">
+    <input name="message" class="input input-bordered flex-1" placeholder="مثلاً: عنوان اسلاید ۲ بزرگه، کوچیکش کن">
+    <button class="btn btn-primary">ارسال</button>
+  </form>
+</div></div>
+{% endif %}
 <div id="timeline" class="space-y-2">
   <!-- Self-replacing poller: each response = new events + the next poller (or nothing when the run ended). -->
   <div id="slot" hx-get="{% url 'panel-run-events' run.pk %}?after=0" hx-trigger="load" hx-swap="outerHTML"></div>

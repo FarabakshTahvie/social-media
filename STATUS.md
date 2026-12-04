@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-04 · **فاز جاری:** ۹ تمام (آماده‌ی فاز ۱۰) · **آخرین `make test`:** `88 passed`
+**آخرین به‌روزرسانی:** 2026-12-04 · **فاز جاری:** ۱۰ تمام (آماده‌ی فاز ۱۱) · **آخرین `make test`:** `94 passed`
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -17,7 +17,7 @@
 | ۷ پژوهش، سناریو، تایید، DesignSpec | ☑ تمام | `contracts.py` (`ResearchBrief`، `ScenarioPackage`، `DesignSpec`)، `prompts.py`، ۲ تست قرارداد سبز (گراف `slides.py` در فاز ۸ کامل می‌شود) |
 | ۸ ساخت اسلاید | ☑ تمام | Chromium نصب شد؛ `slide-kit` (وزیرمتن محلی + `base.css`)، `render_policy.py`، `slide_lint.py`، `render.py`، `tools_slides.py`، گراف کامل `slides`، ۱۴ تست جدید سبز + smoke رندر Chromium `1080x1350` OK |
 | ۹ QA و سخت‌سازی | ☑ تمام | `cleanup_runs`، بودجه‌ی توکن (`BudgetExceeded` ← `failed`)، لغو cooperative در runner، ممیزی نشت کلید در `LLMCall`/`RunEvent`، `test_hardening.py` (۶ تست سبز؛ ممیزی امنیتی بدون تماس مستقیم SDK، بدون `|safe` و CDN pin‌شده تایید شد) |
-| ۱۰ Orchestrator مکالمه‌ای | ☐ | |
+| ۱۰ Orchestrator مکالمه‌ای | ☑ تمام | `orchestrator_chat.py` (چشم‌های متنی/تصویری و `delegate_edit`/`find_image`)، بخش چت در `run_detail.html` و polling، `test_orchestrator_chat.py` (۶ تست جدید سبز) |
 | ۱۱ اسکیل و قالب | ☐ | |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
@@ -45,4 +45,4 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-`docs/phases/phase-10-conversational-orchestrator.md`
+`docs/phases/phase-11-skills-templates.md`

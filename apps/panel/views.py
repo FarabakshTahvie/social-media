@@ -15,7 +15,7 @@ from apps.panel.forms import ApiKeyForm, ServiceKeyForm, StepForm
 from apps.panel.usage import summarize
 from apps.services.models import ServiceKey
 from apps.workflows import registry, runner
-from apps.workflows.models import Run, RunEvent
+from apps.workflows.models import Run, RunEvent, RunMessage
 
 
 def staff(view):
@@ -359,3 +359,42 @@ def run_resume(request, pk):
 def run_cancel(request, pk):
     Run.objects.filter(pk=pk).exclude(status__in=["done", "failed"]).update(status="cancelled")
     return HttpResponse(status=204)
+
+
+def _last_event_id(run) -> int:
+    return (
+        RunEvent.objects.filter(run=run).order_by("-id").values_list("id", flat=True).first() or 0
+    )
+
+
+@staff
+@require_POST
+def run_chat(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    text = request.POST.get("message", "").strip()
+    if not text:
+        return HttpResponse(status=204)
+    if run.busy or run.status != Run.Status.DONE:
+        return HttpResponse(
+            '<div id="chat-slot" class="alert alert-warning">اجرا هنوز مشغول است.</div>', status=409
+        )
+    msg = RunMessage.objects.create(run=run, role="user", content=text)
+    Run.objects.filter(pk=pk).update(busy=True)  # set before the thread starts: no double submit
+    runner.start_chat(run.id, text, user_message_id=msg.pk)
+    return render(
+        request, "panel/_chat_post.html", {"run": run, "m": msg, "event_after": _last_event_id(run)}
+    )
+
+
+@staff
+def run_chat_poll(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    after = int(request.GET.get("after", 0))
+    new = list(run.messages.filter(id__gt=after))
+    last = new[-1].id if new else after
+    pending = run.busy or (new and new[-1].role == "user")
+    return render(
+        request,
+        "panel/_chat_poll.html",
+        {"run": run, "new": new, "after": last, "pending": pending},
+    )

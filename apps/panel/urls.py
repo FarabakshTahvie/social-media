@@ -36,4 +36,6 @@ urlpatterns = [
     path("runs/<uuid:pk>/events/", views.run_events, name="panel-run-events"),
     path("runs/<uuid:pk>/resume/", views.run_resume, name="panel-run-resume"),
     path("runs/<uuid:pk>/cancel/", views.run_cancel, name="panel-run-cancel"),
+    path("runs/<uuid:pk>/chat/", views.run_chat, name="panel-run-chat"),
+    path("runs/<uuid:pk>/chat/poll/", views.run_chat_poll, name="panel-run-chat-poll"),
 ]
