@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-04 · **فاز جاری:** ۶ تمام (آماده‌ی فاز ۷) · **آخرین `make test`:** `66 passed`
+**آخرین به‌روزرسانی:** 2026-12-04 · **فاز جاری:** ۷ تمام (آماده‌ی فاز ۸) · **آخرین `make test`:** `68 passed`
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -14,7 +14,7 @@
 | ۴ اجرای LangGraph | ☑ تمام | Run/RunEvent/FileRevision/Asset/Skill، `runner.py`، گراف `demo`، تایم‌لاین زنده، ازسرگیری در Postgres بین دو پروسه‌ی جدا تایید شد |
 | ۵ ابزارهای وب و image_finder | ☑ تمام | `services/keys.py` و `clients.py`، `llm/structured.py`، `agent_loop.py`، `tools_fs.py`، `assets.py`، `tools_web.py`، `tools_media.py`، `image_finder.py`، ۱۷ تست جدید سبز |
 | ۶ ترنسکریپت | ☑ تمام | `apps/workflows/transcript.py`، ثبت `workflow=transcript`، تست صوت و متن و `redact` سبز |
-| ۷ پژوهش، سناریو، تایید، DesignSpec | ☐ | |
+| ۷ پژوهش، سناریو، تایید، DesignSpec | ☑ تمام | `contracts.py` (`ResearchBrief`، `ScenarioPackage`، `DesignSpec`)، `prompts.py`، ۲ تست قرارداد سبز (گراف `slides.py` در فاز ۸ کامل می‌شود) |
 | ۸ ساخت اسلاید | ☐ | |
 | ۹ QA و سخت‌سازی | ☐ | |
 | ۱۰ Orchestrator مکالمه‌ای | ☐ | |
@@ -45,4 +45,4 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-`docs/phases/phase-7-research-scenario.md`
+`docs/phases/phase-8-slide-builder.md`
