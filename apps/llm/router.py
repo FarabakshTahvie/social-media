@@ -28,9 +28,23 @@ EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 sleep = time.sleep  # tests replace this
 
 
-# Provider-side prompt caches are per account/key. In a multi-turn agent loop the long shared prefix
-# is only cheap if the SAME key serves every turn, so 'smart' keys are sticky per (run, agent, step).
-_STICKY: dict[tuple, int] = {}
+def scrub(text: str, *secrets: str) -> str:
+    for s in secrets:
+        if s and len(s) >= 8:
+            text = text.replace(s, "***")
+    return text
+
+
+def _sticky_key_id(run_id, agent: str, step_order: int) -> int | None:
+    """Key that served the last successful call for this (run/scope, agent, step)."""
+    if not (run_id and agent):
+        return None
+    return (
+        LLMCall.objects.filter(run_id=run_id, agent=agent, step_order=step_order, ok=True)
+        .order_by("-id")
+        .values_list("key_id", flat=True)
+        .first()
+    )
 
 
 def _candidate_keys(step, profile, sticky_id: int | None = None) -> list[ApiKey]:
@@ -192,8 +206,7 @@ def generate(
     safe_request = redact(messages)
 
     for step in steps:
-        sticky_key = (str(run_id), agent, step.order) if run_id and agent else None
-        keys = _candidate_keys(step, profile, _STICKY.get(sticky_key))
+        keys = _candidate_keys(step, profile, _sticky_key_id(run_id, agent, step.order))
         if not keys:
             attempts.append(
                 {"step": step.order, "model": step.model.slug, "skipped": "no_usable_key"}
@@ -230,6 +243,8 @@ def generate(
                     timeout=step.timeout_s,
                 )
             except LLMError as err:
+                err.message = scrub(err.message, key.secret)
+                err.args = (f"{err.kind}: {err.message}",)
                 action = decide_action(step.on_error, err)
                 if action == "retry_same" and same >= step.max_retries_same:
                     action = "next_model"
@@ -276,8 +291,6 @@ def generate(
                     response=result.raw,
                     latency_ms=int((time.monotonic() - started) * 1000),
                 )
-                if sticky_key:
-                    _STICKY[sticky_key] = key.pk
                 key.last_used_at = timezone.now()
                 key.fail_count = 0
                 if key.status == ApiKey.Status.COOLDOWN:

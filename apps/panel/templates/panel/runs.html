@@ -14,7 +14,7 @@
 </div></div>
 <div class="card bg-base-100 shadow"><div class="card-body">
   <table class="table"><thead><tr><th>عنوان</th><th>workflow</th><th>وضعیت</th><th>زمان</th></tr></thead>
-  <tbody>{% for r in runs %}<tr class="hover"><td><a class="link" href="{% url 'panel-run' r.pk %}\">{{ r.title|default:r.pk|truncatechars:40 }}</a></td>
+  <tbody>{% for r in runs %}<tr class="hover"><td><a class="link" href="{% url 'panel-run' r.pk %}">{{ r.title|default:r.pk|truncatechars:40 }}</a></td>
     <td class="ltr">{{ r.workflow }}</td><td><span class="badge">{{ r.status }}</span></td><td class="text-xs">{{ r.created_at|date:"m/d H:i" }}</td></tr>{% endfor %}</tbody></table>
 </div></div>
 {% endblock %}

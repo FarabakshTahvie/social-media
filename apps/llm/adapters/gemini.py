@@ -3,7 +3,6 @@ import json
 import re
 import uuid
 
-import httpx
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -13,12 +12,27 @@ from apps.llm.types import ChatResult, ToolCall, Usage
 
 SKIP_SIGNATURE = b"skip_thought_signature_validator"  # documented last-resort dummy signature
 
+_NET_MODULES = {"httpx", "httpx2", "httpcore", "httpcore2"}
+
+
+def _transport_kind(exc: BaseException) -> str | None:
+    cur: BaseException | None = exc
+    for _ in range(4):  # walk __cause__ / __context__ chain
+        if cur is None:
+            break
+        if type(cur).__module__.split(".")[0] in _NET_MODULES:
+            name = type(cur).__name__
+            if "Status" in name:
+                return None
+            return "timeout" if "Timeout" in name else "network"
+        cur = cur.__cause__ or cur.__context__
+    return None
+
 
 def map_gemini_error(exc: Exception) -> LLMError:
-    if isinstance(exc, httpx.TimeoutException):
-        return LLMError("timeout", str(exc))
-    if isinstance(exc, httpx.TransportError):
-        return LLMError("network", str(exc))
+    kind = _transport_kind(exc)
+    if kind:
+        return LLMError(kind, f"{type(exc).__name__}: {exc}")
     if isinstance(exc, genai_errors.APIError):
         code = exc.code
         msg = str(exc.message or exc)
@@ -169,12 +183,17 @@ class GeminiAdapter:
     def chat(self, *, provider, api_key, model, messages, tools, params, timeout) -> ChatResult:
         system, contents = to_gemini(messages)
         config = build_config(system, tools, params)
+        client = self.client(api_key, timeout)
         try:
-            resp = self.client(api_key, timeout).models.generate_content(
+            resp = client.models.generate_content(
                 model=model.model_id, contents=contents, config=config
             )
         except Exception as exc:  # noqa: BLE001
             raise map_gemini_error(exc) from exc
+        finally:
+            close = getattr(client, "close", None)
+            if callable(close):
+                close()
 
         if resp.prompt_feedback and resp.prompt_feedback.block_reason:
             raise LLMError("content_filter", f"blocked: {resp.prompt_feedback.block_reason}")

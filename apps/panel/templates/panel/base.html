@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"409","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
   <title>{% block title %}Slidegen{% endblock %}</title>
   <!-- Every front-end library comes from a CDN (not self-hosted). Versions are pinned. -->
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/daisyui@5.8.0/daisyui.css" rel="stylesheet" type="text/css">
   <link href="https://cdn.jsdelivr.net/npm/daisyui@5.8.0/themes.css" rel="stylesheet" type="text/css">
-  <link href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.9.0/github-markdown.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/styles/github.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
   <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js"></script>
@@ -19,7 +19,18 @@
     @theme { --font-sans: Vazirmatn, ui-sans-serif, system-ui, sans-serif; }
   </style>
   <style>
-    .markdown-body { font-family: Vazirmatn, sans-serif; background: transparent; }
+    .markdown-body { font-family: inherit; color: inherit; background: transparent; line-height: 1.8; overflow-wrap: anywhere; }
+    .markdown-body :where(p, ul, ol, pre, blockquote, table) { margin-block: .6em; }
+    .markdown-body :where(ul, ol) { padding-inline-start: 1.4em; list-style: revert; }
+    .markdown-body :where(h1, h2, h3, h4) { font-weight: 600; margin-block: 1em .4em; line-height: 1.4; }
+    .markdown-body h1 { font-size: 1.25rem; } .markdown-body h2 { font-size: 1.125rem; } .markdown-body h3 { font-size: 1rem; }
+    .markdown-body a { color: var(--color-primary); text-decoration: underline; }
+    .markdown-body :not(pre) > code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: color-mix(in oklab, currentColor 8%, transparent); padding: .1em .35em; border-radius: 4px; direction: ltr; unicode-bidi: isolate; }
+    .markdown-body pre { background: color-mix(in oklab, currentColor 6%, transparent); padding: .75rem 1rem; border-radius: 8px; overflow: auto; }
+    .markdown-body pre code.hljs { background: transparent; padding: 0; }
+    .markdown-body table { border-collapse: collapse; }
+    .markdown-body :where(th, td) { border: 1px solid color-mix(in oklab, currentColor 12%, transparent); padding: .3em .6em; }
+    .markdown-body blockquote { border-inline-start: 3px solid color-mix(in oklab, currentColor 20%, transparent); padding-inline-start: .8em; opacity: .85; }
     .markdown-body pre, .markdown-body code, pre code { direction: ltr; text-align: left; unicode-bidi: plaintext; }
     .ltr { direction: ltr; text-align: left; }
     .htmx-indicator { display: none; }
@@ -41,8 +52,18 @@
   </div>
   <main class="max-w-6xl mx-auto p-4">{% block content %}{% endblock %}</main>
   <div id="modal-slot"></div>
+  <div id="toast-slot" class="toast toast-top toast-start z-50"></div>
 
   <script>
+    const toast = (text) => {
+      const el = document.createElement("div");
+      el.className = "alert alert-error";
+      el.textContent = text;
+      document.getElementById("toast-slot").appendChild(el);
+      setTimeout(() => el.remove(), 6000);
+    };
+    document.body.addEventListener("htmx:responseError", (e) => toast(`خطا ${e.detail.xhr.status}`));
+    document.body.addEventListener("htmx:sendError", () => toast("ارتباط با سرور برقرار نشد"));
     // Server sends plain text inside [data-md]; we render it as markdown, sanitize, then highlight.
     function enhance() {
       document.querySelectorAll('[data-md]:not([data-done])').forEach(el => {

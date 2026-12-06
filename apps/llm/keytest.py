@@ -18,7 +18,8 @@ def test_key(key) -> dict:
             timeout=30,
         )
     except LLMError as e:
-        return {"ok": False, "kind": e.kind, "status": e.status, "error": e.message[:300]}
+        msg = router.scrub(e.message, key.secret)
+        return {"ok": False, "kind": e.kind, "status": e.status, "error": msg[:300]}
     return {
         "ok": True,
         "model": model.model_id,

@@ -62,10 +62,15 @@ class OpenAICompatAdapter:
         }
         if tools:
             kwargs["tools"] = tools
+        client = self.client(provider, api_key, timeout)
         try:
-            resp = self.client(provider, api_key, timeout).chat.completions.create(**kwargs)
+            resp = client.chat.completions.create(**kwargs)
         except Exception as exc:  # noqa: BLE001
             raise map_openai_error(exc) from exc
+        finally:
+            close = getattr(client, "close", None)
+            if callable(close):
+                close()
 
         choice = resp.choices[0]
         msg = choice.message

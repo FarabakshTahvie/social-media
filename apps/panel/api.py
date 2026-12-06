@@ -175,9 +175,7 @@ class ApiKeyViewSet(viewsets.ModelViewSet):
 class ServiceKeyViewSet(ApiKeyViewSet):
     queryset = ServiceKey.objects.all()
     serializer_class = ServiceKeySerializer
-
-    def test(self, request, pk=None):  # pragma: no cover - service pings are per-service
-        return Response({"ok": False, "error": "not implemented"}, status=501)
+    test = None
 
 
 class LLMModelViewSet(viewsets.ModelViewSet):
