@@ -1,16 +1,17 @@
+{% load panel_extras %}
 <div class="chat chat-end"><div class="chat-bubble whitespace-pre-wrap">{{ user_text }}</div></div>
 {% if error %}
-<div class="alert alert-error block"><div>{{ error }}</div>{% if attempts %}<pre class="ltr text-xs mt-2"><code class="language-json">{{ attempts }}</code></pre>{% endif %}</div>
+<div class="alert alert-error block"><div>{{ error }}</div>{% if attempts %}<pre class="ltr mt-2 text-xs"><code class="language-json">{{ attempts }}</code></pre>{% endif %}</div>
 {% else %}
 <div class="chat chat-start">
-  <div class="chat-bubble bg-base-200 text-base-content max-w-full">
+  <div class="chat-bubble max-w-full bg-base-200 text-base-content">
     <div class="markdown-body" data-md>{{ reply }}</div>
-    <div class="mt-2 text-xs opacity-70 ltr flex flex-wrap gap-2 items-center">
-      <span class="badge badge-outline">{{ call.model.display_name }}</span>
-      <span class="badge badge-outline">key: {{ call.key.label }}</span>
-      <span>attempt {{ call.attempt }}</span>{% if call.effort %}<span class="badge badge-ghost">effort {{ call.effort }}</span>{% endif %}
-      <span>in {{ call.input_tokens }} · out {{ call.output_tokens }} · reasoning {{ call.reasoning_tokens }} · cached {{ call.cached_tokens }}</span>
-      <span>{{ call.latency_ms }}ms</span>
+    <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-3">
+      <span class="mono">{{ call.model.display_name }}</span>
+      <span>کلید <span class="ltr">{{ call.key.label }}</span></span>
+      <span>تلاش <span class="num">{{ call.attempt }}</span></span>{% if call.effort %}<span>effort <span class="ltr mono">{{ call.effort }}</span></span>{% endif %}
+      <span>ورودی <span class="num">{{ call.input_tokens }}</span> · خروجی <span class="num">{{ call.output_tokens }}</span> · reasoning <span class="num">{{ call.reasoning_tokens }}</span> · کش <span class="num">{{ call.cached_tokens }}</span></span>
+      <span class="num">{{ call.latency_ms }}ms</span>
       <button class="btn btn-xs btn-ghost" hx-get="{% url 'panel-call' call.pk %}" hx-target="#modal-slot">جزئیات</button>
     </div>
   </div>

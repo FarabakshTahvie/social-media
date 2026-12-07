@@ -1,7 +1,8 @@
 {% extends "panel/base.html" %}
+{% load panel_extras %}
 {% block title %}کلیدها{% endblock %}
 {% block content %}
+{% include "panel/_page_header.html" with title="کلیدها" subtitle="کلید مدل‌ها و سرویس‌ها؛ فقط نسخه‌ی ماسک‌شده نمایش داده می‌شود." %}
 {% include "panel/_key_section.html" with kind="llm" title="کلیدهای مدل‌ها" rows=llm_keys form=llm_form %}
-<div class="divider"></div>
 {% include "panel/_key_section.html" with kind="service" title="کلیدهای سرویس‌ها (Tavily و Firecrawl)" rows=service_keys form=service_form %}
 {% endblock %}

@@ -1,24 +1,25 @@
+{% load panel_extras %}
 {% for e in events %}{% include "panel/_event.html" %}{% endfor %}
-<span id="run-status" class="badge badge-lg {% if run.status == 'done' %}badge-success{% elif run.status == 'failed' %}badge-error{% elif run.status == 'waiting_input' %}badge-warning{% endif %}" hx-swap-oob="true">{{ run.status }}</span>
-<div id="run-usage" class="stats shadow bg-base-100 w-full mb-4 ltr" hx-swap-oob="true">
-  <div class="stat py-2"><div class="stat-title">LLM calls</div><div class="stat-value text-2xl">{{ usage.calls }}</div></div>
-  <div class="stat py-2"><div class="stat-title">input tokens</div><div class="stat-value text-2xl">{{ usage.input }}</div></div>
-  <div class="stat py-2"><div class="stat-title">output tokens</div><div class="stat-value text-2xl">{{ usage.output }}</div><div class="stat-desc">reasoning {{ usage.reasoning }} · cached {{ usage.cached }}</div></div>
-  <div class="stat py-2"><div class="stat-title">cost (est.)</div><div class="stat-value text-2xl">${{ usage.cost_usd|floatformat:4 }}</div></div>
+<span id="run-status" hx-swap-oob="true">{% include "panel/_status.html" with s=run.status %}</span>
+<div id="run-usage" class="surface mb-4 grid grid-cols-2 gap-x-6 gap-y-3 p-4 md:grid-cols-4" hx-swap-oob="true">
+  <div><div class="text-xs text-3">فراخوانی مدل</div><div class="num w-fit text-xl">{{ usage.calls }}</div></div>
+  <div><div class="text-xs text-3">توکن ورودی</div><div class="num w-fit text-xl">{{ usage.input }}</div></div>
+  <div><div class="text-xs text-3">توکن خروجی</div><div class="num w-fit text-xl">{{ usage.output }}</div><div class="text-xs text-3">reasoning <span class="num">{{ usage.reasoning }}</span> · کش‌شده <span class="num">{{ usage.cached }}</span></div></div>
+  <div><div class="text-xs text-3">هزینه‌ی تخمینی</div><div class="num w-fit text-xl">${{ usage.cost_usd|floatformat:4 }}</div></div>
 </div>
 {% if polling %}
 <div id="slot" hx-get="{% url 'panel-run-events' run.pk %}?after={{ after }}" hx-trigger="every 1s" hx-swap="outerHTML"></div>
 {% elif interrupt %}
-<div id="slot" class="card bg-warning/10 border border-warning">
-  <form class="card-body gap-2" hx-post="{% url 'panel-run-resume' run.pk %}" hx-target="#slot" hx-swap="outerHTML" hx-disabled-elt="find button">
-    <h3 class="font-bold">منتظر تایید شماست</h3>
-    {% if interrupt_images %}<div class="grid grid-cols-2 md:grid-cols-4 gap-2">{% for i in interrupt_images %}
-      <figure><img class="rounded border" src="/panel/media/{{ i.run_id }}/{{ i.path }}" loading="lazy" alt="{{ i.caption }}"><figcaption class="text-xs ltr">{{ i.caption }}</figcaption></figure>{% endfor %}</div>{% endif %}
-    <pre class="ltr text-xs overflow-auto max-h-72"><code class="language-json">{{ interrupt_json }}</code></pre>
+<div id="slot" class="surface border-warning">
+  <form class="flex flex-col gap-2 p-4" hx-post="{% url 'panel-run-resume' run.pk %}" hx-target="#slot" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <h3 class="flex items-center gap-2 font-semibold">{% icon "pause" "size-4 text-warning" %}منتظر تایید شماست</h3>
+    {% if interrupt_images %}<div class="grid grid-cols-2 gap-2 md:grid-cols-4">{% for i in interrupt_images %}
+      <figure><img class="rounded border border-base-300" src="/panel/media/{{ i.run_id }}/{{ i.path }}" loading="lazy" alt="{{ i.caption }}"><figcaption class="text-xs text-3 ltr">{{ i.caption }}</figcaption></figure>{% endfor %}</div>{% endif %}
+    <pre class="ltr max-h-72 overflow-auto text-xs"><code class="language-json">{{ interrupt_json }}</code></pre>
     <input type="hidden" name="after" value="{{ after }}">
     {% if interrupt_kind == "approve_scenario" %}<textarea name="scenario" class="textarea textarea-bordered ltr font-mono text-xs" rows="5" placeholder="(اختیاری) سناریوی ویرایش‌شده به‌صورت JSON؛ خالی = همان سناریوی بالا"></textarea>{% endif %}
     <div class="flex gap-2">
-      <button name="decision" value="approve" class="btn btn-success">تایید و ادامه</button>
+      <button name="decision" value="approve" class="btn btn-primary">تایید و ادامه</button>
       <button name="decision" value="reject" class="btn btn-outline">رد (برنامه‌ریزی دوباره)</button>
     </div>
   </form>

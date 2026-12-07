@@ -1,5 +1,5 @@
-<div class="card bg-base-100 shadow"><div class="card-body p-4">
-  <h3 class="font-bold">{{ title }}</h3>
+<div class="surface p-4">
+  <h3 class="mb-2 text-sm font-semibold">{{ title }}</h3>
   <table class="table table-xs ltr"><thead><tr><th></th><th>calls</th><th>in</th><th>out</th><th>$</th></tr></thead>
-  <tbody>{% for r in rows %}<tr><td>{% for k, v in r.items %}{% if forloop.first %}{{ v|default:"—" }}{% endif %}{% endfor %}</td><td>{{ r.calls }}</td><td>{{ r.input }}</td><td>{{ r.output }}</td><td>{{ r.cost_usd|floatformat:4 }}</td></tr>{% endfor %}</tbody></table>
-</div></div>
+  <tbody>{% for r in rows %}<tr><td>{% for k, v in r.items %}{% if forloop.first %}{{ v|default:"—" }}{% endif %}{% endfor %}</td><td class="num">{{ r.calls }}</td><td class="num">{{ r.input }}</td><td class="num">{{ r.output }}</td><td class="num">{{ r.cost_usd|floatformat:4 }}</td></tr>{% endfor %}</tbody></table>
+</div>

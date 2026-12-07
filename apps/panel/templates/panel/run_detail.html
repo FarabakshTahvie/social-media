@@ -1,22 +1,24 @@
 {% extends "panel/base.html" %}
-{% block title %}اجرا {{ run.workflow }}{% endblock %}
+{% load panel_extras %}
+{% block title %}{{ run.title|default:run.workflow }}{% endblock %}
 {% block content %}
-<div class="flex flex-wrap items-center gap-3 mb-3">
-  <h1 class="text-xl font-bold ltr">{{ run.workflow }}</h1><span class="opacity-70">{{ run.title }}</span>
-  <span id="run-status" class="badge badge-lg">{{ run.status }}</span>
+<div class="mb-3 flex flex-wrap items-center gap-3">
+  <h1 class="ltr mono text-xl font-semibold">{{ run.workflow }}</h1>
+  {% if run.title %}<span class="text-2">{{ run.title }}</span>{% endif %}
+  <span id="run-status">{% include "panel/_status.html" with s=run.status %}</span>
   <button class="btn btn-sm btn-error btn-outline mr-auto" hx-post="{% url 'panel-run-cancel' run.pk %}" hx-confirm="اجرا لغو شود؟" hx-swap="none">لغو</button>
 </div>
-<div id="run-usage" class="stats shadow bg-base-100 w-full mb-4 ltr">
-  <div class="stat py-2"><div class="stat-title">LLM calls</div><div class="stat-value text-2xl">{{ usage.calls }}</div></div>
-  <div class="stat py-2"><div class="stat-title">input tokens</div><div class="stat-value text-2xl">{{ usage.input }}</div></div>
-  <div class="stat py-2"><div class="stat-title">output tokens</div><div class="stat-value text-2xl">{{ usage.output }}</div><div class="stat-desc">reasoning {{ usage.reasoning }} · cached {{ usage.cached }}</div></div>
-  <div class="stat py-2"><div class="stat-title">cost (est.)</div><div class="stat-value text-2xl">${{ usage.cost_usd|floatformat:4 }}</div></div>
+<div id="run-usage" class="surface mb-4 grid grid-cols-2 gap-x-6 gap-y-3 p-4 md:grid-cols-4">
+  <div><div class="text-xs text-3">فراخوانی مدل</div><div class="num w-fit text-xl">{{ usage.calls }}</div></div>
+  <div><div class="text-xs text-3">توکن ورودی</div><div class="num w-fit text-xl">{{ usage.input }}</div></div>
+  <div><div class="text-xs text-3">توکن خروجی</div><div class="num w-fit text-xl">{{ usage.output }}</div><div class="text-xs text-3">reasoning <span class="num">{{ usage.reasoning }}</span> · کش‌شده <span class="num">{{ usage.cached }}</span></div></div>
+  <div><div class="text-xs text-3">هزینه‌ی تخمینی</div><div class="num w-fit text-xl">${{ usage.cost_usd|floatformat:4 }}</div></div>
 </div>
 {% if run.error %}<div class="alert alert-error mb-3 ltr">{{ run.error }}</div>{% endif %}
 {% if can_chat %}
-<div class="card bg-base-100 shadow mb-4"><div class="card-body gap-3">
-  <h2 class="card-title text-base">گفتگو با Orchestrator</h2>
-  <div id="chat-log" class="space-y-2 max-h-96 overflow-y-auto">
+<div class="surface mb-4 p-4">
+  <h2 class="mb-3 text-base font-semibold">گفتگو با Orchestrator</h2>
+  <div id="chat-log" class="max-h-96 space-y-2 overflow-y-auto">
     {% for m in messages %}{% include "panel/_chat_msg.html" %}{% endfor %}
     {% if run.busy %}
       <div id="chat-slot" hx-get="{% url 'panel-run-chat-poll' run.pk %}?after={{ messages.last.id|default:0 }}" hx-trigger="every 1s" hx-swap="outerHTML"><span class="loading loading-dots"></span></div>
@@ -24,11 +26,11 @@
       <div id="chat-slot"></div>
     {% endif %}
   </div>
-  <form class="flex gap-2" hx-post="{% url 'panel-run-chat' run.pk %}" hx-target="#chat-slot" hx-swap="outerHTML" hx-on::after-request="if(event.detail.successful) this.reset()">
+  <form class="mt-3 flex gap-2" hx-post="{% url 'panel-run-chat' run.pk %}" hx-target="#chat-slot" hx-swap="outerHTML" hx-on::after-request="if(event.detail.successful) this.reset()">
     <input name="message" class="input input-bordered flex-1" placeholder="مثلاً: عنوان اسلاید ۲ بزرگه، کوچیکش کن">
     <button class="btn btn-primary">ارسال</button>
   </form>
-</div></div>
+</div>
 {% endif %}
 <div id="timeline" class="space-y-2">
   <!-- Self-replacing poller: each response = new events + the next poller (or nothing when the run ended). -->

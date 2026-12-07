@@ -1,0 +1,18 @@
+{% load panel_extras %}
+<aside class="flex h-full w-60 flex-col gap-1 border-e border-base-300 bg-[var(--sidebar)] p-3">
+  <a href="/panel/" class="mb-3 flex items-center gap-2 px-2 py-2 text-base font-medium">{% icon "layers" "size-5" %}Slidegen</a>
+  <p class="nav-label">استودیو</p>
+  <a class="nav-item {% if page == 'home' %}is-active{% endif %}" href="/panel/">{% icon "plus" %}پروژه‌ی جدید</a>
+  <a class="nav-item {% if page == 'runs' %}is-active{% endif %}" href="/panel/runs/">{% icon "folder-kanban" %}پروژه‌ها</a>
+  <p class="nav-label">ابزار</p>
+  <a class="nav-item {% if page == 'playground' %}is-active{% endif %}" href="/panel/playground/">{% icon "flask-conical" %}آزمایشگاه مدل‌ها</a>
+  <a class="nav-item {% if page == 'skills' %}is-active{% endif %}" href="/panel/skills/">{% icon "book-open" %}اسکیل‌ها</a>
+  <p class="nav-label">تنظیمات</p>
+  <a class="nav-item {% if page == 'keys' %}is-active{% endif %}" href="/panel/keys/">{% icon "key-round" %}کلیدها</a>
+  <a class="nav-item {% if page == 'models' %}is-active{% endif %}" href="/panel/models/">{% icon "sliders-horizontal" %}مدل‌ها و پروفایل‌ها</a>
+  <a class="nav-item {% if page == 'usage' %}is-active{% endif %}" href="/panel/usage/">{% icon "gauge" %}مصرف</a>
+  <div class="mt-auto flex items-center justify-between px-2 pt-3 text-xs text-[var(--text-3)]">
+    <a href="/admin/" class="hover:underline">ادمین</a>
+    <button type="button" class="btn btn-ghost btn-xs btn-square" data-theme-toggle aria-label="تغییر تم">{% icon "sun-moon" "size-4" %}</button>
+  </div>
+</aside>

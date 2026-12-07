@@ -1,7 +1,9 @@
 {% extends "panel/base.html" %}
+{% load panel_extras %}
 {% block title %}مصرف{% endblock %}
 {% block content %}
-<div class="flex gap-2 mb-3 items-center">
+{% include "panel/_page_header.html" with title="مصرف" subtitle="فراخوانی‌ها، توکن‌ها و هزینه‌ی تخمینی به تفکیک مدل، کلید و پروفایل." %}
+<div class="mb-3 flex items-center gap-2">
   <select name="days" class="select select-bordered" hx-get="{% url 'panel-usage-table' %}" hx-target="#usage" hx-trigger="change">
     <option value="1">۱ روز</option><option value="7" selected>۷ روز</option><option value="30">۳۰ روز</option>
   </select>

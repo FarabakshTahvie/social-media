@@ -1,0 +1,10 @@
+{% load panel_extras %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div class="min-w-0">
+    <h1 class="text-xl font-semibold tracking-tight">{{ title }}</h1>
+    {% if subtitle %}<p class="mt-1 text-sm text-2">{{ subtitle }}</p>{% endif %}
+  </div>
+  {% if action_url %}
+  <a class="btn btn-sm" href="{{ action_url }}">{% icon "plus" %}{{ action_label }}</a>
+  {% endif %}
+</div>

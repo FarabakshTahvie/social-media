@@ -18,6 +18,13 @@ class _Styled(forms.ModelForm):
         for name, f in self.fields.items():
             css = "select select-bordered w-full" if isinstance(f.widget, forms.Select) else INPUT
             f.widget.attrs["class"] = css + (" ltr" if name in ("secret", "label") else "")
+            if isinstance(f, forms.ModelChoiceField):
+                f.empty_label = "انتخاب کنید"
+            elif isinstance(f, forms.ChoiceField):
+                f.choices = [
+                    ("", "انتخاب کنید") if value in ("", None) else (value, label)
+                    for value, label in f.choices
+                ]
 
 
 class ApiKeyForm(_Styled):

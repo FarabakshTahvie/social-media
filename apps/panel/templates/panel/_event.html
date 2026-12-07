@@ -1,43 +1,69 @@
 {% load panel_extras %}
 {% if e.type == "llm" %}
-<div class="card bg-base-100 shadow-sm border-s-4 border-primary"><div class="card-body p-3 gap-1">
-  <div class="flex flex-wrap items-center gap-2 text-xs ltr">
-    <span class="badge badge-primary">{{ e.agent|default:"llm" }}</span>
-    {% if e.llm %}<span class="badge badge-outline">{{ e.llm.model.display_name }}</span><span>key: {{ e.llm.key.label }}</span><span>attempt {{ e.llm.attempt }}</span>{% if e.llm.effort %}<span class="badge badge-ghost">effort {{ e.llm.effort }}</span>{% endif %}
-      <span>in {{ e.llm.input_tokens }} · out {{ e.llm.output_tokens }} · reasoning {{ e.llm.reasoning_tokens }} · cached {{ e.llm.cached_tokens }}</span><span>{{ e.llm.latency_ms }}ms</span>
-      <button class="btn btn-xs btn-ghost" hx-get="{% url 'panel-call' e.llm.pk %}" hx-target="#modal-slot">جزئیات</button>{% endif %}
+<div class="surface p-3">
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+    <span class="mono">{{ e.agent|default:"llm" }}</span>
+    {% if e.llm %}
+      <span class="text-2">{{ e.llm.model.display_name }}</span>
+      <span class="text-3">کلید <span class="ltr">{{ e.llm.key.label }}</span></span>
+      <span class="text-3">تلاش <span class="num">{{ e.llm.attempt }}</span></span>
+      {% if e.llm.effort %}<span class="text-3">effort <span class="ltr mono">{{ e.llm.effort }}</span></span>{% endif %}
+      <span class="text-3">ورودی <span class="num">{{ e.llm.input_tokens }}</span> · خروجی <span class="num">{{ e.llm.output_tokens }}</span> · reasoning <span class="num">{{ e.llm.reasoning_tokens }}</span> · کش <span class="num">{{ e.llm.cached_tokens }}</span></span>
+      <span class="text-3 num">{{ e.llm.latency_ms }}ms</span>
+      <button class="btn btn-xs btn-ghost" hx-get="{% url 'panel-call' e.llm.pk %}" hx-target="#modal-slot">جزئیات</button>
+    {% endif %}
   </div>
-  {% if e.payload.text %}<div class="markdown-body text-sm" data-md>{{ e.payload.text }}</div>{% endif %}
-  {% if e.payload.tool_calls %}<div class="text-xs ltr opacity-70">→ tools: {{ e.payload.tool_calls|join:", " }}</div>{% endif %}
-</div></div>
+  {% if e.payload.text %}<div class="markdown-body mt-2 text-sm" data-md>{{ e.payload.text }}</div>{% endif %}
+  {% if e.payload.tool_calls %}<div class="mt-1 flex items-center gap-1 text-xs text-3 ltr">{% icon "arrow-left" "size-3" %} tools: {{ e.payload.tool_calls|join:", " }}</div>{% endif %}
+</div>
 {% elif e.type == "tool_call" %}
-<details class="collapse collapse-arrow bg-base-100 border border-base-300"><summary class="collapse-title text-sm py-2 min-h-0 ltr">🔧 {{ e.payload.tool }}</summary>
-  <div class="collapse-content"><pre class="ltr text-xs"><code class="language-json">{{ e.payload.args|pretty }}</code></pre></div></details>
+<details class="surface px-3 py-2">
+  <summary class="flex cursor-pointer items-center gap-2 text-sm">{% icon "wrench" "size-4 text-3" %}<span class="ltr mono">{{ e.payload.tool }}</span></summary>
+  <pre class="ltr mt-2 text-xs"><code class="language-json">{{ e.payload.args|pretty }}</code></pre>
+</details>
 {% elif e.type == "tool_result" %}
-<details class="collapse collapse-arrow bg-base-100 border {% if e.payload.ok %}border-base-300{% else %}border-error{% endif %}"><summary class="collapse-title text-sm py-2 min-h-0 ltr">{% if e.payload.ok %}✓{% else %}✗{% endif %} {{ e.payload.tool }} result</summary>
-  <div class="collapse-content"><pre class="ltr text-xs whitespace-pre-wrap">{{ e.payload.text }}</pre></div></details>
+<details class="surface px-3 py-2 {% if not e.payload.ok %}border-error{% endif %}">
+  <summary class="flex cursor-pointer items-center gap-2 text-sm">
+    {% if e.payload.ok %}{% icon "circle-check" "size-4 text-success" %}{% else %}{% icon "circle-x" "size-4 text-error" %}{% endif %}
+    <span class="ltr mono">{{ e.payload.tool }}</span><span class="text-3">نتیجه</span>
+  </summary>
+  <pre class="ltr mt-2 whitespace-pre-wrap text-xs">{{ e.payload.text }}</pre>
+</details>
 {% elif e.type == "file" %}
-<details class="collapse collapse-arrow bg-base-100 border border-base-300"><summary class="collapse-title text-sm py-2 min-h-0 ltr">📄 {{ e.payload.kind }} {{ e.payload.path }} ({{ e.payload.bytes }} B)</summary>
-  <div class="collapse-content"><pre class="ltr text-xs"><code class="language-diff">{{ e.payload.diff }}</code></pre></div></details>
+<details class="surface px-3 py-2">
+  <summary class="flex cursor-pointer items-center gap-2 text-sm">{% icon "file-diff" "size-4 text-3" %}<span class="ltr mono">{{ e.payload.kind }} {{ e.payload.path }}</span><span class="text-3 num">{{ e.payload.bytes }} B</span></summary>
+  <pre class="ltr mt-2 text-xs"><code class="language-diff">{{ e.payload.diff }}</code></pre>
+</details>
 {% elif e.type == "render" %}
-<div class="card bg-base-100 shadow-sm"><div class="card-body p-3">
-  <div class="text-sm ltr">🖼 render {{ e.payload.path }}</div>
-  <img class="max-h-96 rounded self-start" src="/panel/media/{{ run.pk }}/{{ e.payload.path }}" loading="lazy" alt="{{ e.payload.path }}">
-  {% for i in e.payload.issues %}<div class="text-warning text-xs ltr">⚠ {{ i }}</div>{% endfor %}</div></div>
+<div class="surface p-3">
+  <div class="flex items-center gap-2 text-sm">{% icon "image" "size-4 text-3" %}<span class="text-3">رندر</span><span class="ltr mono">{{ e.payload.path }}</span></div>
+  <img class="mt-2 max-h-96 rounded self-start" src="/panel/media/{{ run.pk }}/{{ e.payload.path }}" loading="lazy" alt="{{ e.payload.path }}">
+  {% for i in e.payload.issues %}<div class="mt-1 flex items-center gap-1 text-xs text-warning">{% icon "triangle-alert" "size-3" %}<span class="ltr">{{ i }}</span></div>{% endfor %}
+</div>
 {% elif e.type == "asset" %}
-<div class="card bg-base-100 shadow-sm"><div class="card-body p-3 flex-row gap-3 items-center">
+<div class="surface flex flex-row items-center gap-3 p-3">
   <img class="h-24 rounded" src="/panel/media/{{ run.pk }}/{{ e.payload.path }}" loading="lazy" alt="{{ e.payload.asset_id }}">
-  <div class="text-xs ltr">{% if e.payload.chosen %}<span class="badge badge-success badge-sm">انتخاب‌شده</span> {% endif %}<b>{{ e.payload.asset_id }}</b> {{ e.payload.width }}×{{ e.payload.height }} · lum {{ e.payload.luminance }} · {{ e.payload.dominant_hex }}<br>{{ e.payload.caption }}<br><a class="link" href="{{ e.payload.page_url }}" target="_blank" rel="noopener noreferrer">source</a></div></div></div>
+  <div class="text-xs ltr">
+    {% if e.payload.chosen %}<span class="chip" data-s="ok">انتخاب‌شده</span> {% endif %}
+    <b class="mono">{{ e.payload.asset_id }}</b>
+    <span class="num">{{ e.payload.width }}×{{ e.payload.height }}</span> · lum <span class="num">{{ e.payload.luminance }}</span> · <span class="mono">{{ e.payload.dominant_hex }}</span><br>
+    {{ e.payload.caption }}<br>
+    <a class="link" href="{{ e.payload.page_url }}" target="_blank" rel="noopener noreferrer">منبع</a>
+  </div>
+</div>
 {% elif e.type == "find" %}
-<div class="card bg-base-100 shadow-sm border-s-4 {% if e.payload.status == 'ok' %}border-success{% else %}border-warning{% endif %}"><div class="card-body p-3 gap-1 text-xs ltr">
-  <div><b>🔎 image finder · {{ e.payload.key }}</b> <span class="badge badge-sm">{{ e.payload.status }}</span>
-    {% if e.payload.verified %}<span class="badge badge-sm badge-success">vision ✓</span>{% endif %}</div>
-  <div>queries: {{ e.payload.queries|join:" | " }}</div>
-  <div>candidates {{ e.payload.candidates }} → downloaded {{ e.payload.downloaded }}{% if e.payload.asset_id %} → <b>{{ e.payload.asset_id }}</b>{% endif %}</div>
-  {% if e.payload.reason %}<div class="opacity-70">{{ e.payload.reason }}</div>{% endif %}
-  {% for pr in e.payload.problems %}<div class="text-warning">⚠ {{ pr }}</div>{% endfor %}
-</div></div>
-{% elif e.type == "error" %}<div class="alert alert-error ltr text-sm">{{ e.payload.error }}</div>
-{% elif e.type == "interrupt" %}<div class="alert alert-warning text-sm">⏸ نیاز به تایید</div>
-{% else %}<div class="text-xs opacity-70 ltr">• {{ e.type }}{% if e.payload.node or e.node %} {{ e.payload.node|default:e.node }}{% endif %}{% if e.payload.status %} {{ e.payload.status }}{% endif %}{% if e.payload.msg %} {{ e.payload.msg }}{% endif %}</div>
+<div class="surface p-3">
+  <div class="flex flex-wrap items-center gap-2 text-xs">
+    {% icon "search" "size-4 text-3" %}<b>image finder</b><span class="mono text-3">{{ e.payload.key }}</span>
+    {% include "panel/_status.html" with s=e.payload.status %}
+    {% if e.payload.verified %}<span class="chip" data-s="ok">با vision تایید شد</span>{% endif %}
+  </div>
+  <div class="mt-1 text-xs text-2 ltr">queries: {{ e.payload.queries|join:" | " }}</div>
+  <div class="mt-1 text-xs text-2">کاندید <span class="num">{{ e.payload.candidates }}</span> · دانلودشده <span class="num">{{ e.payload.downloaded }}</span>{% if e.payload.asset_id %} · <b class="mono ltr">{{ e.payload.asset_id }}</b>{% endif %}</div>
+  {% if e.payload.reason %}<div class="mt-1 text-xs text-3">{{ e.payload.reason }}</div>{% endif %}
+  {% for pr in e.payload.problems %}<div class="mt-1 flex items-center gap-1 text-xs text-warning">{% icon "triangle-alert" "size-3" %}<span class="ltr">{{ pr }}</span></div>{% endfor %}
+</div>
+{% elif e.type == "error" %}<div class="alert alert-error text-sm ltr">{{ e.payload.error }}</div>
+{% elif e.type == "interrupt" %}<div class="surface flex w-fit items-center gap-2 px-3 py-2 text-sm">{% icon "pause" "size-4 text-warning" %}<span>نیاز به تایید</span></div>
+{% else %}<div class="flex items-center gap-1 text-xs text-3"><span class="mono">{{ e.type }}</span>{% if e.payload.node or e.node %}<span class="mono">{{ e.payload.node|default:e.node }}</span>{% endif %}{% if e.payload.status %} {{ e.payload.status|status_fa }}{% endif %}{% if e.payload.msg %} {{ e.payload.msg }}{% endif %}</div>
 {% endif %}

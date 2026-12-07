@@ -1,10 +1,10 @@
-<div class="stats shadow bg-base-100 w-full mb-4 ltr">
-  <div class="stat"><div class="stat-title">calls</div><div class="stat-value">{{ u.total.calls }}</div><div class="stat-desc">{{ u.total.ok }} ok</div></div>
-  <div class="stat"><div class="stat-title">input</div><div class="stat-value">{{ u.total.input }}</div></div>
-  <div class="stat"><div class="stat-title">output</div><div class="stat-value">{{ u.total.output }}</div><div class="stat-desc">reasoning {{ u.total.reasoning }} · cached {{ u.total.cached }}</div></div>
-  <div class="stat"><div class="stat-title">cost (est.)</div><div class="stat-value">${{ u.total.cost_usd|floatformat:4 }}</div></div>
+<div class="surface mb-4 grid grid-cols-2 gap-x-6 gap-y-3 p-4 md:grid-cols-4">
+  <div><div class="text-xs text-3">فراخوانی مدل</div><div class="num w-fit text-xl">{{ u.total.calls }}</div><div class="text-xs text-3"><span class="num">{{ u.total.ok }}</span> موفق</div></div>
+  <div><div class="text-xs text-3">توکن ورودی</div><div class="num w-fit text-xl">{{ u.total.input }}</div></div>
+  <div><div class="text-xs text-3">توکن خروجی</div><div class="num w-fit text-xl">{{ u.total.output }}</div><div class="text-xs text-3">reasoning <span class="num">{{ u.total.reasoning }}</span> · کش‌شده <span class="num">{{ u.total.cached }}</span></div></div>
+  <div><div class="text-xs text-3">هزینه‌ی تخمینی</div><div class="num w-fit text-xl">${{ u.total.cost_usd|floatformat:4 }}</div></div>
 </div>
-<div class="grid md:grid-cols-3 gap-4">
+<div class="grid gap-4 md:grid-cols-3">
 {% include "panel/_usage_table.html" with title="هر مدل" rows=u.by_model f="model__display_name" %}
 {% include "panel/_usage_table.html" with title="هر کلید" rows=u.by_key f="key__label" %}
 {% include "panel/_usage_table.html" with title="هر پروفایل" rows=u.by_profile f="profile" %}

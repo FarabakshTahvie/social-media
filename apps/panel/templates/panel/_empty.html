@@ -1,0 +1,6 @@
+{% load panel_extras %}
+<div class="surface flex flex-col items-center gap-2 px-6 py-12 text-center">
+  {% icon "inbox" "size-6 text-3" %}
+  <p class="text-sm text-2">{{ title|default:"هنوز چیزی اینجا نیست" }}</p>
+  {% if hint %}<p class="text-xs text-3">{{ hint }}</p>{% endif %}
+</div>

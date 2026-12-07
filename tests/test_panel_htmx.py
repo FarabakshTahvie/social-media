@@ -55,7 +55,8 @@ def test_playground_turn_shows_tokens_and_escapes_html(c, monkeypatch):
     ApiKey.objects.create(provider=Provider.objects.get(slug="gemini"), label="g1", secret="s")
     r = c.post("/panel/playground/send/", {"message": "salam", "profile": "chat"}, **HX)
     html = r.content.decode()
-    assert "in 12 · out 4 · reasoning 1 · cached 2" in html and "key: g1" in html
+    assert "ورودی" in html and "خروجی" in html and "کلید" in html and "g1" in html
+    assert 'class="num">12<' in html and 'class="num">4<' in html  # numbers are tabular
     assert (
         "<script>alert(1)</script>" not in html and "&lt;script&gt;" in html
     )  # data-md gets text, not HTML
@@ -164,7 +165,7 @@ def test_profile_editor_actions(c):
 
 def test_usage_fragment(c):
     html = c.get("/panel/usage/table/?days=7", **HX).content.decode()
-    assert "cost (est.)" in html and "هر مدل" in html
+    assert "هزینه‌ی تخمینی" in html and "هر مدل" in html
 
 
 def test_profile_editor_saves_free_text_effort_and_warns_on_unknown(c):
@@ -209,7 +210,7 @@ def test_run_timeline_poll_approve(c):
     assert "every 1s" in done
     after = done.split("?after=")[1].split('"')[0]
     final = c.get(f"/panel/runs/{run.pk}/events/?after={after}", **HX).content.decode()
-    assert "every 1s" not in final and "منتظر تایید" not in final and ">done<" in final
+    assert "every 1s" not in final and "منتظر تایید" not in final and 'data-s="done"' in final
     assert c.post(f"/panel/runs/{run.pk}/resume/", {"decision": "approve"}, **HX).status_code == 409
     bad_json = c.post(
         "/panel/runs/create/", {"workflow": "demo", "input": "{bad"}, **HX
@@ -254,7 +255,9 @@ def test_timeline_shows_image_finder_report(c):
         },
     )
     html = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
-    assert "image finder" in html and "vision ✓" in html and "candidates 9 → downloaded 3" in html
+    assert "image finder" in html and "با vision تایید شد" in html
+    assert "کاندید" in html and "دانلودشده" in html
+    assert 'class="num">9<' in html and 'class="num">3<' in html
     assert "انتخاب‌شده" in html and "not an image" in html
 
 

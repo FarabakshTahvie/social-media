@@ -1,22 +1,22 @@
 {% extends "panel/base.html" %}
-{% block title %}چت{% endblock %}
+{% load panel_extras %}
+{% block title %}آزمایشگاه مدل‌ها{% endblock %}
 {% block content %}
-<div class="card bg-base-100 shadow">
-  <div class="card-body gap-3">
-    <div class="flex gap-2 items-center">
-      <select name="profile" form="chat-form" class="select select-bordered w-56 ltr">
-        {% for p in profiles %}<option value="{{ p.slug }}">{{ p.slug }}</option>{% endfor %}
-      </select>
-      <span class="text-sm opacity-70">پروفایل = ترتیب مدل‌ها و کلیدها (از صفحه‌ی «مدل‌ها» تنظیم می‌شود)</span>
-    </div>
-    <div id="log" class="space-y-3 min-h-40"></div>
-    <form id="chat-form" class="flex gap-2"
-          hx-post="{% url 'panel-pg-send' %}" hx-target="#log" hx-swap="beforeend scroll:bottom"
-          hx-disabled-elt="find button" hx-indicator="#spin"
-          hx-on::after-request="if(event.detail.successful) this.querySelector('textarea').value=''">
-      <textarea name="message" class="textarea textarea-bordered flex-1" rows="2" placeholder="پیام..." required></textarea>
-      <button class="btn btn-primary">ارسال <span id="spin" class="loading loading-spinner loading-sm htmx-indicator"></span></button>
-    </form>
+{% include "panel/_page_header.html" with title="آزمایشگاه مدل‌ها" subtitle="یک پروفایل را انتخاب کنید و مستقیم با مدل حرف بزنید." %}
+<div class="surface p-4">
+  <div class="mb-3 flex items-center gap-2">
+    <select name="profile" form="chat-form" class="select select-bordered ltr w-56">
+      {% for p in profiles %}<option value="{{ p.slug }}">{{ p.slug }}</option>{% endfor %}
+    </select>
+    <span class="text-sm text-3">پروفایل = ترتیب مدل‌ها و کلیدها (از صفحه‌ی «مدل‌ها» تنظیم می‌شود)</span>
   </div>
+  <div id="log" class="min-h-40 space-y-3"></div>
+  <form id="chat-form" class="mt-3 flex gap-2"
+        hx-post="{% url 'panel-pg-send' %}" hx-target="#log" hx-swap="beforeend scroll:bottom"
+        hx-disabled-elt="find button" hx-indicator="#spin"
+        hx-on::after-request="if(event.detail.successful) this.querySelector('textarea').value=''">
+    <textarea name="message" class="textarea textarea-bordered flex-1" rows="2" placeholder="پیام..." required></textarea>
+    <button class="btn btn-primary">ارسال <span id="spin" class="loading loading-spinner loading-sm htmx-indicator"></span></button>
+  </form>
 </div>
 {% endblock %}

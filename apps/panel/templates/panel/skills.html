@@ -1,6 +1,8 @@
 {% extends "panel/base.html" %}
+{% load panel_extras %}
 {% block title %}اسکیل‌ها{% endblock %}
 {% block content %}
-<div class="alert alert-info mb-4 text-sm">اسکیل = قالب و سبکی که از اسلایدهای خوب ساخته شده (قالب HTML + داده + لوگوها + نمونه‌ی مرجع). برای ساختن، در صفحه‌ی یک اجرای تمام‌شده به Orchestrator بگویید «این اسلایدها را به‌عنوان قالب ذخیره کن»؛ اول چند سؤال می‌پرسد. نسخه‌ی تاییدشده تغییر نمی‌کند؛ هر تغییر یک <b>پیش‌نویس</b> جدید است که شما تایید می‌کنید.</div>
-{% for it in items %}{% include "panel/_skill.html" with sk=it.sk versions=it.versions templates=it.templates error="" %}{% empty %}<div class="opacity-70">هنوز اسکیلی نیست.</div>{% endfor %}
+{% include "panel/_page_header.html" with title="اسکیل‌ها" subtitle="قالب و سبکی که از اسلایدهای خوب ساخته شده: قالب HTML، داده، لوگوها و نمونه‌ی مرجع." %}
+<div class="surface mb-4 p-3 text-sm text-2">اسکیل = قالب و سبکی که از اسلایدهای خوب ساخته شده (قالب HTML + داده + لوگوها + نمونه‌ی مرجع). برای ساختن، در صفحه‌ی یک اجرای تمام‌شده به Orchestrator بگویید «این اسلایدها را به‌عنوان قالب ذخیره کن»؛ اول چند سؤال می‌پرسد. نسخه‌ی تاییدشده تغییر نمی‌کند؛ هر تغییر یک <b>پیش‌نویس</b> جدید است که شما تایید می‌کنید.</div>
+{% for it in items %}{% include "panel/_skill.html" with sk=it.sk versions=it.versions templates=it.templates error="" %}{% empty %}{% include "panel/_empty.html" with title="هنوز اسکیلی نیست" hint="از صفحه‌ی یک اجرای تمام‌شده بسازید." %}{% endfor %}
 {% endblock %}

@@ -1,80 +1,50 @@
+{% load static panel_extras %}
 <!doctype html>
-<html lang="fa" dir="rtl" data-theme="light">
+<html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"409","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
   <title>{% block title %}Slidegen{% endblock %}</title>
+  <script>
+    // Theme before the first paint so the page never flashes.
+    (function () {
+      var t = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.dataset.theme = "slidegen-" + t;
+    })();
+  </script>
   <!-- Every front-end library comes from a CDN (not self-hosted). Versions are pinned. -->
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/daisyui@5.8.0/daisyui.css" rel="stylesheet" type="text/css">
-  <link href="https://cdn.jsdelivr.net/npm/daisyui@5.8.0/themes.css" rel="stylesheet" type="text/css">
-  <link href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/styles/github.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@5.8.0/daisyui.css" rel="stylesheet">
+  <link id="hl-light" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/styles/github.min.css" rel="stylesheet">
+  <link id="hl-dark" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/styles/github-dark.min.css" rel="stylesheet" disabled>
+  <link href="{% static 'panel/panel.css' %}" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
   <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@18.2.0/lib/marked.umd.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.18/dist/purify.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js"></script>
-  <style type="text/tailwindcss">
-    @theme { --font-sans: Vazirmatn, ui-sans-serif, system-ui, sans-serif; }
-  </style>
-  <style>
-    .markdown-body { font-family: inherit; color: inherit; background: transparent; line-height: 1.8; overflow-wrap: anywhere; }
-    .markdown-body :where(p, ul, ol, pre, blockquote, table) { margin-block: .6em; }
-    .markdown-body :where(ul, ol) { padding-inline-start: 1.4em; list-style: revert; }
-    .markdown-body :where(h1, h2, h3, h4) { font-weight: 600; margin-block: 1em .4em; line-height: 1.4; }
-    .markdown-body h1 { font-size: 1.25rem; } .markdown-body h2 { font-size: 1.125rem; } .markdown-body h3 { font-size: 1rem; }
-    .markdown-body a { color: var(--color-primary); text-decoration: underline; }
-    .markdown-body :not(pre) > code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: color-mix(in oklab, currentColor 8%, transparent); padding: .1em .35em; border-radius: 4px; direction: ltr; unicode-bidi: isolate; }
-    .markdown-body pre { background: color-mix(in oklab, currentColor 6%, transparent); padding: .75rem 1rem; border-radius: 8px; overflow: auto; }
-    .markdown-body pre code.hljs { background: transparent; padding: 0; }
-    .markdown-body table { border-collapse: collapse; }
-    .markdown-body :where(th, td) { border: 1px solid color-mix(in oklab, currentColor 12%, transparent); padding: .3em .6em; }
-    .markdown-body blockquote { border-inline-start: 3px solid color-mix(in oklab, currentColor 20%, transparent); padding-inline-start: .8em; opacity: .85; }
-    .markdown-body pre, .markdown-body code, pre code { direction: ltr; text-align: left; unicode-bidi: plaintext; }
-    .ltr { direction: ltr; text-align: left; }
-    .htmx-indicator { display: none; }
-    .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline-block; }
-  </style>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@1.88.0/dist/umd/lucide.min.js"></script>
+  <style type="text/tailwindcss">@theme { --font-sans: Vazirmatn, ui-sans-serif, system-ui, sans-serif; }</style>
 </head>
-<body class="bg-base-200 min-h-screen" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-  <div class="navbar bg-base-100 shadow-sm flex-wrap">
-    <a class="btn btn-ghost text-xl" href="/panel/">Slidegen</a>
-    <ul class="menu menu-horizontal">
-      <li><a href="/panel/playground/" class="{% if page == 'playground' %}menu-active{% endif %}">چت</a></li>
-      <li><a href="/panel/runs/" class="{% if page == 'runs' %}menu-active{% endif %}">اجراها</a></li>
-      <li><a href="/panel/skills/" class="{% if page == 'skills' %}menu-active{% endif %}">اسکیل‌ها</a></li>
-      <li><a href="/panel/keys/" class="{% if page == 'keys' %}menu-active{% endif %}">کلیدها</a></li>
-      <li><a href="/panel/models/" class="{% if page == 'models' %}menu-active{% endif %}">مدل‌ها و پروفایل‌ها</a></li>
-      <li><a href="/panel/usage/" class="{% if page == 'usage' %}menu-active{% endif %}">مصرف</a></li>
-      <li><a href="/admin/">ادمین</a></li>
-    </ul>
+<body class="min-h-screen bg-base-200 text-base-content" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <div class="drawer lg:drawer-open">
+    <input id="nav-toggle" type="checkbox" class="drawer-toggle">
+    <div class="drawer-content flex min-w-0 flex-col">
+      <header class="navbar border-b border-base-300 bg-base-100 lg:hidden">
+        <label for="nav-toggle" class="btn btn-ghost btn-square" aria-label="منو">{% icon "menu" "size-5" %}</label>
+        <span class="font-medium">Slidegen</span>
+      </header>
+      <main class="mx-auto w-full max-w-[1440px] p-4 lg:p-8">{% block content %}{% endblock %}</main>
+    </div>
+    <div class="drawer-side z-30">
+      <label for="nav-toggle" class="drawer-overlay"></label>
+      {% include "panel/_nav.html" %}
+    </div>
   </div>
-  <main class="max-w-6xl mx-auto p-4">{% block content %}{% endblock %}</main>
   <div id="modal-slot"></div>
   <div id="toast-slot" class="toast toast-top toast-start z-50"></div>
-
-  <script>
-    const toast = (text) => {
-      const el = document.createElement("div");
-      el.className = "alert alert-error";
-      el.textContent = text;
-      document.getElementById("toast-slot").appendChild(el);
-      setTimeout(() => el.remove(), 6000);
-    };
-    document.body.addEventListener("htmx:responseError", (e) => toast(`خطا ${e.detail.xhr.status}`));
-    document.body.addEventListener("htmx:sendError", () => toast("ارتباط با سرور برقرار نشد"));
-    // Server sends plain text inside [data-md]; we render it as markdown, sanitize, then highlight.
-    function enhance() {
-      document.querySelectorAll('[data-md]:not([data-done])').forEach(el => {
-        el.dataset.done = '1';
-        el.innerHTML = DOMPurify.sanitize(marked.parse(el.textContent));
-      });
-      document.querySelectorAll('pre code:not([data-hl])').forEach(c => { c.dataset.hl = '1'; hljs.highlightElement(c); });
-    }
-    document.addEventListener('DOMContentLoaded', enhance);
-    document.body.addEventListener('htmx:afterSettle', enhance);
-  </script>
+  <script src="{% static 'panel/panel.js' %}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

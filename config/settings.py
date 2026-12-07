@@ -116,7 +116,10 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
-STATIC_URL = "static/"
+STATIC_URL = (
+    "/static/"  # absolute: pages live under /panel/ and /admin/, a relative URL breaks there
+)
+
 
 # --- پروژه ---
 FIELD_ENCRYPTION_KEY = env("FIELD_ENCRYPTION_KEY", default="")
