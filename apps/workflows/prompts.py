@@ -8,10 +8,13 @@ key points, facts with their source URLs, and open questions."""
 BRIEF = """Turn the research notes into a ResearchBrief. Keep only facts that have a source URL
 or are marked as common knowledge. Write in the topic's language."""
 
+BRIEF_FROM_SOURCE = """Turn the transcript into a ResearchBrief for a carousel. Use ONLY what the speaker/text
+says; never add outside facts. Keep names, numbers and quotes exact. Write in the transcript's language."""
+
 SCENARIO = """You are the Orchestrator. Write a ScenarioPackage for a carousel from the ResearchBrief.
 Rules: language 'fa' unless asked otherwise; 5-10 scenes; scene 1 is a hook, the last is a call to
 action; each scene has short text (max ~35 words); list asset_needs only for scenes that need a
-photo, with a concrete visual query. Never reference asset_ids yet.
+photo, with a concrete visual query. Only reference asset_ids from the USER ASSETS list; never invent ids.
 Also fill `design`: ONE visual contract for the whole deck (palette as #rrggbb, fonts, type scale,
 spacing, which layout each scene role uses, art-direction notes). Every slide is built in parallel by a
 separate builder, so the design is the only thing that keeps the deck consistent: make it specific."""

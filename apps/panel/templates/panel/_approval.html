@@ -1,0 +1,110 @@
+{% load panel_extras %}
+<div id="slot" class="surface border-warning p-4" data-approval-card>
+  <form class="space-y-4" hx-post="{% url 'panel-run-resume' run.pk %}" hx-target="#slot" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="after" value="{{ after }}">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 pb-3">
+      <div class="flex items-center gap-2">
+        {% icon "pause" "size-4 text-warning" %}
+        <h3 class="font-semibold">تایید سناریو و قرارداد طراحی</h3>
+      </div>
+      {% if scenario %}
+      <div class="flex flex-wrap items-center gap-3 text-xs text-2">
+        <span class="font-medium text-base-content">{{ scenario.title }}</span>
+        <span class="mono">{{ scenario.language }}</span>
+        <span class="num mono">{{ scenario.canvas.width }}×{{ scenario.canvas.height }}</span>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if interrupt_kind == "approve_scenario" and scenario %}
+      <div class="raised space-y-3 rounded-[8px] border border-base-300 p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-sm font-medium">قرارداد طراحی ({{ scenario.design.name }})</span>
+          <span class="text-xs text-3">فونت تیتر: <span class="mono">{{ scenario.design.font_heading }}</span> · متن: <span class="mono">{{ scenario.design.font_body }}</span></span>
+        </div>
+        {% if scenario.design.notes %}
+          <p class="text-xs text-2">{{ scenario.design.notes }}</p>
+        {% endif %}
+        <div class="grid gap-3 md:grid-cols-2">
+          <div class="flex flex-wrap gap-3">
+            {% for key, hex in scenario.design.palette.items %}
+            <label class="flex items-center gap-2 rounded-[6px] border border-base-300 bg-base-100 px-2 py-1 text-xs">
+              <input type="color" name="pal-{{ key }}" value="{{ hex }}" data-palette-input="{{ key }}" class="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0">
+              <span class="mono">{{ key }}</span>
+              <span class="mono text-3 ltr" data-palette-hex="{{ key }}">{{ hex }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <div id="design-preview" class="flex flex-col justify-between gap-2 rounded-[8px] border border-base-300 p-3"
+               style="background: {{ scenario.design.palette.bg|default:'#0f172a' }}; color: {{ scenario.design.palette.fg|default:'#f8fafc' }};">
+            <div class="text-sm font-semibold" data-preview-fg>پیش‌نمایش پالت اسلاید</div>
+            <div class="text-xs" style="color: {{ scenario.design.palette.muted|default:'#94a3b8' }};" data-preview-muted>نمونه‌ی متن توضیحی زیر تیتر</div>
+            <div class="flex gap-2">
+              <span class="rounded-[6px] px-2.5 py-1 text-xs font-medium" style="background: {{ scenario.design.palette.accent|default:'#38bdf8' }}; color: {{ scenario.design.palette.bg|default:'#0f172a' }};" data-preview-accent>دکمه‌ی اصلی</span>
+              <span class="rounded-[6px] px-2.5 py-1 text-xs" style="border: 1px solid {{ scenario.design.palette.accent_2|default:'#a78bfa' }}; color: {{ scenario.design.palette.accent_2|default:'#a78bfa' }};" data-preview-accent2>برچسب دوم</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        {% for s in scenario.scenes %}
+        <div class="raised space-y-2 rounded-[8px] border border-base-300 p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="mono font-semibold">{{ s.id }}</span>
+              <span class="chip" data-s="ok">{{ s.role }}</span>
+              {% if s.asset_ids %}<span class="mono text-3">دارایی: {{ s.asset_ids|join:", " }}</span>{% endif %}
+            </div>
+            <label class="flex cursor-pointer items-center gap-1 text-error">
+              <input type="checkbox" name="del-{{ s.id }}" value="1" class="checkbox checkbox-xs checkbox-error">
+              <span>حذف</span>
+            </label>
+          </div>
+          <input name="title-{{ s.id }}" value="{{ s.title }}" class="input input-sm input-bordered w-full" placeholder="عنوان صحنه (اختیاری)">
+          <textarea name="text-{{ s.id }}" rows="2" class="textarea textarea-bordered w-full text-sm">{{ s.text }}</textarea>
+          {% if s.need %}
+          <div class="flex items-center gap-1 text-xs text-3">
+            {% icon "image" "size-3" %}
+            <span>تصویر مورد نیاز ({{ s.need.purpose }}):</span>
+            <span class="text-2">{{ s.need.query }}</span>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+
+      <div>
+        <label class="mb-1 block text-xs text-2" for="id-feedback">اگر رد می‌کنی، چه تغییری بخواهم؟</label>
+        <textarea id="id-feedback" name="feedback" rows="2" class="textarea textarea-bordered w-full text-sm" placeholder="مثلاً: کوتاه‌تر و دقیق‌تر بازنویسی کن، یا اسلاید ۳ را داده‌محور کن"></textarea>
+      </div>
+
+      <details class="rounded-[8px] border border-base-300 p-3">
+        <summary class="cursor-pointer text-xs text-2">ویرایش پیشرفته (JSON خام)</summary>
+        <textarea name="scenario" class="textarea textarea-bordered ltr font-mono mt-2 w-full text-xs" rows="6" placeholder="(اختیاری) اگر اینجا JSON بنویسی، جایگزین فرم بالا می‌شود؛ خالی = مقادیر فرم بالا"></textarea>
+        <pre class="ltr mt-2 max-h-64 overflow-auto text-xs"><code class="language-json">{{ interrupt_json }}</code></pre>
+      </details>
+
+    {% else %}
+      {% if interrupt_images %}
+      <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
+        {% for i in interrupt_images %}
+        <figure>
+          <img class="rounded border border-base-300" src="/panel/media/{{ i.run_id }}/{{ i.path }}" loading="lazy" alt="{{ i.caption }}">
+          <figcaption class="text-xs text-3 ltr">{{ i.caption }}</figcaption>
+        </figure>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <pre class="ltr max-h-72 overflow-auto text-xs"><code class="language-json">{{ interrupt_json }}</code></pre>
+      {% if interrupt_kind == "approve_scenario" %}
+      <textarea name="scenario" class="textarea textarea-bordered ltr font-mono text-xs" rows="5" placeholder="(اختیاری) سناریوی ویرایش‌شده به‌صورت JSON؛ خالی = همان سناریوی بالا"></textarea>
+      {% endif %}
+    {% endif %}
+
+    <div class="flex flex-wrap gap-2">
+      <button name="decision" value="approve" class="btn btn-primary">{% icon "check" %}تایید و ادامه</button>
+      <button name="decision" value="reject" class="btn btn-outline">{% icon "rotate-ccw" %}رد و بازنویسی</button>
+    </div>
+  </form>
+</div>

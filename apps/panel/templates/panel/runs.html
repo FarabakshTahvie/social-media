@@ -3,29 +3,48 @@
 {% block title %}پروژه‌ها{% endblock %}
 {% block content %}
 {% include "panel/_page_header.html" with title="پروژه‌ها" subtitle="هر اجرا یک پروژه است: پژوهش، سناریو، تصویر و اسلایدها." action_url="/panel/" action_label="پروژه‌ی جدید" %}
-<div class="surface mb-4 p-4">
-  <h2 class="mb-3 text-base font-semibold">اجرای جدید</h2>
-  <form class="grid gap-2 md:grid-cols-4" hx-post="{% url 'panel-run-create' %}" hx-target="#run-msg" hx-disabled-elt="find button">
-    <select name="workflow" class="select select-bordered ltr">{% for w in workflows %}<option>{{ w }}</option>{% endfor %}</select>
-    <input name="title" class="input input-bordered" placeholder="عنوان (اختیاری)">
-    <input name="token_budget" type="number" class="input input-bordered num" placeholder="سقف توکن (اختیاری)">
-    <button class="btn btn-primary">شروع</button>
-    <textarea name="input" class="textarea textarea-bordered ltr font-mono md:col-span-4" rows="4">{"topic": "نمونه"}</textarea>
-  </form>
-  <div id="run-msg"></div>
-</div>
+
+<form class="surface mb-4 flex flex-wrap items-center gap-2 p-3" method="get" action="{% url 'panel-runs' %}">
+  <input name="q" value="{{ q }}" class="input input-sm input-bordered flex-1 min-w-48" placeholder="جستجو در عنوان پروژه...">
+  <select name="status" class="select select-sm select-bordered">
+    <option value="">همه‌ی وضعیت‌ها</option>
+    {% for val, label in statuses %}
+    <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ val|status_fa }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn btn-sm btn-primary">{% icon "search" %}فیلتر</button>
+  {% if q or status_filter %}<a href="{% url 'panel-runs' %}" class="btn btn-sm btn-ghost">پاک کردن</a>{% endif %}
+</form>
+
 <div class="surface p-4">
   {% if runs %}
   <table class="table">
-    <thead><tr><th>عنوان</th><th>workflow</th><th>وضعیت</th><th>زمان</th></tr></thead>
-    <tbody>{% for r in runs %}<tr class="hover">
-      <td><a class="link" href="{% url 'panel-run' r.pk %}">{{ r.title|default:r.pk|truncatechars:40 }}</a></td>
-      <td class="ltr mono text-2">{{ r.workflow }}</td>
-      <td>{% include "panel/_status.html" with s=r.status %}</td>
-      <td class="num text-xs text-3">{{ r.created_at|date:"m/d H:i" }}</td></tr>{% endfor %}</tbody>
+    <thead>
+      <tr>
+        <th>عنوان</th>
+        <th>وضعیت</th>
+        <th>اسلاید</th>
+        <th>هزینه</th>
+        <th>زمان</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for it in runs %}
+      <tr class="hover">
+        <td>
+          <a class="link font-medium" href="{% url 'panel-run' it.r.pk %}">{{ it.r.title|default:it.r.pk|truncatechars:45 }}</a>
+          <div class="ltr mono text-xs text-3">{{ it.r.workflow }}</div>
+        </td>
+        <td>{% include "panel/_status.html" with s=it.r.status %}</td>
+        <td class="num">{{ it.slides }}</td>
+        <td class="num mono">${{ it.cost_usd|floatformat:4 }}</td>
+        <td class="num text-xs text-3">{{ it.r.created_at|date:"m/d H:i" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
   </table>
   {% else %}
-  {% include "panel/_empty.html" with title="هنوز پروژه‌ای نساخته‌اید" hint="فرم بالا را پر کنید یا از «پروژه‌ی جدید» شروع کنید." %}
+  {% include "panel/_empty.html" with title="پروژه‌ای پیدا نشد" hint="یک پروژه‌ی جدید بسازید یا فیلتر را تغییر دهید." %}
   {% endif %}
 </div>
 {% endblock %}

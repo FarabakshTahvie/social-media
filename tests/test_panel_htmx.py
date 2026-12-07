@@ -28,6 +28,7 @@ def c(settings, tmp_path, monkeypatch):
 
 def test_pages_are_staff_only_and_load_htmx_from_cdn(c):
     for url in [
+        "/panel/",
         "/panel/playground/",
         "/panel/keys/",
         "/panel/models/",
@@ -187,17 +188,19 @@ def test_profile_editor_saves_free_text_effort_and_warns_on_unknown(c):
 
 
 def test_run_timeline_poll_approve(c):
+    import json
+
     r = c.post(
-        "/panel/runs/create/", {"workflow": "demo", "title": "t", "input": '{"topic": "x"}'}, **HX
+        "/panel/api/runs/",
+        json.dumps({"workflow": "demo", "title": "t", "input": {"topic": "x"}}),
+        content_type="application/json",
     )
-    assert r.status_code == 204 and r["HX-Redirect"].startswith("/panel/runs/")
+    assert r.status_code == 201
     run = Run.objects.get()
-    page = c.get(r["HX-Redirect"]).content.decode()
+    page = c.get(f"/panel/runs/{run.pk}/").content.decode()
     assert 'hx-trigger="load"' in page and "every 1s" not in page
     frag = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
-    assert (
-        "منتظر تایید شماست" in frag and "approve_scenario" in frag and 'hx-swap-oob="true"' in frag
-    )
+    assert "تایید" in frag and "approve_scenario" in frag and 'hx-swap-oob="true"' in frag
     assert "every 1s" not in frag  # paused: polling stops, approval form appears
     last = frag.split('name="after" value="')[1].split('"')[0]
     done = c.post(
@@ -205,17 +208,15 @@ def test_run_timeline_poll_approve(c):
     ).content.decode()
     run.refresh_from_db()
     assert run.status == "done"
-    assert "node_end" in done and "منتظر تایید" not in done
+    assert "node_end" in done and "تایید و ادامه" not in done
     # right after resume the response keeps a poller; the NEXT poll sees the final state and stops
     assert "every 1s" in done
     after = done.split("?after=")[1].split('"')[0]
     final = c.get(f"/panel/runs/{run.pk}/events/?after={after}", **HX).content.decode()
-    assert "every 1s" not in final and "منتظر تایید" not in final and 'data-s="done"' in final
+    assert "every 1s" not in final and "تایید و ادامه" not in final and 'data-s="done"' in final
     assert c.post(f"/panel/runs/{run.pk}/resume/", {"decision": "approve"}, **HX).status_code == 409
-    bad_json = c.post(
-        "/panel/runs/create/", {"workflow": "demo", "input": "{bad"}, **HX
-    ).content.decode()
-    assert "JSON نامعتبر" in bad_json
+    bad_new = c.post("/panel/new/", {"mode": "topic", "topic": ""}, **HX).content.decode()
+    assert "موضوع را بنویس" in bad_new
 
 
 def test_timeline_shows_image_finder_report(c):

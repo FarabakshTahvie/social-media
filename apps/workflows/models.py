@@ -114,6 +114,31 @@ class RunMessage(models.Model):
         ordering = ["id"]
 
 
+class Upload(models.Model):
+    class Kind(models.TextChoices):
+        IMAGE = "image"
+        LOGO = "logo"  # sanitized SVG
+        AUDIO = "audio"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    original_name = models.CharField(max_length=200)
+    path = models.CharField(max_length=300)  # relative to MEDIA_ROOT
+    mime = models.CharField(max_length=60)
+    size_bytes = models.PositiveIntegerField()
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
+    sha256 = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def abspath(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        return Path(settings.MEDIA_ROOT) / self.path
+
+
 class Skill(models.Model):
     """A reusable, versioned style/template package (files live in MEDIA_ROOT/skills/<slug>/vN/)."""
 

@@ -1,6 +1,8 @@
+import io
 import json
 import mimetypes
 import re
+import zipfile
 
 from django.contrib.admin.views.decorators import staff_member_required
 from django.db import transaction
@@ -14,10 +16,14 @@ from apps.llm.errors import AllAttemptsFailed, LLMError
 from apps.llm.keytest import test_key
 from apps.llm.models import ApiKey, LLMCall, LLMModel, Profile, ProfileStep, StepKey
 from apps.panel.forms import ApiKeyForm, ServiceKeyForm, StepForm
+from apps.panel.htmx import toast
 from apps.panel.usage import summarize
 from apps.services.models import ServiceKey
-from apps.workflows import registry, runner, skills
-from apps.workflows.models import Run, RunEvent, RunMessage, Skill, SkillVersion
+from apps.workflows import orchestrator_chat, runner, skills, uploads
+from apps.workflows.agent_loop import Ctx
+from apps.workflows.contracts import ScenarioPackage
+from apps.workflows.models import Run, RunEvent, RunMessage, Skill, SkillVersion, Upload
+from apps.workflows.workspace import SCOPES, Workspace
 
 
 def staff(view):
@@ -243,39 +249,266 @@ def usage_table(request):
     )
 
 
-# ----------------------------------------------------------------------- runs
+# ----------------------------------------------------------------------- studio & runs
+CANVAS = {
+    "4:5": (1080, 1350),
+    "1:1": (1080, 1080),
+    "9:16": (1080, 1920),
+    "16:9": (1920, 1080),
+}
+BUDGETS = {"": None, "300k": 300_000, "1m": 1_000_000, "3m": 3_000_000}
+
+STAGES = [
+    "آماده‌سازی",
+    "پژوهش یا منبع",
+    "سناریو",
+    "تایید شما",
+    "تصاویر",
+    "ساخت اسلاید",
+    "تمام",
+]
+ACTIVE_AFTER = {
+    None: 0,
+    "init": 1,
+    "research": 2,
+    "from_source": 2,
+    "scenario": 3,
+    "approval": 4,
+    "prep_assets": 4,
+    "image_finder": 5,
+    "dispatch": 5,
+    "build_slide": 5,
+    "assemble": 6,
+}
+
+
+def run_stage(run) -> int:
+    if run.status == Run.Status.DONE:
+        return 6
+    if run.status == Run.Status.WAITING:
+        return 3
+    last = (
+        RunEvent.objects.filter(run=run, type="node_end")
+        .order_by("-id")
+        .values_list("node", flat=True)
+        .first()
+    )
+    return ACTIVE_AFTER.get(last, 0)
+
+
+def _recent_runs(qs):
+    rows = []
+    for r in qs:
+        u = summarize(run_id=r.pk)["total"]
+        slides_count = len((r.output or {}).get("slides") or [])
+        if not slides_count:
+            slides_count = len(((r.output or {}).get("scenario") or {}).get("scenes") or [])
+        rows.append({"r": r, "slides": slides_count, "cost_usd": u["cost_usd"]})
+    return rows
+
+
 @staff
-def runs(request):
+def studio(request):
+    recent = Run.objects.filter(workflow="slides")[:8]
     return render(
         request,
-        "panel/runs.html",
-        {"page": "runs", "runs": Run.objects.all()[:50], "workflows": sorted(_workflows())},
+        "panel/studio.html",
+        {"page": "home", "recent": _recent_runs(recent)},
     )
-
-
-def _workflows():
-    from apps.workflows import graphs  # noqa: F401
-
-    return registry.WORKFLOWS
 
 
 @staff
 @require_POST
-def run_create(request):
-    try:
-        data = json.loads(request.POST.get("input") or "{}")
-    except json.JSONDecodeError as exc:
-        return HttpResponse(f'<div class="alert alert-error">JSON نامعتبر: {exc.msg}</div>')
+def run_new(request):
+    p = request.POST
+    mode = p.get("mode", "topic")
+    topic = p.get("topic", "").strip()
+    err = None
+    w, h = CANVAS.get(p.get("canvas", "4:5"), CANVAS["4:5"])
+    data: dict = {"canvas": {"width": w, "height": h}}
+    if mode == "topic" and not topic:
+        err = "موضوع را بنویس"
+    elif mode == "text":
+        text = p.get("text", "").strip()
+        if not text:
+            err = "متن یا ترنسکریپت را بنویس"
+        elif len(text.encode("utf-8")) > 200_000:
+            err = "متن بیشتر از ۲۰۰ کیلوبایت است؛ فایل صوتی یا بخشی از متن را بده"
+        else:
+            data["source"] = {"kind": "text", "text": text, "language": "fa"}
+    elif mode == "audio":
+        aid = p.get("audio") or ""
+        valid_audio = False
+        if aid:
+            try:
+                valid_audio = Upload.objects.filter(pk=aid, kind=Upload.Kind.AUDIO).exists()
+            except ValueError:
+                valid_audio = False
+        if not valid_audio:
+            err = "فایل صوتی را آپلود کن"
+        else:
+            data["source"] = {"kind": "audio", "upload": aid, "language": "fa"}
+    elif mode != "topic":
+        err = "نوع منبع نامعتبر است"
+    if topic:
+        data["topic"] = topic
+    refs = []
+    for u in p.getlist("ref"):
+        try:
+            up = Upload.objects.filter(pk=u, kind__in=[Upload.Kind.IMAGE, Upload.Kind.LOGO]).first()
+        except ValueError:
+            up = None
+        if up:
+            default_role = "logo" if up.kind == Upload.Kind.LOGO else "photo"
+            role = p.get(f"role-{u}", default_role)
+            if role not in ("logo", "photo"):
+                role = default_role
+            refs.append(
+                {"upload": str(up.pk), "role": role, "name": p.get(f"name-{u}", "").strip()}
+            )
+    if refs:
+        data["refs"] = refs
+    if err:
+        resp = render(request, "panel/_new_form_error.html", {"error": err})
+        resp["HX-Retarget"], resp["HX-Reswap"] = "#new-error", "innerHTML"
+        return resp
     run = Run.objects.create(
-        workflow=request.POST["workflow"],
-        title=request.POST.get("title", ""),
+        workflow="slides",
+        title=(topic or data.get("source", {}).get("kind", "پروژه"))[:60],
         input=data,
-        token_budget=request.POST.get("token_budget") or None,
+        token_budget=BUDGETS.get(p.get("budget", "")),
     )
     runner.start(run.id)
     resp = HttpResponse(status=204)
     resp["HX-Redirect"] = reverse("panel-run", args=[run.pk])
     return resp
+
+
+@staff
+@require_POST
+def upload_create(request):
+    f = request.FILES.get("file")
+    if not f:
+        return toast(HttpResponse(status=422), "فایلی انتخاب نشد", "error")
+    try:
+        up = uploads.store_upload(f)
+    except uploads.UploadError as exc:
+        return toast(HttpResponse(status=422), str(exc), "error")
+    role = request.POST.get("role", "")
+    field = request.POST.get("field") or ("audio" if up.kind == Upload.Kind.AUDIO else "ref")
+    return render(
+        request,
+        "panel/_upload_chip.html",
+        {
+            "u": up,
+            "field": field,
+            "role": role or ("logo" if up.kind == Upload.Kind.LOGO else "photo"),
+        },
+    )
+
+
+@staff
+def upload_file(request, pk):
+    up = get_object_or_404(Upload, pk=pk)
+    real = up.abspath()
+    if not real.is_file():
+        raise Http404
+    resp = FileResponse(
+        open(real, "rb"),
+        content_type=up.mime or mimetypes.guess_type(real.name)[0] or "application/octet-stream",
+    )
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    return resp
+
+
+@staff
+def runs(request):
+    qs = Run.objects.all()
+    q = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "").strip()
+    if q:
+        qs = qs.filter(title__icontains=q)
+    if status:
+        qs = qs.filter(status=status)
+    return render(
+        request,
+        "panel/runs.html",
+        {
+            "page": "runs",
+            "runs": _recent_runs(qs[:50]),
+            "q": q,
+            "status_filter": status,
+            "statuses": Run.Status.choices,
+        },
+    )
+
+
+def _telemetry_ctx(run) -> dict:
+    u = summarize(run_id=run.pk)["total"]
+    cached_pct = round(u["cached"] * 100 / u["input"]) if u["input"] else 0
+    return {"usage": u, "cached_pct": cached_pct}
+
+
+def _stepper_ctx(run) -> dict:
+    return {"stages": STAGES, "active_stage": run_stage(run), "run": run}
+
+
+def _gallery_ctx(run) -> dict:
+    root = runner.workspace_root(run.id)
+    ctx = Ctx(run.id, "panel", Workspace(root, SCOPES["orchestrator"]), {})
+    sc = (run.output or {}).get("scenario") or {}
+    if not sc:
+        ev = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
+        if ev:
+            sc = ((ev.payload.get("payload") or [{}])[0]).get("scenario") or {}
+    # Show queued skeleton cards once scenario is approved (not while still waiting for approval).
+    approved_stage = run_stage(run) >= 4
+    scenes_meta = sc.get("scenes", []) if (approved_stage or run.status == Run.Status.DONE) else []
+    titles = {s["id"]: s.get("title") or (s.get("text") or "")[:40] for s in sc.get("scenes", [])}
+    renders_dir = root / "renders" / "main"
+    pngs = {p.stem: p for p in sorted(renders_dir.glob("*.png"))} if renders_dir.exists() else {}
+    ordered_ids = [s["id"] for s in scenes_meta] + [
+        sid for sid in sorted(pngs) if sid not in {s["id"] for s in scenes_meta}
+    ]
+    items = []
+    for sid in ordered_ids:
+        png = pngs.get(sid)
+        if png is not None:
+            status, problems = orchestrator_chat.scene_state(ctx, sid)
+            items.append(
+                {
+                    "id": sid,
+                    "title": titles.get(sid, ""),
+                    "status": status,
+                    "problems": problems,
+                    "url": f"/panel/media/{run.pk}/renders/main/{png.name}",
+                    "v": png.stat().st_mtime_ns,
+                    "ready": True,
+                }
+            )
+        else:
+            items.append(
+                {
+                    "id": sid,
+                    "title": titles.get(sid, ""),
+                    "status": "pending",
+                    "problems": [],
+                    "url": "",
+                    "v": 0,
+                    "ready": False,
+                }
+            )
+    canvas = (run.input or {}).get("canvas") or sc.get("canvas") or {"width": 1080, "height": 1350}
+    polling = run.status in (Run.Status.QUEUED, Run.Status.RUNNING) or run.busy
+    has_renders = any(i["ready"] for i in items)
+    return {
+        "run": run,
+        "items": items,
+        "polling": polling,
+        "canvas": canvas,
+        "has_renders": has_renders,
+    }
 
 
 @staff
@@ -287,10 +520,46 @@ def run_detail(request, pk):
         {
             "page": "runs",
             "run": run,
-            "usage": summarize(run_id=run.pk)["total"],
+            **_telemetry_ctx(run),
+            **_stepper_ctx(run),
+            **_gallery_ctx(run),
             "messages": run.messages.all(),
             "can_chat": run.status == Run.Status.DONE and "scenario" in (run.output or {}),
         },
+    )
+
+
+@staff
+def run_gallery(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    return render(request, "panel/_gallery.html", _gallery_ctx(run))
+
+
+@staff
+def run_download(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    root = runner.workspace_root(run.id)
+    only = {s for s in request.GET.get("scenes", "").split(",") if s}
+    renders_dir = root / "renders" / "main"
+    files = (
+        [p for p in sorted(renders_dir.glob("*.png")) if not only or p.stem in only]
+        if renders_dir.exists()
+        else []
+    )
+    if not files:
+        raise Http404
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for p in files:
+            z.write(p, arcname=p.name)
+        if (root / "manifest.json").exists():
+            z.write(root / "manifest.json", arcname="manifest.json")
+    buf.seek(0)
+    return FileResponse(
+        buf,
+        as_attachment=True,
+        filename=f"slides-{str(pk)[:8]}.zip",
+        content_type="application/zip",
     )
 
 
@@ -305,12 +574,25 @@ def _events_ctx(run, after: int):
     }
     for e in events:
         e.llm = calls.get(e.llm_call_id)
-    interrupt, interrupt_json, interrupt_kind, interrupt_images = None, "", "", []
+    interrupt, interrupt_json, interrupt_kind, interrupt_images, scenario = (
+        None,
+        "",
+        "",
+        [],
+        None,
+    )
     if run.status == Run.Status.WAITING:
         interrupt = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
         payload = ((interrupt.payload.get("payload") or [{}])[0]) if interrupt else {}
         interrupt_kind = payload.get("kind", "")
         interrupt_images = payload.get("images", [])
+        scenario = payload.get("scenario") if interrupt_kind == "approve_scenario" else None
+        if scenario and isinstance(scenario, dict) and "design" in scenario:
+            needs_by_scene = {n["scene_id"]: n for n in scenario.get("asset_needs", [])}
+            for s in scenario.get("scenes", []):
+                s["need"] = needs_by_scene.get(s["id"])
+        else:
+            scenario = None
         shown = {
             k: v for k, v in payload.items() if k != "images"
         }  # pictures are shown as pictures
@@ -323,7 +605,12 @@ def _events_ctx(run, after: int):
         "interrupt_json": interrupt_json,
         "interrupt_kind": interrupt_kind,
         "interrupt_images": interrupt_images,
-        "usage": summarize(run_id=run.pk)["total"],
+        "scenario": scenario,
+        "messages": run.messages.all(),
+        "can_chat": run.status == Run.Status.DONE and "scenario" in (run.output or {}),
+        **_telemetry_ctx(run),
+        **_stepper_ctx(run),
+        **_gallery_ctx(run),
         "polling": run.status in (Run.Status.QUEUED, Run.Status.RUNNING) or run.busy,
     }
 
@@ -334,25 +621,66 @@ def run_events(request, pk):
     return render(request, "panel/_events.html", _events_ctx(run, int(request.GET.get("after", 0))))
 
 
+def scenario_from_form(original: dict, post) -> dict:
+    sc = json.loads(json.dumps(original))
+    keep = []
+    for s in sc.get("scenes", []):
+        if post.get(f"del-{s['id']}"):
+            continue
+        s["title"] = post.get(f"title-{s['id']}", s.get("title", ""))
+        s["text"] = post.get(f"text-{s['id']}", s["text"])
+        keep.append(s)
+    sc["scenes"] = keep
+    palette = (sc.get("design") or {}).get("palette") or {}
+    for k in palette:
+        if post.get(f"pal-{k}"):
+            palette[k] = post[f"pal-{k}"]
+    ids = {s["id"] for s in keep}
+    sc["asset_needs"] = [n for n in sc.get("asset_needs", []) if n["scene_id"] in ids]
+    return sc
+
+
 @staff
 @require_POST
 def run_resume(request, pk):
     run = get_object_or_404(Run, pk=pk)
     if run.status != Run.Status.WAITING:
         return HttpResponse('<div id="slot"></div>', status=409)
-    value = {"approved": request.POST.get("decision") == "approve"}
-    if request.POST.get("scenario", "").strip():
-        try:
-            value["scenario"] = json.loads(request.POST["scenario"])
-        except json.JSONDecodeError as exc:
-            return HttpResponse(
-                f'<div id="slot" class="alert alert-error">JSON نامعتبر: {exc.msg}</div>'
-            )
+    post = request.POST
+    interrupt = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
+    payload = ((interrupt.payload.get("payload") or [{}])[0]) if interrupt else {}
+    kind = payload.get("kind", "")
+    original = payload.get("scenario")
+    if post.get("decision") == "approve":
+        value: dict = {"approved": True}
+        raw = post.get("scenario", "").strip()
+        if raw or (
+            kind == "approve_scenario"
+            and original
+            and "scenes" in original
+            and "design" in original
+        ):
+            try:
+                edited = json.loads(raw) if raw else scenario_from_form(original, post)
+                ScenarioPackage.model_validate(edited)
+            except (json.JSONDecodeError, ValueError) as exc:
+                resp = toast(
+                    HttpResponse(status=409), f"سناریو نامعتبر است: {str(exc)[:200]}", "error"
+                )
+                resp["HX-Reswap"] = "none"
+                return resp
+            if edited != original:
+                value["scenario"] = edited
+    else:
+        value = {
+            "approved": False,
+            "feedback": post.get("feedback", "").strip() or "کوتاه‌تر و دقیق‌تر بازنویسی کن",
+        }
     runner.start(run.id, resume=value)
     return render(
         request,
         "panel/_events.html",
-        {**_events_ctx(run, int(request.POST.get("after", 0))), "polling": True},
+        {**_events_ctx(run, int(post.get("after", 0))), "polling": True},
     )
 
 

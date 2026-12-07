@@ -3,6 +3,7 @@
 import hashlib
 import io
 import ipaddress
+import re
 import socket
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -138,6 +139,47 @@ def register_image(
         alt=alt,
         meta=meta,
         found_by=found_by,
+    )
+
+
+def register_upload(run_id, root: Path, upload, *, caption: str = "") -> Asset:
+    data = upload.abspath().read_bytes()
+    if upload.kind == "logo":
+        ext, w, h, meta, mime = (
+            "svg",
+            upload.width or 512,
+            upload.height or 512,
+            {},
+            "image/svg+xml",
+        )
+        m = re.search(rb'viewBox="[\d.\-]+[ ,]+[\d.\-]+[ ,]+([\d.]+)[ ,]+([\d.]+)"', data)
+        if m:
+            w, h = int(float(m.group(1))), int(float(m.group(2)))
+    else:
+        data, ext, w, h, meta = process_image(data)
+        mime = "image/png" if ext == "png" else "image/jpeg"
+    digest = hashlib.sha256(data).hexdigest()
+    asset_id = f"img_{digest[:8]}"
+    existing = Asset.objects.filter(run_id=run_id, asset_id=asset_id).first()
+    if existing:
+        return existing
+    rel = f"assets/{asset_id}.{ext}"
+    target = Path(root) / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    return Asset.objects.create(
+        run_id=run_id,
+        asset_id=asset_id,
+        path=rel,
+        sha256=digest,
+        mime=mime,
+        width=w,
+        height=h,
+        size_bytes=len(data),
+        source_url=f"https://upload.local/{upload.id}",
+        caption=caption or upload.original_name,
+        meta=meta,
+        found_by="user",
     )
 
 

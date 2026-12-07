@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from apps.llm.structured import StructuredOutputError, generate_model
 from apps.workflows import render, runner, skills
 from apps.workflows.events import emit
-from apps.workflows.models import Asset
+from apps.workflows.models import Asset, Upload
 from apps.workflows.registry import register
 from apps.workflows.slide_lint import lint_slide
 from apps.workflows.workspace import SCOPES, Workspace
@@ -312,9 +312,19 @@ def _logo_bytes(req: dict, logo: dict) -> tuple[str, bytes]:
     if logo.get("asset_id"):
         a = Asset.objects.get(run_id=req["source_run_id"], asset_id=logo["asset_id"])
         return a.path, (runner.workspace_root(req["source_run_id"]) / a.path).read_bytes()
-    p = (settings.MEDIA_ROOT / "uploads" / logo["upload"]).resolve()
+    val = logo["upload"]
+    try:
+        uid = uuid.UUID(str(val))
+    except ValueError:
+        uid = None
+    if uid is not None:
+        up = Upload.objects.filter(pk=uid).first()
+        if not up or not up.abspath().is_file():
+            raise skills.SkillError(f"upload {val!r} not found")
+        return up.original_name, up.abspath().read_bytes()
+    p = (settings.MEDIA_ROOT / "uploads" / val).resolve()
     if not p.is_relative_to((settings.MEDIA_ROOT / "uploads").resolve()) or not p.is_file():
-        raise skills.SkillError(f"upload {logo['upload']!r} not found")
+        raise skills.SkillError(f"upload {val!r} not found")
     return p.name, p.read_bytes()
 
 

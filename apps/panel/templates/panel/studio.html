@@ -1,0 +1,206 @@
+{% extends "panel/base.html" %}
+{% load panel_extras %}
+{% block title %}پروژه‌ی جدید{% endblock %}
+{% block content %}
+{% include "panel/_page_header.html" with title="پروژه‌ی جدید" subtitle="موضوع، متن یا صوت بده؛ تصویر یا لوگو پیوست کن و اسلایدها را بساز." %}
+
+<div class="surface p-4 lg:p-6">
+  <form id="new-run-form" class="space-y-6" hx-post="{% url 'panel-run-create' %}" hx-target="#new-error" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="mode" id="source-mode" value="topic">
+
+    <div>
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <span class="text-sm font-medium">منبع محتوا</span>
+        <div role="tablist" class="tabs tabs-box tabs-sm">
+          <button type="button" role="tab" class="tab tab-active" data-mode-tab="topic">موضوع</button>
+          <button type="button" role="tab" class="tab" data-mode-tab="text">متن یا ترنسکریپت</button>
+          <button type="button" role="tab" class="tab" data-mode-tab="audio">فایل صوتی</button>
+        </div>
+      </div>
+
+      <div data-mode-panel="topic">
+        <label class="mb-1 block text-xs text-2" for="id-topic">در چه موضوعی کاروسل بسازیم؟</label>
+        <textarea id="id-topic" name="topic" rows="3" class="textarea textarea-bordered w-full" placeholder="مثلاً: چرا برج میلاد هنوز بلندترین سازه‌ی تهران است؟"></textarea>
+      </div>
+
+      <div data-mode-panel="text" class="hidden space-y-2">
+        <label class="block text-xs text-2" for="id-text">متن یا ترنسکریپت آماده (تا ۲۰۰ کیلوبایت؛ بدون پژوهش وب)</label>
+        <textarea id="id-text" name="text" rows="6" class="textarea textarea-bordered w-full" placeholder="متن سخنرانی، یادداشت یا ترنسکریپت را اینجا بگذار..."></textarea>
+      </div>
+
+      <div data-mode-panel="audio" class="hidden space-y-2">
+        <label class="block text-xs text-2" for="id-audio-file">فایل صوتی (mp3، wav، m4a، aac، ogg، flac تا ۱۸ مگابایت)</label>
+        <div class="raised flex flex-wrap items-center gap-3 rounded-[8px] border border-dashed border-base-300 p-4">
+          <input id="id-audio-file" type="file" name="file" accept=".mp3,.wav,.m4a,.aac,.ogg,.flac" class="file-input file-input-bordered file-input-sm"
+                 hx-post="{% url 'panel-upload' %}" hx-encoding="multipart/form-data" hx-trigger="change"
+                 hx-vals='{"field":"audio"}' hx-target="#audio-chip" hx-swap="innerHTML" hx-indicator="#audio-spin">
+          <span id="audio-spin" class="loading loading-spinner loading-sm htmx-indicator"></span>
+          <div id="audio-chip" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid gap-4 md:grid-cols-2">
+      <div>
+        <span class="mb-2 block text-sm font-medium">ابعاد بوم</span>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <label class="raised flex cursor-pointer items-center gap-2 rounded-[8px] border border-base-300 px-3 py-2 text-xs">
+            <input type="radio" name="canvas" value="4:5" class="radio radio-xs" checked>
+            <span><b class="num">4:5</b> <span class="text-3 num block">1080×1350</span></span>
+          </label>
+          <label class="raised flex cursor-pointer items-center gap-2 rounded-[8px] border border-base-300 px-3 py-2 text-xs">
+            <input type="radio" name="canvas" value="1:1" class="radio radio-xs">
+            <span><b class="num">1:1</b> <span class="text-3 num block">1080×1080</span></span>
+          </label>
+          <label class="raised flex cursor-pointer items-center gap-2 rounded-[8px] border border-base-300 px-3 py-2 text-xs">
+            <input type="radio" name="canvas" value="9:16" class="radio radio-xs">
+            <span><b class="num">9:16</b> <span class="text-3 num block">1080×1920</span></span>
+          </label>
+          <label class="raised flex cursor-pointer items-center gap-2 rounded-[8px] border border-base-300 px-3 py-2 text-xs">
+            <input type="radio" name="canvas" value="16:9" class="radio radio-xs">
+            <span><b class="num">16:9</b> <span class="text-3 num block">1920×1080</span></span>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <label class="mb-2 block text-sm font-medium" for="id-budget">سقف هزینه (توکن)</label>
+        <select id="id-budget" name="budget" class="select select-bordered w-full">
+          <option value="" selected>بدون سقف</option>
+          <option value="300k">۳۰۰ هزار توکن</option>
+          <option value="1m">۱ میلیون توکن</option>
+          <option value="3m">۳ میلیون توکن</option>
+        </select>
+      </div>
+    </div>
+
+    <div>
+      <span class="mb-2 block text-sm font-medium">تصاویر و لوگو (اختیاری)</span>
+      <div class="raised rounded-[8px] border border-dashed border-base-300 p-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <input type="file" id="id-ref-files" accept=".png,.jpg,.jpeg,.webp,.gif,.svg" multiple class="file-input file-input-bordered file-input-sm"
+                 data-multi-upload="{% url 'panel-upload' %}" data-target="#ref-chips">
+          <span class="text-xs text-3">SVG (پاک‌سازی می‌شود) یا PNG/JPG/WebP تا ۱۵ مگابایت.</span>
+        </div>
+        <div id="ref-chips" class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+      </div>
+    </div>
+
+    <div id="new-error"></div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-4">
+      <div class="flex flex-wrap items-center gap-2 text-xs text-3" id="pipeline-hint">
+        <span data-hint-topic>پژوهش وب</span>
+        <span data-hint-source class="hidden">ترنسکریپت</span>
+        {% icon "arrow-left" "size-3" %}
+        <span>سناریو</span>
+        {% icon "arrow-left" "size-3" %}
+        <b class="text-base-content">تایید شما</b>
+        {% icon "arrow-left" "size-3" %}
+        <span>تصاویر</span>
+        {% icon "arrow-left" "size-3" %}
+        <span>اسلایدها</span>
+      </div>
+      <button type="submit" class="btn btn-primary">{% icon "sparkles" %}شروع ساخت</button>
+    </div>
+  </form>
+</div>
+
+<div class="mt-8">
+  <div class="mb-3 flex items-center justify-between">
+    <h2 class="text-base font-semibold">پروژه‌های اخیر</h2>
+    <a href="{% url 'panel-runs' %}" class="text-xs text-2 hover:underline">همه‌ی پروژه‌ها</a>
+  </div>
+  {% if recent %}
+  <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+    {% for it in recent %}
+    <a href="{% url 'panel-run' it.r.pk %}" class="surface flex flex-col justify-between gap-3 p-4 transition-colors hover:bg-[var(--raised)]">
+      <div class="flex items-start justify-between gap-2">
+        <span class="font-medium line-clamp-2">{{ it.r.title|default:it.r.pk|truncatechars:40 }}</span>
+        {% include "panel/_status.html" with s=it.r.status %}
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-3">
+        <span class="num">{{ it.r.created_at|date:"m/d H:i" }}</span>
+        <span><span class="num">{{ it.slides }}</span> اسلاید · <span class="num mono">${{ it.cost_usd|floatformat:4 }}</span></span>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  {% include "panel/_empty.html" with title="هنوز پروژه‌ای نساخته‌اید" hint="از فرم بالا یک موضوع، متن یا فایل صوتی بدهید." %}
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var form = document.getElementById("new-run-form");
+  if (!form) return;
+  var modeInput = document.getElementById("source-mode");
+  var topicBox = document.getElementById("id-topic");
+  function setMode(m) {
+    modeInput.value = m;
+    form.querySelectorAll("[data-mode-tab]").forEach(function (b) {
+      b.classList.toggle("tab-active", b.dataset.modeTab === m);
+    });
+    form.querySelectorAll("[data-mode-panel]").forEach(function (p) {
+      var match = p.dataset.modePanel === m;
+      p.classList.toggle("hidden", !match);
+    });
+    // Keep topic input visible as optional hint for text/audio too by placing it above or keeping value.
+    if (m !== "topic") {
+      form.querySelector('[data-mode-panel="topic"]').classList.remove("hidden");
+    }
+    var hintTopic = form.querySelector("[data-hint-topic]");
+    var hintSource = form.querySelector("[data-hint-source]");
+    if (hintTopic && hintSource) {
+      hintTopic.classList.toggle("hidden", m !== "topic");
+      hintSource.classList.toggle("hidden", m === "topic");
+    }
+    if (topicBox) {
+      topicBox.placeholder = m === "topic"
+        ? "مثلاً: چرا برج میلاد هنوز بلندترین سازه‌ی تهران است؟"
+        : "عنوان یا توضیح کوتاه پروژه (اختیاری)";
+    }
+  }
+  form.addEventListener("click", function (e) {
+    var tab = e.target.closest("[data-mode-tab]");
+    if (tab) setMode(tab.dataset.modeTab);
+    var rm = e.target.closest("[data-remove-chip]");
+    if (rm) rm.closest("[data-chip]").remove();
+  });
+  var multi = document.getElementById("id-ref-files");
+  if (multi) {
+    multi.addEventListener("change", function () {
+      var url = multi.dataset.multiUpload;
+      var target = document.querySelector(multi.dataset.target);
+      var csrf = document.body.getAttribute("hx-headers");
+      var token = csrf ? JSON.parse(csrf)["X-CSRFToken"] : "";
+      Array.from(multi.files || []).forEach(function (file) {
+        var fd = new FormData();
+        fd.append("file", file);
+        fd.append("field", "ref");
+        fetch(url, { method: "POST", body: fd, headers: { "X-CSRFToken": token } })
+          .then(function (r) {
+            var trig = r.headers.get("HX-Trigger");
+            if (trig) {
+              try {
+                var obj = JSON.parse(trig);
+                if (obj.toast) window.toast(obj.toast.text, obj.toast.kind);
+              } catch (err) {}
+            }
+            return r.ok ? r.text() : "";
+          })
+          .then(function (html) {
+            if (html && target) {
+              target.insertAdjacentHTML("beforeend", html);
+              if (window.lucide) lucide.createIcons({ attrs: { "stroke-width": 1.5 } });
+            }
+          });
+      });
+      multi.value = "";
+    });
+  }
+})();
+</script>
+{% endblock %}

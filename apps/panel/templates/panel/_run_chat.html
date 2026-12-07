@@ -1,0 +1,23 @@
+{% load panel_extras %}
+{% if can_chat %}
+<div class="surface sticky top-4 p-4">
+  <h2 class="mb-3 text-base font-semibold">گفتگو با Orchestrator</h2>
+  <div id="chat-log" class="max-h-96 space-y-2 overflow-y-auto">
+    {% for m in messages %}{% include "panel/_chat_msg.html" %}{% endfor %}
+    {% if run.busy %}
+      <div id="chat-slot" hx-get="{% url 'panel-run-chat-poll' run.pk %}?after={{ messages.last.id|default:0 }}" hx-trigger="every 1s" hx-swap="outerHTML"><span class="loading loading-dots"></span></div>
+    {% else %}
+      <div id="chat-slot"></div>
+    {% endif %}
+  </div>
+  <form class="mt-3 flex gap-2" hx-post="{% url 'panel-run-chat' run.pk %}" hx-target="#chat-slot" hx-swap="outerHTML" hx-on::after-request="if(event.detail.successful) this.reset()">
+    <input name="message" class="input input-bordered flex-1" placeholder="مثلاً: عنوان اسلاید ۲ بزرگه، کوچیکش کن">
+    <button class="btn btn-primary">ارسال</button>
+  </form>
+</div>
+{% else %}
+<div class="surface p-4 text-xs text-2">
+  <div class="mb-1 flex items-center gap-2 font-medium text-base-content">{% icon "message-square" "size-4 text-3" %}گفتگو با Orchestrator</div>
+  بعد از پایان ساخت اسلایدها می‌توانید همین‌جا برای ویرایش هر اسلاید یا ساخت قالب با Orchestrator گفتگو کنید.
+</div>
+{% endif %}
