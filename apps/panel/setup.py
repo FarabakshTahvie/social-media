@@ -126,10 +126,14 @@ def setup_status() -> list[Check]:
 
 
 def blocking(checks: list[Check] | None = None) -> list[Check]:
-    return [c for c in (checks if checks is not None else setup_status()) if not c.ok and c.blocks_run]
+    return [
+        c for c in (checks if checks is not None else setup_status()) if not c.ok and c.blocks_run
+    ]
 
 
 def warnings(checks: list[Check] | None = None) -> list[Check]:
     return [
-        c for c in (checks if checks is not None else setup_status()) if not c.ok and not c.blocks_run
+        c
+        for c in (checks if checks is not None else setup_status())
+        if not c.ok and not c.blocks_run
     ]

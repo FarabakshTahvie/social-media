@@ -554,7 +554,14 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
         )
         reply = res.text or f"(stopped: {res.stopped})"
     except Exception as exc:  # noqa: BLE001  (a failed turn must still answer, never hang the UI)
-        reply = f"خطا در این نوبت: {type(exc).__name__}: {str(exc)[:300]}"
+        from apps.llm.models import ApiKey
+        from apps.llm.router import scrub
+        from apps.services.models import ServiceKey
+
+        secrets = list(ApiKey.objects.values_list("secret", flat=True)) + list(
+            ServiceKey.objects.values_list("secret", flat=True)
+        )
+        reply = scrub(f"خطا در این نوبت: {type(exc).__name__}: {str(exc)[:300]}", *secrets)
     finally:
         Run.objects.filter(pk=run_id).update(busy=False)
     RunMessage.objects.create(run=run, role="assistant", content=reply)

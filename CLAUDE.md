@@ -13,13 +13,15 @@ Python 3.13 · uv · Django 6.1 · DRF · **htmx + django-htmx** (پنل) · Lan
 
 ## دستورها
 ```bash
-make up        # Postgres
+make up          # Postgres
 make migrate
-make run       # http://127.0.0.1:8000/panel/  و /admin/
-make test      # pytest
-make lint      # ruff
-uv run python manage.py doctor        # سلامت محیط
+make run         # http://127.0.0.1:8000/panel/  و /admin/  (با --reload: برای توسعه)
+make run-stable  # بدون --reload: برای اجرای واقعی طولانی (reload thread اجراها را می‌کُشد)
+make test        # pytest
+make lint        # ruff
+uv run python manage.py doctor        # سلامت محیط و چک‌لیست راه‌اندازی
 uv run python manage.py seed_models   # مدل‌ها و پروفایل‌های پیش‌فرض (کلید نمی‌سازد)
+uv run python manage.py cleanup_uploads --dry-run
 ```
 تست‌ها باید روی Postgres هم سبز باشند. برای اجرای سریع می‌شود `DATABASE_URL=sqlite:///:memory:` گذاشت (تنظیمات برای SQLite از فایل WAL با busy-timeout استفاده می‌کند چون گره‌های موازی هم‌زمان می‌نویسند).
 
@@ -28,9 +30,9 @@ uv run python manage.py seed_models   # مدل‌ها و پروفایل‌های
 config/            تنظیمات، urls
 apps/core/         رمزنگاری، دستور doctor
 apps/llm/          Provider, ApiKey, LLMModel, Profile, router, adapters, structured output
-apps/services/     ServiceKey (Tavily/Firecrawl) و کلاینت‌ها
-apps/workflows/    Run/Event، workspace فایل، assetها، image_finder، حلقه‌ی ایجنت، ابزارها، رندر، گراف‌ها، runner
-apps/panel/        پنل (view + قالب htmx) و API (DRF)
+apps/services/     ServiceKey (Tavily/Firecrawl) و کلاینت‌ها و keytest
+apps/workflows/    Run/Event، workspace فایل، assetها، uploads.py، image_finder، حلقه‌ی ایجنت، ابزارها، رندر، skill_runtime.py، گراف‌ها، runner
+apps/panel/        پنل (مدل‌های گفتگو، view + قالب htmx، static/panel/، setup.py، labels.py) و API (DRF)
 tests/
 ```
 
@@ -50,6 +52,11 @@ tests/
 13. **اسکیل:** نسخه‌ی تاییدشده تغییرناپذیر است؛ هر تغییر یک نسخه‌ی draft جدید و تایید کاربر. ساخت اسکیل فقط با `SkillInterview` معتبر (مصاحبه‌ی قبلی). SVG لوگو همیشه `sanitize_svg`.
 14. **`effort` متن آزاد است** و فقط از `LLMModel.effort_template` به پارامتر تبدیل می‌شود؛ نام پارامتر هر provider را در کد ثابت نکن.
 15. هر قابلیت جدید با تست رفتاری. بدون تست، کار تمام نشده است.
+16. **اسکیل راهنما** فقط با ابزارهای `skill_*` خوانده می‌شود: فقط‌خواندنی، فقط از snapshot همان `Run.skills` و همان ایجنت؛ هیچ فایلی از `scripts/` اجرا یا خوانده نمی‌شود.
+17. **آپلود کاربر** فقط از `store_upload` وارد می‌شود (اعتبارسنجی و بازکدگذاری). بایت آپلود در state گراف، `RunEvent`، `RunMessage` و تاریخچه نمی‌ماند؛ فقط `upload_id` و `asset_id`.
+18. **UI:** بدون ایموجی؛ آیکون فقط با `{% icon %}`؛ رنگ فقط از توکن‌های `panel.css`؛ هر CDN pin‌شده. تست guard فاز ۱۳ سبز بماند.
+19. **هر پیام خطایی** که ذخیره یا نمایش داده می‌شود از `scrub` می‌گذرد.
+20. **ادامه‌ی گفتگوی قدیمی** (آخرین تماس موفق قدیمی‌تر از `Provider.cache_ttl_seconds` و حجم ≥ `CACHE_WARN_MIN_TOKENS`) فقط با تایید کاربر در مودال؛ تاریخچه‌ی گفتگو append-only است و وسطش چیزی عوض نمی‌شود.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.
@@ -69,3 +76,7 @@ tests/
 - `model_id` دیپ‌سیک بین نسخه‌های مستندات فرق دارد (`deepseek-flash` / `deepseek-v4-flash`) → قبل از تکیه، با کلید واقعی امتحان کن.
 - `PostgresSaver` نیاز دارد کانکشن‌ها `autocommit=True` و `row_factory=dict_row` باشند.
 - Chromium در بعضی محیط‌ها نصب نمی‌شود؛ منطق سیاست شبکه‌ی رندر تست شده ولی اتصال Playwright باید روی ماشین خودت تست شود (فاز ۸).
+- `make run` با reload thread اجراها را می‌کُشد؛ برای اجرای واقعی `make run-stable`.
+- ستون `LLMCall.run_id` برای شناسه‌ی گفتگوی آزمایشگاه (`ChatThread.id`) هم به کار می‌رود.
+- `Provider.cache_ttl_seconds` عدد تقریبی است؛ با `cached_tokens` واقعی تنظیمش کن.
+- مقدار `lucide` و متغیرهای daisyUI را بعد از هر ارتقا در مرورگر وارسی کن.

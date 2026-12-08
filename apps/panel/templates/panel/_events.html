@@ -1,6 +1,12 @@
 {% load panel_extras %}
 {% for e in events %}{% include "panel/_event.html" %}{% endfor %}
-<span id="run-status" hx-swap-oob="true">{% include "panel/_status.html" with s=run.status %}</span>
+<span id="run-status" hx-swap-oob="true">{% if orphan %}{% include "panel/_status.html" with s="interrupted" %}{% else %}{% include "panel/_status.html" with s=run.status %}{% endif %}</span>
+{% if orphan %}
+{% include "panel/_orphan_banner.html" with oob=True %}
+{% else %}
+<div id="orphan-banner" hx-swap-oob="true"></div>
+{% endif %}
+<div id="run-error" hx-swap-oob="true">{% if run.error %}<div class="alert alert-error mb-4 ltr">{{ run.error }}</div>{% endif %}</div>
 {% include "panel/_telemetry.html" with oob=True %}
 {% include "panel/_stepper.html" with oob=True %}
 {% if can_chat %}

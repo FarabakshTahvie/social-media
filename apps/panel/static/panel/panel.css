@@ -176,7 +176,8 @@ body {
   animation: chip-pulse 1.6s ease-in-out infinite;
 }
 .chip[data-s="waiting_input"],
-.chip[data-s="needs_attention"] {
+.chip[data-s="needs_attention"],
+.chip[data-s="interrupted"] {
   --dot: var(--color-warning);
 }
 .chip[data-s="done"],

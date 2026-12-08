@@ -1,0 +1,17 @@
+{% load panel_extras %}
+<div id="orphan-banner" class="alert alert-warning mb-4 flex flex-wrap items-center justify-between gap-3"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div class="flex items-center gap-2 text-sm">
+    {% icon "triangle-alert" "size-4 shrink-0" %}
+    <span>اجرا با ری‌استارت سرور قطع شد. می‌توانی از آخرین چک‌پوینت ذخیره شده ادامه دهی یا آن را پایان دهی.</span>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="button" class="btn btn-sm btn-primary"
+            hx-post="{% url 'panel-run-continue' run.pk %}" hx-target="#slot" hx-swap="outerHTML" hx-disabled-elt="this">
+      {% icon "rotate-ccw" "size-4" %}ادامه از آخرین مرحله
+    </button>
+    <button type="button" class="btn btn-sm btn-outline btn-error"
+            hx-post="{% url 'panel-run-fail-orphan' run.pk %}" hx-target="#slot" hx-swap="outerHTML" hx-disabled-elt="this">
+      پایان با خطا
+    </button>
+  </div>
+</div>

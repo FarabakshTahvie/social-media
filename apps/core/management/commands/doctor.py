@@ -42,6 +42,23 @@ class Command(BaseCommand):
         results.append(self.run_check("FIELD_ENCRYPTION_KEY", self.check_fernet))
         results.append(self.run_check("database", self.check_db))
         results.append(self.run_check("langgraph checkpointer", self.check_checkpointer))
+        from apps.panel.setup import setup_status
+
+        try:
+            checks = setup_status()
+        except Exception as exc:  # noqa: BLE001
+            self.stdout.write(self.style.ERROR(f"FAIL  setup: {exc}"))
+            results.append(False)
+        else:
+            for c in checks:
+                label = f"setup: {c.label}"
+                if c.ok:
+                    self.stdout.write(self.style.SUCCESS(f"OK    {label}"))
+                elif c.blocks_run:
+                    self.stdout.write(self.style.ERROR(f"FAIL  {label} — {c.hint}"))
+                    results.append(False)
+                else:
+                    self.stdout.write(self.style.WARNING(f"WARN  {label} — {c.hint}"))
         if not all(results):
             raise SystemExit(1)
 

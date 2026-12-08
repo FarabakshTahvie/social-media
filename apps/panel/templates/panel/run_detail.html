@@ -6,7 +6,7 @@
   <div class="min-w-0">
     <div class="flex flex-wrap items-center gap-3">
       <h1 class="text-xl font-semibold tracking-tight">{{ run.title|default:run.workflow }}</h1>
-      <span id="run-status">{% include "panel/_status.html" with s=run.status %}</span>
+      <span id="run-status">{% if orphan %}{% include "panel/_status.html" with s="interrupted" %}{% else %}{% include "panel/_status.html" with s=run.status %}{% endif %}</span>
       <span class="ltr mono text-xs text-3">{{ run.workflow }}</span>
     </div>
   </div>
@@ -23,7 +23,13 @@
 {% include "panel/_telemetry.html" %}
 {% include "panel/_stepper.html" %}
 
-{% if run.error %}<div class="alert alert-error mb-4 ltr">{{ run.error }}</div>{% endif %}
+{% if orphan %}
+{% include "panel/_orphan_banner.html" %}
+{% else %}
+<div id="orphan-banner"></div>
+{% endif %}
+
+<div id="run-error">{% if run.error %}<div class="alert alert-error mb-4 ltr">{{ run.error }}</div>{% endif %}</div>
 
 <div class="grid gap-4 lg:grid-cols-12">
   <div class="space-y-4 lg:col-span-7">

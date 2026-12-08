@@ -38,7 +38,9 @@ def test_setup_status_flags_missing_seed_keys_and_base_url(monkeypatch):
     monkeypatch.setattr(setup, "chromium_installed", lambda: True)
     # 1) Empty DB -> only "seed" check
     checks = setup.setup_status()
-    assert len(checks) == 1 and checks[0].key == "seed" and not checks[0].ok and checks[0].blocks_run
+    assert (
+        len(checks) == 1 and checks[0].key == "seed" and not checks[0].ok and checks[0].blocks_run
+    )
 
     # 2) Seeded without keys -> every required profile fails, chromium passes
     call_command("seed_models")

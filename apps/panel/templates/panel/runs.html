@@ -35,7 +35,7 @@
           <a class="link font-medium" href="{% url 'panel-run' it.r.pk %}">{{ it.r.title|default:it.r.pk|truncatechars:45 }}</a>
           <div class="ltr mono text-xs text-3">{{ it.r.workflow }}</div>
         </td>
-        <td>{% include "panel/_status.html" with s=it.r.status %}</td>
+        <td>{% if it.orphan %}{% include "panel/_status.html" with s="interrupted" %}{% else %}{% include "panel/_status.html" with s=it.r.status %}{% endif %}</td>
         <td class="num">{{ it.slides }}</td>
         <td class="num mono">${{ it.cost_usd|floatformat:4 }}</td>
         <td class="num text-xs text-3">{{ it.r.created_at|date:"m/d H:i" }}</td>

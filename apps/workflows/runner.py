@@ -8,12 +8,39 @@ from django.utils import timezone
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
+from apps.llm.router import scrub
 from apps.workflows import registry
 from apps.workflows.events import emit
 from apps.workflows.models import Run
 
 _checkpointer = None
 _lock = threading.Lock()
+_threads: dict[str, threading.Thread] = {}
+_chat_threads: dict[str, threading.Thread] = {}
+
+
+def alive(run_id) -> bool:
+    t = _threads.get(str(run_id))
+    return bool(t and t.is_alive())
+
+
+def chat_alive(run_id) -> bool:
+    t = _chat_threads.get(str(run_id))
+    return bool(t and t.is_alive())
+
+
+def is_orphan(run) -> bool:
+    """Running/queued in DB without a live worker thread in this process (e.g. after server restart)."""
+    return run.status in (Run.Status.RUNNING, Run.Status.QUEUED) and not alive(run.id)
+
+
+def heal_busy(run) -> bool:
+    """Clear stale Run.busy when no chat thread is alive. Returns True if healed."""
+    if run.busy and not chat_alive(run.id):
+        Run.objects.filter(pk=run.pk).update(busy=False)
+        run.busy = False
+        return True
+    return False
 
 
 def workspace_root(run_id) -> Path:
@@ -47,15 +74,40 @@ def _set(run: Run, status: str, **fields):
     Run.objects.filter(pk=run.pk).update(status=status, **fields)
 
 
-def execute(run_id, resume=None) -> None:
-    """Start (resume=None) or continue (resume=<value>) a run until it ends or pauses."""
+def _scrub_error(exc: Exception) -> str:
+    msg = f"{type(exc).__name__}: {exc}"[:2000]
+    try:
+        from apps.llm.models import ApiKey
+        from apps.services.models import ServiceKey
+
+        secrets = list(ApiKey.objects.values_list("secret", flat=True)) + list(
+            ServiceKey.objects.values_list("secret", flat=True)
+        )
+        return scrub(msg, *secrets)
+    except Exception:  # noqa: BLE001
+        return msg
+
+
+def execute(run_id, resume=None, *, continue_: bool = False) -> None:
+    """Start (resume=None), resume an interrupt (resume=<value>), or continue from checkpoint (continue_=True)."""
     run = Run.objects.get(pk=run_id)
     graph = registry.build(run.workflow, get_checkpointer())
     cfg = {"configurable": {"thread_id": run.thread_id, "run_id": str(run.id)}}
+    if continue_:
+        state = graph.get_state(cfg)
+        if not state or not state.next:
+            _set(
+                run,
+                Run.Status.FAILED,
+                error="چک‌پوینتی برای ادامه نیست (با حافظه‌ی موقت شروع شده یا پاک شده)",
+                finished_at=timezone.now(),
+            )
+            emit(run.id, "error", error="no checkpoint to continue from")
+            return
     _set(run, Run.Status.RUNNING)
-    emit(run.id, "run", status="running", resumed=resume is not None)
+    emit(run.id, "run", status="running", resumed=resume is not None, continued=continue_)
     try:
-        inp = Command(resume=resume) if resume is not None else run.input
+        inp = None if continue_ else (Command(resume=resume) if resume is not None else run.input)
         for mode, chunk in graph.stream(inp, cfg, stream_mode=["updates", "custom"]):
             if Run.objects.filter(pk=run.pk, status=Run.Status.CANCELLED).exists():
                 emit(run.id, "run", status="cancelled")
@@ -73,17 +125,32 @@ def execute(run_id, resume=None) -> None:
         _set(run, Run.Status.DONE, output=final.get("result", {}), finished_at=timezone.now())
         emit(run.id, "run", status="done")
     except Exception as exc:  # noqa: BLE001
+        err_msg = _scrub_error(exc)
         _set(
             run,
             Run.Status.FAILED,
-            error=f"{type(exc).__name__}: {exc}"[:2000],
+            error=err_msg,
             finished_at=timezone.now(),
         )
-        emit(run.id, "error", error=f"{type(exc).__name__}: {exc}"[:2000])
+        emit(run.id, "error", error=err_msg)
 
 
-def start(run_id, resume=None) -> threading.Thread:
-    t = threading.Thread(target=execute, args=(run_id, resume), daemon=True, name=f"run-{run_id}")
+def _wrap(fn, reg: dict, key: str, *a, **kw):
+    try:
+        fn(*a, **kw)
+    finally:
+        reg.pop(key, None)
+
+
+def start(run_id, resume=None, *, continue_: bool = False) -> threading.Thread:
+    t = threading.Thread(
+        target=_wrap,
+        args=(execute, _threads, str(run_id), run_id, resume),
+        kwargs={"continue_": continue_},
+        daemon=True,
+        name=f"run-{run_id}",
+    )
+    _threads[str(run_id)] = t
     t.start()
     return t
 
@@ -92,11 +159,12 @@ def start_chat(run_id, text: str, user_message_id=None) -> threading.Thread:
     from apps.workflows import orchestrator_chat
 
     t = threading.Thread(
-        target=orchestrator_chat.run_turn,
-        args=(run_id, text),
+        target=_wrap,
+        args=(orchestrator_chat.run_turn, _chat_threads, str(run_id), run_id, text),
         kwargs={"user_message_id": user_message_id},
         daemon=True,
         name=f"chat-{run_id}",
     )
+    _chat_threads[str(run_id)] = t
     t.start()
     return t

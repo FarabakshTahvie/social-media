@@ -569,7 +569,14 @@ def _recent_runs(qs):
         slides_count = len((r.output or {}).get("slides") or [])
         if not slides_count:
             slides_count = len(((r.output or {}).get("scenario") or {}).get("scenes") or [])
-        rows.append({"r": r, "slides": slides_count, "cost_usd": u["cost_usd"]})
+        rows.append(
+            {
+                "r": r,
+                "slides": slides_count,
+                "cost_usd": u["cost_usd"],
+                "orphan": runner.is_orphan(r),
+            }
+        )
     return rows
 
 
@@ -807,7 +814,10 @@ def _gallery_ctx(run) -> dict:
                 }
             )
     canvas = (run.input or {}).get("canvas") or sc.get("canvas") or {"width": 1080, "height": 1350}
-    polling = run.status in (Run.Status.QUEUED, Run.Status.RUNNING) or run.busy
+    orphan = runner.is_orphan(run)
+    polling = (not orphan and run.status in (Run.Status.QUEUED, Run.Status.RUNNING)) or (
+        run.busy and runner.chat_alive(run.id)
+    )
     has_renders = any(i["ready"] for i in items)
     return {
         "run": run,
@@ -821,12 +831,15 @@ def _gallery_ctx(run) -> dict:
 @staff
 def run_detail(request, pk):
     run = get_object_or_404(Run, pk=pk)
+    runner.heal_busy(run)
+    orphan = runner.is_orphan(run)
     return render(
         request,
         "panel/run_detail.html",
         {
             "page": "runs",
             "run": run,
+            "orphan": orphan,
             **_telemetry_ctx(run),
             **_stepper_ctx(run),
             **_gallery_ctx(run),
@@ -878,6 +891,8 @@ def run_download(request, pk):
 
 def _events_ctx(run, after: int):
     run.refresh_from_db()
+    runner.heal_busy(run)
+    orphan = runner.is_orphan(run)
     events = list(RunEvent.objects.filter(run=run, id__gt=after)[:300])
     calls = {
         c.pk: c
@@ -910,8 +925,10 @@ def _events_ctx(run, after: int):
             k: v for k, v in payload.items() if k != "images"
         }  # pictures are shown as pictures
         interrupt_json = json.dumps(shown, ensure_ascii=False, indent=1)
+    polling = (not orphan and run.status in (Run.Status.QUEUED, Run.Status.RUNNING)) or run.busy
     return {
         "run": run,
+        "orphan": orphan,
         "events": events,
         "after": events[-1].id if events else after,
         "interrupt": interrupt,
@@ -924,7 +941,7 @@ def _events_ctx(run, after: int):
         **_telemetry_ctx(run),
         **_stepper_ctx(run),
         **_gallery_ctx(run),
-        "polling": run.status in (Run.Status.QUEUED, Run.Status.RUNNING) or run.busy,
+        "polling": polling,
     }
 
 
@@ -1004,6 +1021,38 @@ def run_cancel(request, pk):
     return HttpResponse(status=204)
 
 
+@staff
+@require_POST
+def run_continue(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    if not runner.is_orphan(run):
+        return toast(HttpResponse(status=409), "این اجرا نیاز به ادامه ندارد", "warning")
+    runner.start(run.id, continue_=True)
+    ctx = _events_ctx(run, _last_event_id(run))
+    return render(request, "panel/_events.html", ctx)
+
+
+@staff
+@require_POST
+def run_fail_orphan(request, pk):
+    from django.utils import timezone
+
+    run = get_object_or_404(Run, pk=pk)
+    if not runner.is_orphan(run):
+        return toast(HttpResponse(status=409), "این اجرا در حال اجرا نیست", "warning")
+    msg = "اجرا با ری‌استارت سرور قطع شد و توسط کاربر پایان داده شد."
+    Run.objects.filter(pk=run.pk).update(
+        status=Run.Status.FAILED,
+        error=msg,
+        finished_at=timezone.now(),
+    )
+    return render(
+        request,
+        "panel/_events.html",
+        {**_events_ctx(run, _last_event_id(run)), "polling": False},
+    )
+
+
 def _last_event_id(run) -> int:
     return (
         RunEvent.objects.filter(run=run).order_by("-id").values_list("id", flat=True).first() or 0
@@ -1014,6 +1063,7 @@ def _last_event_id(run) -> int:
 @require_POST
 def run_chat(request, pk):
     run = get_object_or_404(Run, pk=pk)
+    runner.heal_busy(run)
     text = request.POST.get("message", "").strip()
     ids = [i for i in request.POST.getlist("upload") if i]
     if not text and not ids:
@@ -1065,10 +1115,11 @@ def run_chat(request, pk):
 @staff
 def run_chat_poll(request, pk):
     run = get_object_or_404(Run, pk=pk)
+    runner.heal_busy(run)
     after = int(request.GET.get("after", 0))
     new = list(run.messages.filter(id__gt=after))
     last = new[-1].id if new else after
-    pending = run.busy or (new and new[-1].role == "user")
+    pending = run.busy and runner.chat_alive(run.id)
     return render(
         request,
         "panel/_chat_poll.html",
