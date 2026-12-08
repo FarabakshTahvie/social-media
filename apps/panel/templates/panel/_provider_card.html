@@ -1,0 +1,41 @@
+{% load panel_extras %}
+<div id="provider-{{ g.provider.pk }}" class="surface mb-4 p-4">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="text-base font-semibold">{{ g.provider.name }}</h2>
+      <span class="ltr mono text-xs text-3">{{ g.provider.slug }}</span>
+      <span class="badge badge-sm badge-ghost ltr">{{ g.provider.kind }}</span>
+      {% if g.missing_base_url %}
+      <span class="badge badge-sm badge-warning badge-outline">آدرس API خالی است</span>
+      {% endif %}
+    </div>
+    {% if g.provider.kind == "openai_compat" %}
+    <form class="flex flex-wrap items-center gap-2"
+          hx-post="{% url 'panel-provider-url' g.provider.pk %}"
+          hx-target="#provider-{{ g.provider.pk }}" hx-swap="outerHTML">
+      <input type="url" name="base_url" value="{{ g.provider.base_url }}"
+             placeholder="https://api.example.com/v1"
+             class="input input-xs input-bordered ltr w-64 {% if g.missing_base_url %}input-warning{% endif %}">
+      <button class="btn btn-xs">ذخیره‌ی آدرس</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>برچسب</th>
+          <th>کلید</th>
+          <th>وضعیت</th>
+          <th>اولویت</th>
+          <th>آخرین استفاده</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="rows-llm-{{ g.provider.pk }}">
+        {% for k in g.keys %}{% include "panel/_key_row.html" with k=k kind="llm" %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "panel/_key_form.html" with form=g.form kind="llm" group_id=g.provider.pk lock_field="provider" %}
+</div>

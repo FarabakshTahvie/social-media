@@ -1,8 +1,20 @@
-<form id="key-form-{{ kind }}" class="mt-4 grid grid-cols-2 items-start gap-2 md:grid-cols-5"
-      hx-post="{% url 'panel-key-create' kind %}" hx-target="#rows-{{ kind }}" hx-swap="beforeend"
-      hx-disabled-elt="find button" hx-on:key-created="this.reset()">
+<form id="key-form-{{ kind }}{% if group_id %}-{{ group_id }}{% endif %}"
+      class="mt-4 grid grid-cols-2 items-start gap-2 md:grid-cols-4"
+      hx-post="{% url 'panel-key-create' kind %}"
+      hx-target="#rows-{{ kind }}{% if group_id %}-{{ group_id }}{% endif %}"
+      hx-swap="beforeend"
+      hx-disabled-elt="find button"
+      hx-on:key-created="this.reset()">
+  {% if group_id %}<input type="hidden" name="group_id" value="{{ group_id }}">{% endif %}
   {% for f in form %}
-    <div>{{ f }}{% for e in f.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}</div>
+    {% if lock_field and f.name == lock_field %}
+      {{ f.as_hidden }}
+    {% else %}
+      <div>
+        {{ f }}
+        {% for e in f.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+      </div>
+    {% endif %}
   {% endfor %}
   <button class="btn btn-primary">افزودن</button>
 </form>

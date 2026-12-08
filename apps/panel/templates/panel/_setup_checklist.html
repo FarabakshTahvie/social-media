@@ -1,0 +1,34 @@
+{% load panel_extras %}
+{% if setup_ready %}
+<div class="surface mb-4 flex items-center gap-2 px-4 py-2.5 text-sm">
+  {% include "panel/_status.html" with s="ok" %}
+  <span class="text-2">همه‌چیز برای ساخت اسلاید آماده است.</span>
+</div>
+{% else %}
+<div class="surface mb-4 p-4 border-s-4 {% if blockers %}border-s-[var(--color-error)]{% else %}border-s-[var(--color-warning)]{% endif %}">
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+    <div class="flex items-center gap-2 font-medium text-sm">
+      {% icon "alert-triangle" "size-4" %}
+      <span>آماده‌ی ساخت؟</span>
+      {% if blockers %}
+        <span class="badge badge-sm badge-error badge-outline"><span class="num">{{ blockers|length }}</span> مورد مسدودکننده</span>
+      {% elif warnings %}
+        <span class="badge badge-sm badge-warning badge-outline"><span class="num">{{ warnings|length }}</span> هشدار اختیاری</span>
+      {% endif %}
+    </div>
+    <span class="text-xs text-3">{% if blockers %}تا رفع موارد قرمز، ساخت اسلاید شروع نمی‌شود.{% else %}شروع ساخت ممکن است، ولی بدون کلید سرویس پژوهش/تصویر ناقص می‌ماند.{% endif %}</span>
+  </div>
+  <ul class="space-y-1.5 text-xs">
+    {% for c in checks %}{% if not c.ok %}
+    <li class="flex flex-wrap items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 raised">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="size-2 rounded-full shrink-0 {% if c.blocks_run %}bg-[var(--color-error)]{% else %}bg-[var(--color-warning)]{% endif %}"></span>
+        <span class="font-medium">{{ c.label }}</span>
+        {% if c.hint %}<span class="text-3">— {{ c.hint }}</span>{% endif %}
+      </div>
+      {% if c.link %}<a class="btn btn-xs btn-ghost shrink-0" href="{{ c.link }}">تنظیم</a>{% endif %}
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+</div>
+{% endif %}

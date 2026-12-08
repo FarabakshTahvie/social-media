@@ -70,6 +70,11 @@ def _candidate_keys(step, profile, sticky_id: int | None = None) -> list[ApiKey]
     return keys
 
 
+def usable_keys(step, profile) -> list[ApiKey]:
+    """Public view of the key candidates a step would try right now (setup checklist, UI)."""
+    return _candidate_keys(step, profile)
+
+
 def _subst(value, effort: str):
     if isinstance(value, str):
         return value.replace("{effort}", effort)

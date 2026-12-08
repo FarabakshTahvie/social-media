@@ -1,5 +1,5 @@
-<div class="surface p-4">
+{% load panel_extras %}<div class="surface p-4">
   <h3 class="mb-2 text-sm font-semibold">{{ title }}</h3>
   <table class="table table-xs ltr"><thead><tr><th></th><th>calls</th><th>in</th><th>out</th><th>$</th></tr></thead>
-  <tbody>{% for r in rows %}<tr><td>{% for k, v in r.items %}{% if forloop.first %}{{ v|default:"—" }}{% endif %}{% endfor %}</td><td class="num">{{ r.calls }}</td><td class="num">{{ r.input }}</td><td class="num">{{ r.output }}</td><td class="num">{{ r.cost_usd|floatformat:4 }}</td></tr>{% endfor %}</tbody></table>
+  <tbody>{% for r in rows %}<tr><td class="{% if kind == 'agent' %}text-right{% endif %}">{% for k, v in r.items %}{% if forloop.first %}{% if kind == 'agent' %}{{ v|agent_fa }}{% else %}{{ v|default:"—" }}{% endif %}{% endif %}{% endfor %}</td><td class="num">{{ r.calls }}</td><td class="num">{{ r.input }}</td><td class="num">{{ r.output }}</td><td class="num">{{ r.cost_usd|floatformat:4 }}</td></tr>{% endfor %}</tbody></table>
 </div>

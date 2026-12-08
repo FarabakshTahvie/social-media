@@ -3,7 +3,7 @@
 {% block title %}پروژه‌ی جدید{% endblock %}
 {% block content %}
 {% include "panel/_page_header.html" with title="پروژه‌ی جدید" subtitle="موضوع، متن یا صوت بده؛ تصویر یا لوگو پیوست کن و اسلایدها را بساز." %}
-
+{% include "panel/_setup_checklist.html" %}
 <div class="surface p-4 lg:p-6">
   <form id="new-run-form" class="space-y-6" hx-post="{% url 'panel-run-create' %}" hx-target="#new-error" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]">
     <input type="hidden" name="mode" id="source-mode" value="topic">
@@ -122,7 +122,12 @@
         {% icon "arrow-left" "size-3" %}
         <span>اسلایدها</span>
       </div>
-      <button type="submit" class="btn btn-primary">{% icon "sparkles" %}شروع ساخت</button>
+      <div class="flex flex-wrap items-center gap-2">
+        {% if blockers %}
+        <span class="text-xs text-error">{{ blockers.0.label }}</span>
+        {% endif %}
+        <button type="submit" class="btn btn-primary" {% if blockers %}disabled{% endif %}>{% icon "sparkles" %}شروع ساخت</button>
+      </div>
     </div>
   </form>
 </div>

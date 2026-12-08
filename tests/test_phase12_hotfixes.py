@@ -131,8 +131,13 @@ def test_base_has_no_github_markdown_and_swaps_409(staff_client):
     assert 'name="htmx-config"' in html and '"code":"409"' in html
 
 
-def test_service_key_test_route_is_removed(staff_client):
+def test_service_key_test_route_is_replaced(staff_client, monkeypatch):
+    from apps.services import keytest
     from apps.services.models import ServiceKey
 
+    monkeypatch.setattr(
+        keytest, "Firecrawl", lambda **kw: SimpleNamespace(search=lambda *a, **k: None)
+    )
     sk = ServiceKey.objects.create(service="firecrawl", label="f1", secret="fc-123456789")
-    assert staff_client.post(f"/panel/api/service-keys/{sk.pk}/test/").status_code == 404
+    r = staff_client.post(f"/panel/api/service-keys/{sk.pk}/test/")
+    assert r.status_code == 200 and r.json()["ok"] is True

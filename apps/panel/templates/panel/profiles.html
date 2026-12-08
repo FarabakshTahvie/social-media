@@ -3,11 +3,19 @@
 {% block title %}مدل‌ها و پروفایل‌ها{% endblock %}
 {% block content %}
 {% include "panel/_page_header.html" with title="مدل‌ها و پروفایل‌ها" subtitle="هر پروفایل یک نقش است؛ زنجیره‌ی مدل‌ها، کلیدها و رفتار هنگام خطا اینجا تعیین می‌شود." %}
-<div class="surface mb-4 p-3 text-sm text-2">هر <b>پروفایل</b> یک نقش است (مثلاً <span class="ltr mono">transcript</span>) با فهرست مرتب‌شده‌ی مدل‌ها. اگر یک مدل خطا بدهد، قانون همان گام تعیین می‌کند چه شود: کلید بعدی، مدل بعدی، تلاش دوباره یا توقف.</div>
-{% for ctx in ctxs %}{% include "panel/_profile.html" with p=ctx.p steps=ctx.steps models=ctx.models error="" %}{% endfor %}
-<div class="surface mt-6 p-4">
-  <h2 class="mb-3 text-base font-semibold">همه‌ی مدل‌ها</h2>
-  <div class="overflow-x-auto"><table class="table table-sm ltr">
+<div class="surface mb-4 flex flex-wrap items-center justify-between gap-3 p-3 text-sm text-2">
+  <span>هر <b>پروفایل</b> یک نقش است (مثلاً <span class="ltr mono">builder</span>) با زنجیره‌ی جایگزینی مدل‌ها. روی هر ردیف کلیک کن تا گام‌ها و کلیدهایش باز شود.</span>
+  <label class="flex cursor-pointer items-center gap-2 text-xs text-base-content">
+    <input id="filter-unready" type="checkbox" class="checkbox checkbox-xs">
+    <span>فقط ناآماده‌ها</span>
+  </label>
+</div>
+<div id="profiles-list">
+{% for ctx in ctxs %}{% include "panel/_profile.html" with p=ctx.p fa_name=ctx.fa_name fa_desc=ctx.fa_desc chain=ctx.chain ready=ctx.ready ready_steps=ctx.ready_steps total_steps=ctx.total_steps steps=ctx.steps models=ctx.models error="" %}{% endfor %}
+</div>
+<details class="surface mt-6 p-4">
+  <summary class="cursor-pointer text-base font-semibold">همه‌ی مدل‌ها (<span class="num">{{ all_models|length }}</span>)</summary>
+  <div class="mt-3 overflow-x-auto"><table class="table table-sm ltr">
     <thead><tr><th>name</th><th>provider</th><th>model_id</th><th>vision</th><th>blocked params</th><th>$ in/out per 1M</th><th></th></tr></thead>
     <tbody>{% for m in all_models %}<tr>
       <td>{{ m.display_name }}</td><td>{{ m.provider.slug }}</td><td class="mono">{{ m.model_id }}</td>
@@ -16,5 +24,18 @@
       <td><a class="btn btn-xs" href="/admin/llm/llmmodel/{{ m.pk }}/change/">ویرایش</a></td></tr>{% endfor %}</tbody>
   </table></div>
   <p class="mt-2 text-xs text-3">مدل‌ها و provider جدید را از ادمین اضافه کنید؛ شناسه‌ی مدل (model_id) داده است نه کد ثابت.</p>
-</div>
+</details>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var cb = document.getElementById("filter-unready");
+  if (!cb) return;
+  cb.addEventListener("change", function () {
+    document.querySelectorAll("#profiles-list [data-profile-ready]").forEach(function (el) {
+      el.classList.toggle("hidden", cb.checked && el.dataset.profileReady === "1");
+    });
+  });
+})();
+</script>
 {% endblock %}

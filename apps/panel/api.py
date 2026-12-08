@@ -17,6 +17,7 @@ from apps.llm.models import (
     StepKey,
 )
 from apps.panel.usage import summarize
+from apps.services.keytest import test_service_key
 from apps.services.models import ServiceKey
 
 
@@ -175,7 +176,10 @@ class ApiKeyViewSet(viewsets.ModelViewSet):
 class ServiceKeyViewSet(ApiKeyViewSet):
     queryset = ServiceKey.objects.all()
     serializer_class = ServiceKeySerializer
-    test = None
+
+    @action(detail=True, methods=["post"])
+    def test(self, request, pk=None):
+        return Response(test_service_key(self.get_object()))
 
 
 class LLMModelViewSet(viewsets.ModelViewSet):

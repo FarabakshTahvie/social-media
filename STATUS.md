@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-08 · **فاز جاری:** ۱۶ تمام (اسکیل‌های دستی و اتصال جداگانه به هر ایجنت) · **آخرین `make test`:** `170 passed` (Postgres 18.6 محلی + `doctor` و `migrate` OK)
+**آخرین به‌روزرسانی:** 2026-12-08 · **فاز جاری:** ۱۷ تمام (کلیدها، مدل‌ها، مصرف و چک‌لیست راه‌اندازی) · **آخرین `make test`:** `180 passed` (Postgres 18.6 محلی + `doctor` و `ruff` OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -24,7 +24,7 @@
 | ۱۴ استودیو و صفحه‌ی پروژه | ☑ تمام | مدل `Upload` (+ migration `0002_upload`)، `uploads.py`، `register_upload`، مسیر `from_source` و `user_assets` در `slides.py` و `prompts.py`، استودیو `/panel/` + `run_new` + آپلود/سرو فایل، بازطراحی `run_detail` با stepper/تله‌متری/گالری/lightbox/ZIP/تایید ساختاریافته‌ی سناریو با نمونه‌ی زنده پالت + `feedback`، فهرست و فیلتر `runs.html`، ۱۰ تست جدید (`test_studio.py`) |
 | ۱۵ آزمایشگاه مدل‌ها | ☑ تمام | مدل‌های `ChatThread`/`ChatMessage` (`panel/0001_initial`)، `Provider.cache_ttl_seconds` (`llm/0002`)، `RunMessage.attachments` (`workflows/0003`)، `apps/panel/chat.py` (`build_messages`, `cache_state`, `capability_problem`)، `/panel/lab/` (سایدبار تاریخچه، قفل پروفایل، نمایش همه‌ی پروفایل‌ها، پیوست تصویر/صوت با سقف ۶، کلید چسبنده‌ی `thread.id`، نوار کانتکست)، مودال `_stale_modal.html` در آزمایشگاه و چت پروژه، پیوست تصویر/لوگو در چت پروژه + `VIEW_TOOL`، ریدایرکت `/panel/playground/` ← `/panel/lab/`، ۱۳ تست جدید (`test_lab.py`) |
 | ۱۶ اسکیل‌های دستی | ☑ تمام | اسکیل‌های دستی playbook (آپلود ZIP/MD)، اعتبارسنجی front-matter، فیلتر scripts، مدل SkillBinding و Run.skills، ماژول `skill_runtime.py` و ابزارهای `skill_*`، اتصال به research/scenario/builder/editor/orchestrator_chat/skill_author، ۳ تب کتابخانه/ماتریس/آپلود در پنل اسکیل‌ها، چک‌لیست اسکیل‌ها در استودیو، ۱۹ تست جدید سبز (`test_playbook_skills.py`) |
-| ۱۷ کلیدها و مدل‌ها | ☐ شروع‌نشده | چک‌لیست راه‌اندازی، تست کلید سرویس‌ها، صفحه‌ی مصرف |
+| ۱۷ کلیدها و مدل‌ها | ☑ تمام | `apps/panel/setup.py` + `labels.py` + `router.usable_keys`، چک‌لیست در استودیو، گروه‌بندی کلیدها بر اساس provider با ویرایش `base_url` و تست فارسی، `services/keytest.py` (Tavily/Firecrawl) + `/panel/api/service-keys/<id>/test/`، آکاردئون پروفایل‌ها با ترتیب فارسی و زنجیره و تنظیمات پیشرفته، `summarize` با `by_agent`/`by_run`/`cache_rate` و جزئیات مصرف هر پروژه، ۱۰ تست جدید سبز (`test_settings_pages.py`) |
 | ۱۸ بازیابی و نهایی‌سازی | ☐ شروع‌نشده | بازیابی اجرا بعد از ری‌استارت، پاک‌سازی، e2e، به‌روزرسانی اسناد و قوانین `CLAUDE.md` |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
@@ -42,6 +42,7 @@
 - [ ] بازتولید واقعی یک اسلاید با `skill_author` (فاز ۱۱) و کیفیت Builder موازی با DesignSpec مشترک (فاز ۸)
 - [x] پوسته‌ی پنل (فاز ۱۳): تم روشن/تیره بدون چشمک و ماندگار بعد از رفرش، سایدبار در RTL سمت راست و drawer موبایل، همه‌ی آیکون‌ها بعد از swap‌های htmx رندر می‌شوند (Chromium + Playwright روی ماشین خودم تایید شد؛ کنتراست توکن‌ها ≥ ۴٫۵:۱ محاسبه شد)
 - [ ] بررسی چشمی صفحه‌های ۱۴ تا ۱۷ بعد از بازطراحی هرکدام
+- [ ] **روی ماشین خودت (فاز ۱۷):** دیتابیس تازه (بدون seed) ← استودیو پیام `seed_models` بدهد؛ پس از seed و ثبت کلیدها چک‌لیست سبز شود؛ تست کلید Gemini/DeepSeek/Claude/Tavily/Firecrawl پیام فارسی درست بدهد؛ `base_url` خالی برای `openai_compat` هشدار بدهد؛ صفحه‌ی مدل‌ها با آکاردئون و صفحه‌ی مصرف با نرخ کش بررسی چشمی شود
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -54,7 +55,12 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-فازهای ۰ تا ۱۵ تکمیل و تست شده‌اند (`151 passed` روی Postgres 18.6 محلی). فاز بعدی در صف: **فاز ۱۶ (اسکیل‌های دستی)** تا **فاز ۱۸** مطابق جدول پیشرفت و `docs/README.md`.
+فازهای ۰ تا ۱۷ تکمیل و تست شده‌اند (`180 passed` روی Postgres 18.6 محلی). فاز بعدی در صف: **فاز ۱۸ (بازیابی، نهایی‌سازی و doctor)**.
+
+یادداشت‌های فاز ۱۷ برای سشن بعد:
+- `apps/panel/setup.py` تابع `setup_status()` را دارد که در استودیو استفاده شده و در فاز ۱۸ دستور `doctor` می‌تواند همین را چاپ کند.
+- قالب `apps/panel/templates/panel/_key_section.html` دیگر در views/templates استفاده نمی‌شود (مشابه `playground.html` و `_chat_turn.html` برای پاک‌سازی فاز ۱۸).
+- `test_skill_author.py::test_reproduce_verify_approve_save_then_use` در یک اجرای موازی/مشترک روی `sqlite:///:memory:` یک‌بار خطای موقت داد و در اجرای مستقیم و اجرای کامل روی Postgres پاس شد (در فاز ۱۸ هنگام بررسی پایداری/پاک‌سازی می‌تواند چک شود).
 
 یادداشت‌های فاز ۱۵ برای سشن بعد:
 - مسیر `/panel/playground/` به `/panel/lab/` ریدایرکت می‌شود و سایدبار هم به `/panel/lab/` اشاره می‌کند.

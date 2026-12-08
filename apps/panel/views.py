@@ -15,12 +15,21 @@ from django.views.decorators.http import require_POST
 from apps.llm import router
 from apps.llm.errors import AllAttemptsFailed, LLMError
 from apps.llm.keytest import test_key
-from apps.llm.models import ApiKey, LLMCall, LLMModel, Profile, ProfileStep, StepKey
-from apps.panel import chat
+from apps.llm.models import (
+    ApiKey,
+    LLMCall,
+    LLMModel,
+    Profile,
+    ProfileStep,
+    Provider,
+    StepKey,
+)
+from apps.panel import chat, labels, setup
 from apps.panel.forms import ApiKeyForm, ServiceKeyForm, StepForm
 from apps.panel.htmx import toast
 from apps.panel.models import ChatMessage, ChatThread
 from apps.panel.usage import summarize
+from apps.services.keytest import test_service_key
 from apps.services.models import ServiceKey
 from apps.workflows import assets as workflow_assets
 from apps.workflows import orchestrator_chat, runner, skill_runtime, skills, uploads
@@ -273,6 +282,35 @@ KEY_MODELS = {"llm": ApiKey, "service": ServiceKey}
 KEY_FORMS = {"llm": ApiKeyForm, "service": ServiceKeyForm}
 
 
+def _provider_groups():
+    groups = []
+    for pr in Provider.objects.prefetch_related("keys").order_by("id"):
+        groups.append(
+            {
+                "provider": pr,
+                "keys": list(pr.keys.all()),
+                "missing_base_url": pr.kind == Provider.Kind.OPENAI_COMPAT and not pr.base_url,
+                "form": ApiKeyForm(initial={"provider": pr.pk}),
+            }
+        )
+    return groups
+
+
+def _service_groups():
+    by_svc: dict[str, list[ServiceKey]] = {s: [] for s, _ in ServiceKey.Service.choices}
+    for k in ServiceKey.objects.all():
+        by_svc.setdefault(k.service, []).append(k)
+    return [
+        {
+            "service": svc,
+            "label": "Tavily (جستجوی وب)" if svc == "tavily" else "Firecrawl (تصویر و خواندن صفحه)",
+            "keys": by_svc.get(svc, []),
+            "form": ServiceKeyForm(initial={"service": svc}),
+        }
+        for svc, _ in ServiceKey.Service.choices
+    ]
+
+
 @staff
 def keys(request):
     return render(
@@ -280,24 +318,51 @@ def keys(request):
         "panel/keys.html",
         {
             "page": "keys",
-            "llm_keys": ApiKey.objects.select_related("provider"),
-            "service_keys": ServiceKey.objects.all(),
-            "llm_form": ApiKeyForm(),
-            "service_form": ServiceKeyForm(),
+            "provider_groups": _provider_groups(),
+            "service_groups": _service_groups(),
         },
     )
 
 
 @staff
 @require_POST
+def provider_base_url(request, pk):
+    pr = get_object_or_404(Provider, pk=pk)
+    url = request.POST.get("base_url", "").strip()
+    pr.base_url = url
+    pr.save(update_fields=["base_url"])
+    resp = render(
+        request,
+        "panel/_provider_card.html",
+        {
+            "g": {
+                "provider": pr,
+                "keys": list(pr.keys.all()),
+                "missing_base_url": pr.kind == Provider.Kind.OPENAI_COMPAT and not pr.base_url,
+                "form": ApiKeyForm(initial={"provider": pr.pk}),
+            }
+        },
+    )
+    return toast(resp, "آدرس API ذخیره شد", "success")
+
+
+@staff
+@require_POST
 def key_create(request, kind):
     form = KEY_FORMS[kind](request.POST)
+    group_id = request.POST.get("group_id", "")
     if form.is_valid():
-        resp = render(request, "panel/_key_row.html", {"k": form.save(), "kind": kind})
+        k = form.save()
+        resp = render(request, "panel/_key_row.html", {"k": k, "kind": kind, "just_created": True})
         resp["HX-Trigger"] = "key-created"  # the form listens and resets itself
         return resp
-    resp = render(request, "panel/_key_form.html", {"form": form, "kind": kind})
-    resp["HX-Retarget"], resp["HX-Reswap"] = f"#key-form-{kind}", "outerHTML"
+    resp = render(
+        request,
+        "panel/_key_form.html",
+        {"form": form, "kind": kind, "group_id": group_id},
+    )
+    target = f"#key-form-{kind}-{group_id}" if group_id else f"#key-form-{kind}"
+    resp["HX-Retarget"], resp["HX-Reswap"] = target, "outerHTML"
     return resp
 
 
@@ -316,9 +381,9 @@ def key_action(request, kind, pk, action):
         key.status = "ok" if key.status == "disabled" else "disabled"
         key.save()
     elif action == "test":
-        result = (
-            test_key(key) if kind == "llm" else {"ok": None, "error": "تست فقط برای کلید مدل‌ها"}
-        )
+        result = test_key(key) if kind == "llm" else test_service_key(key)
+        if not result.get("ok"):
+            result = {**result, "fa_error": labels.key_error_fa(result.get("kind", ""))}
     else:
         raise Http404
     return render(request, "panel/_key_row.html", {"k": key, "kind": kind, "result": result})
@@ -327,6 +392,8 @@ def key_action(request, kind, pk, action):
 # ------------------------------------------------------------------- profiles
 def _profile_ctx(profile, **extra):
     steps = []
+    ready, ready_steps, total_steps = setup.profile_ready(profile)
+    per_step = setup.usable_keys(profile)
     for s in profile.steps.select_related("model__provider").order_by("order"):
         chosen = dict(s.stepkey_set.values_list("key_id", "order"))
         provider_keys = [
@@ -337,6 +404,7 @@ def _profile_ctx(profile, **extra):
             {
                 "s": s,
                 "keys": provider_keys,
+                "usable": per_step.get(s.model.slug, 0),
                 "effort_warning": bool(
                     s.effort and s.model.effort_choices and s.effort not in s.model.effort_choices
                 ),
@@ -344,8 +412,16 @@ def _profile_ctx(profile, **extra):
                 "on_error": json.dumps(s.on_error, ensure_ascii=False) if s.on_error else "",
             }
         )
+    fa_name, fa_desc = labels.profile_label(profile.slug)
+    chain = [item["s"].model.display_name for item in steps]
     return {
         "p": profile,
+        "fa_name": fa_name,
+        "fa_desc": fa_desc,
+        "chain": chain,
+        "ready": ready,
+        "ready_steps": ready_steps,
+        "total_steps": total_steps,
         "steps": steps,
         "models": LLMModel.objects.filter(is_active=True),
         **extra,
@@ -354,13 +430,15 @@ def _profile_ctx(profile, **extra):
 
 @staff
 def profiles(request):
+    ordered = sorted(Profile.objects.all(), key=lambda p: (labels.profile_order(p.slug), p.slug))
+    ctxs = [_profile_ctx(p) for p in ordered]
     return render(
         request,
         "panel/profiles.html",
         {
             "page": "models",
-            "profiles": Profile.objects.all(),
-            "ctxs": [_profile_ctx(p) for p in Profile.objects.all()],
+            "profiles": ordered,
+            "ctxs": ctxs,
             "all_models": LLMModel.objects.select_related("provider"),
         },
     )
@@ -521,6 +599,9 @@ def _studio_playbooks():
 @staff
 def studio(request):
     recent = Run.objects.filter(workflow="slides")[:8]
+    checks = setup.setup_status()
+    blockers = setup.blocking(checks)
+    warns = setup.warnings(checks)
     return render(
         request,
         "panel/studio.html",
@@ -528,6 +609,10 @@ def studio(request):
             "page": "home",
             "recent": _recent_runs(recent),
             "playbooks": _studio_playbooks(),
+            "checks": checks,
+            "blockers": blockers,
+            "warnings": warns,
+            "setup_ready": not blockers and not warns,
         },
     )
 
@@ -666,8 +751,9 @@ def runs(request):
 
 
 def _telemetry_ctx(run) -> dict:
-    u = summarize(run_id=run.pk)["total"]
-    cached_pct = round(u["cached"] * 100 / u["input"]) if u["input"] else 0
+    summary = summarize(run_id=run.pk)
+    u = summary["total"]
+    cached_pct = round(summary["cache_rate"] * 100)
     return {"usage": u, "cached_pct": cached_pct}
 
 
@@ -748,6 +834,12 @@ def run_detail(request, pk):
             "can_chat": run.status == Run.Status.DONE and "scenario" in (run.output or {}),
         },
     )
+
+
+@staff
+def run_usage(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    return render(request, "panel/_usage.html", {"u": summarize(run_id=run.pk)})
 
 
 @staff

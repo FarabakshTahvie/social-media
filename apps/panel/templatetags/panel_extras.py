@@ -3,6 +3,8 @@ import json
 from django import template
 from django.utils.html import format_html
 
+from apps.panel import labels
+
 register = template.Library()
 
 STATUS_FA = {
@@ -52,3 +54,16 @@ def status_fa(value):
 @register.filter
 def slide_status_fa(value):
     return SLIDE_STATUS_FA.get(value, value)
+
+
+@register.filter
+def agent_fa(value):
+    return labels.agent_label(value)
+
+
+@register.filter
+def pct(value):
+    try:
+        return round(float(value) * 100, 1)
+    except (TypeError, ValueError):
+        return 0

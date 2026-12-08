@@ -1,56 +1,80 @@
 {% load panel_extras %}
-<div id="profile-{{ p.pk }}" class="surface mb-4 p-4">
-  <div class="flex flex-wrap items-center gap-3">
-    <h2 class="ltr mono text-base font-semibold">{{ p.slug }}</h2><span class="text-2">{{ p.name }}</span>
-    <form class="mr-auto flex items-center gap-2" hx-post="{% url 'panel-profile-action' p.pk 'strategy' %}" hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML">
-      <label class="text-sm text-2">انتخاب کلید:</label>
-      <select name="key_strategy" class="select select-sm select-bordered" hx-trigger="change" hx-post="{% url 'panel-profile-action' p.pk 'strategy' %}" hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML">
-        <option value="ordered" {% if p.key_strategy == 'ordered' %}selected{% endif %}>ترتیبی (دستی)</option>
-        <option value="smart" {% if p.key_strategy == 'smart' %}selected{% endif %}>هوشمند</option>
-      </select>
+<div id="profile-{{ p.pk }}" class="surface mb-3 collapse collapse-arrow" data-profile-ready="{% if ready %}1{% else %}0{% endif %}">
+  <input type="checkbox" {% if error or open %}checked{% endif %}>
+  <div class="collapse-title flex flex-wrap items-center gap-x-3 gap-y-1 pe-12">
+    <span class="font-semibold">{{ fa_name }}</span>
+    <span class="ltr mono text-xs text-3">{{ p.slug }}</span>
+    {% if fa_desc %}<span class="text-xs text-2">{{ fa_desc }}</span>{% endif %}
+    <span class="mr-auto flex flex-wrap items-center gap-2">
+      {% if chain %}
+      <span class="ltr text-xs text-3 flex flex-wrap items-center gap-1">
+        {% for name in chain %}{% if not forloop.first %}{% icon "arrow-left" "size-3 inline" %}{% endif %}<span>{{ name }}</span>{% endfor %}
+      </span>
+      {% endif %}
+      <span class="chip" data-s="{% if ready %}ok{% else %}failed{% endif %}">
+        <span class="num">{{ ready_steps }}/{{ total_steps }}</span> گام آماده
+      </span>
+    </span>
+  </div>
+  <div class="collapse-content pt-1">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-t border-base-300 pt-3">
+      <span class="text-xs text-3">{{ p.description }}</span>
+      <form class="flex items-center gap-2" hx-post="{% url 'panel-profile-action' p.pk 'strategy' %}" hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML">
+        <label class="text-xs text-2">انتخاب کلید:</label>
+        <select name="key_strategy" class="select select-xs select-bordered" hx-trigger="change" hx-post="{% url 'panel-profile-action' p.pk 'strategy' %}" hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML">
+          <option value="ordered" {% if p.key_strategy == 'ordered' %}selected{% endif %}>ترتیبی (دستی)</option>
+          <option value="smart" {% if p.key_strategy == 'smart' %}selected{% endif %}>هوشمند</option>
+        </select>
+      </form>
+    </div>
+    {% if error %}<div class="alert alert-error mb-3 text-sm">{{ error }}</div>{% endif %}
+    <div class="flex flex-col gap-2">
+    {% for item in steps %}{% with s=item.s %}
+    <form class="rounded-[8px] border border-base-300 p-3 grid gap-2" hx-post="{% url 'panel-profile-action' p.pk 'save_step' %}" hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML" hx-disabled-elt="find button.save">
+      <input type="hidden" name="step" value="{{ s.pk }}">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="num rounded-[6px] bg-[var(--raised)] px-2 py-0.5 text-xs">{{ s.order }}</span>
+        <b class="ltr">{{ s.model.display_name }}</b><span class="text-xs text-3 ltr">{{ s.model.model_id }} · {{ s.model.provider.slug }}</span>
+        <span class="chip" data-s="{% if item.usable %}ok{% else %}failed{% endif %}"><span class="num">{{ item.usable }}</span> کلید آماده</span>
+        <span class="mr-auto"></span>
+        <button type="button" class="btn btn-xs btn-square" aria-label="بالا" hx-post="{% url 'panel-profile-action' p.pk 'up' %}" hx-vals='{"step": "{{ s.pk }}"}' hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML">{% icon "arrow-up" "size-3" %}</button>
+        <button type="button" class="btn btn-xs btn-square" aria-label="پایین" hx-post="{% url 'panel-profile-action' p.pk 'down' %}" hx-vals='{"step": "{{ s.pk }}"}' hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML">{% icon "arrow-down" "size-3" %}</button>
+        <button type="button" class="btn btn-xs btn-error btn-outline" hx-post="{% url 'panel-profile-action' p.pk 'delete_step' %}" hx-vals='{"step": "{{ s.pk }}"}' hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML" hx-confirm="این گام حذف شود؟">حذف</button>
+      </div>
+      <div class="grid gap-2 md:grid-cols-2">
+        <label class="form-control"><span class="text-xs text-2">effort (میزان reasoning · <span class="text-3">خالی = پیش‌فرض مدل</span>)</span>
+          <input name="effort" value="{{ s.effort }}" list="effort-{{ s.pk }}" class="input input-sm input-bordered ltr" placeholder="خالی = پیش‌فرض مدل">
+          <datalist id="effort-{{ s.pk }}">{% for c in s.model.effort_choices %}<option value="{{ c }}">{% endfor %}</datalist>
+          {% if item.effort_warning %}<span class="text-warning text-xs">خارج از پیشنهادها؛ اگر API رد کرد اینجا را عوض کن</span>{% endif %}
+          {% if item.no_effort_knob %}<span class="text-warning text-xs">این مدل effort_template ندارد؛ نادیده گرفته می‌شود</span>{% endif %}</label>
+        <div>
+          <span class="text-xs text-2">کلیدهای این گام (شماره = ترتیب؛ خالی = استفاده نشود؛ اگر همه خالی باشد همه‌ی کلیدهای provider):</span>
+          <div class="mt-1 flex flex-wrap gap-2">
+            {% for kk in item.keys %}<label class="flex items-center gap-1 rounded-[6px] border border-base-300 px-2 py-1 text-sm ltr">
+              <input type="number" min="1" name="key_{{ kk.key.pk }}" value="{{ kk.pos }}" class="input input-xs input-bordered num w-12">{{ kk.key.label }}
+              <span class="chip" data-s="{{ kk.key.status }}"></span></label>
+            {% empty %}<span class="text-sm text-warning">هنوز کلیدی برای این provider ثبت نشده؛ این گام در اجرا نادیده گرفته می‌شود.</span>{% endfor %}
+          </div>
+        </div>
+      </div>
+      <details class="rounded-[6px] raised px-3 py-2">
+        <summary class="cursor-pointer text-xs text-2">تنظیمات پیشرفته (قانون خطا، تلاش مجدد، timeout)</summary>
+        <div class="mt-2 grid gap-2 md:grid-cols-3">
+          <label class="form-control"><span class="text-xs text-2">قانون خطا (JSON)</span>
+            <input name="on_error" value="{{ item.on_error }}" class="input input-sm input-bordered ltr" placeholder='{"503": "next_model", "rate_limit": "next_key"}'></label>
+          <label class="form-control"><span class="text-xs text-2">تلاش مجدد با همان کلید</span>
+            <input type="number" name="max_retries_same" value="{{ s.max_retries_same }}" class="input input-sm input-bordered num"></label>
+          <label class="form-control"><span class="text-xs text-2">timeout (ثانیه)</span>
+            <input type="number" name="timeout_s" value="{{ s.timeout_s }}" class="input input-sm input-bordered num"></label>
+        </div>
+      </details>
+      <div><button class="btn btn-sm btn-primary save">ذخیره‌ی گام</button></div>
+    </form>
+    {% endwith %}{% endfor %}
+    </div>
+    <form class="mt-3 flex items-center gap-2" hx-post="{% url 'panel-profile-action' p.pk 'add_step' %}" hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML">
+      <select name="model" class="select select-sm select-bordered ltr">{% for m in models %}<option value="{{ m.pk }}">{{ m.display_name }}</option>{% endfor %}</select>
+      <button class="btn btn-sm">{% icon "plus" "size-3" %}افزودن گام (مدل بعدی در زنجیره)</button>
     </form>
   </div>
-  {% if error %}<div class="alert alert-error mt-3 text-sm">{{ error }}</div>{% endif %}
-  <div class="mt-3 flex flex-col gap-2">
-  {% for item in steps %}{% with s=item.s %}
-  <form class="rounded-[8px] border border-base-300 p-3 grid gap-2" hx-post="{% url 'panel-profile-action' p.pk 'save_step' %}" hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML" hx-disabled-elt="find button.save">
-    <input type="hidden" name="step" value="{{ s.pk }}">
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="num rounded-[6px] bg-[var(--raised)] px-2 py-0.5 text-xs">{{ s.order }}</span>
-      <b class="ltr">{{ s.model.display_name }}</b><span class="text-xs text-3 ltr">{{ s.model.model_id }} · {{ s.model.provider.slug }}</span>
-      <span class="mr-auto"></span>
-      <button type="button" class="btn btn-xs btn-square" aria-label="بالا" hx-post="{% url 'panel-profile-action' p.pk 'up' %}" hx-vals='{"step": "{{ s.pk }}"}' hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML">{% icon "arrow-up" "size-3" %}</button>
-      <button type="button" class="btn btn-xs btn-square" aria-label="پایین" hx-post="{% url 'panel-profile-action' p.pk 'down' %}" hx-vals='{"step": "{{ s.pk }}"}' hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML">{% icon "arrow-down" "size-3" %}</button>
-      <button type="button" class="btn btn-xs btn-error btn-outline" hx-post="{% url 'panel-profile-action' p.pk 'delete_step' %}" hx-vals='{"step": "{{ s.pk }}"}' hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML" hx-confirm="این گام حذف شود؟">حذف</button>
-    </div>
-    <div class="grid gap-2 md:grid-cols-4">
-      <label class="form-control"><span class="text-xs text-2">قانون خطا (JSON)</span>
-        <input name="on_error" value="{{ item.on_error }}" class="input input-sm input-bordered ltr" placeholder='{"503": "next_model", "rate_limit": "next_key"}'></label>
-      <label class="form-control"><span class="text-xs text-2">effort (میزان reasoning)</span>
-        <input name="effort" value="{{ s.effort }}" list="effort-{{ s.pk }}" class="input input-sm input-bordered ltr" placeholder="پیش‌فرض خود مدل">
-        <datalist id="effort-{{ s.pk }}">{% for c in s.model.effort_choices %}<option value="{{ c }}">{% endfor %}</datalist>
-        {% if item.effort_warning %}<span class="text-warning text-xs">خارج از پیشنهادها؛ اگر API رد کرد اینجا را عوض کن</span>{% endif %}
-        {% if item.no_effort_knob %}<span class="text-warning text-xs">این مدل effort_template ندارد؛ نادیده گرفته می‌شود</span>{% endif %}</label>
-      <label class="form-control"><span class="text-xs text-2">تلاش مجدد با همان کلید</span>
-        <input type="number" name="max_retries_same" value="{{ s.max_retries_same }}" class="input input-sm input-bordered num"></label>
-      <label class="form-control"><span class="text-xs text-2">timeout (ثانیه)</span>
-        <input type="number" name="timeout_s" value="{{ s.timeout_s }}" class="input input-sm input-bordered num"></label>
-    </div>
-    <div>
-      <span class="text-xs text-2">کلیدهای این گام (شماره = ترتیب؛ خالی = استفاده نشود؛ اگر همه خالی باشد همه‌ی کلیدهای provider):</span>
-      <div class="mt-1 flex flex-wrap gap-2">
-        {% for kk in item.keys %}<label class="flex items-center gap-1 rounded-[6px] border border-base-300 px-2 py-1 text-sm ltr">
-          <input type="number" min="1" name="key_{{ kk.key.pk }}" value="{{ kk.pos }}" class="input input-xs input-bordered num w-12">{{ kk.key.label }}
-          <span class="chip" data-s="{{ kk.key.status }}"></span></label>
-        {% empty %}<span class="text-sm text-warning">هنوز کلیدی برای این provider ثبت نشده؛ این گام در اجرا نادیده گرفته می‌شود.</span>{% endfor %}
-      </div>
-    </div>
-    <div><button class="btn btn-sm btn-primary save">ذخیره‌ی گام</button></div>
-  </form>
-  {% endwith %}{% endfor %}
-  </div>
-  <form class="mt-3 flex items-center gap-2" hx-post="{% url 'panel-profile-action' p.pk 'add_step' %}" hx-target="#profile-{{ p.pk }}" hx-swap="outerHTML">
-    <select name="model" class="select select-sm select-bordered ltr">{% for m in models %}<option value="{{ m.pk }}">{{ m.display_name }}</option>{% endfor %}</select>
-    <button class="btn btn-sm">{% icon "plus" "size-3" %}افزودن گام (مدل بعدی در زنجیره)</button>
-  </form>
 </div>

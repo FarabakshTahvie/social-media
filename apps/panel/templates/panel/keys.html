@@ -2,7 +2,27 @@
 {% load panel_extras %}
 {% block title %}کلیدها{% endblock %}
 {% block content %}
-{% include "panel/_page_header.html" with title="کلیدها" subtitle="کلید مدل‌ها و سرویس‌ها؛ فقط نسخه‌ی ماسک‌شده نمایش داده می‌شود." %}
-{% include "panel/_key_section.html" with kind="llm" title="کلیدهای مدل‌ها" rows=llm_keys form=llm_form %}
-{% include "panel/_key_section.html" with kind="service" title="کلیدهای سرویس‌ها (Tavily و Firecrawl)" rows=service_keys form=service_form %}
+{% include "panel/_page_header.html" with title="کلیدها" subtitle="کلید مدل‌ها (گروه‌بندی بر اساس ارائه‌دهنده) و سرویس‌ها؛ فقط نسخه‌ی ماسک‌شده نمایش داده می‌شود." %}
+
+{% for g in provider_groups %}
+  {% include "panel/_provider_card.html" %}
+{% empty %}
+  <div class="surface mb-4 p-4 text-sm text-2">هنوز ارائه‌دهنده‌ای ساخته نشده است؛ دستور <span class="ltr mono">seed_models</span> را اجرا کن.</div>
+{% endfor %}
+
+<h2 class="mt-6 mb-3 text-base font-semibold">کلیدهای سرویس‌ها (Tavily و Firecrawl)</h2>
+{% for sg in service_groups %}
+<div class="surface mb-4 p-4">
+  <h3 class="mb-3 text-sm font-semibold">{{ sg.label }}</h3>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>برچسب</th><th>کلید</th><th>وضعیت</th><th>اولویت</th><th>آخرین استفاده</th><th></th></tr></thead>
+      <tbody id="rows-service-{{ sg.service }}">
+        {% for k in sg.keys %}{% include "panel/_key_row.html" with k=k kind="service" %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "panel/_key_form.html" with form=sg.form kind="service" group_id=sg.service lock_field="service" %}
+</div>
+{% endfor %}
 {% endblock %}

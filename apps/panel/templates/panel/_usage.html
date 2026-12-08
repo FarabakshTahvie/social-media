@@ -1,11 +1,49 @@
+{% load panel_extras %}
 <div class="surface mb-4 grid grid-cols-2 gap-x-6 gap-y-3 p-4 md:grid-cols-4">
-  <div><div class="text-xs text-3">فراخوانی مدل</div><div class="num w-fit text-xl">{{ u.total.calls }}</div><div class="text-xs text-3"><span class="num">{{ u.total.ok }}</span> موفق</div></div>
-  <div><div class="text-xs text-3">توکن ورودی</div><div class="num w-fit text-xl">{{ u.total.input }}</div></div>
-  <div><div class="text-xs text-3">توکن خروجی</div><div class="num w-fit text-xl">{{ u.total.output }}</div><div class="text-xs text-3">reasoning <span class="num">{{ u.total.reasoning }}</span> · کش‌شده <span class="num">{{ u.total.cached }}</span></div></div>
-  <div><div class="text-xs text-3">هزینه‌ی تخمینی</div><div class="num w-fit text-xl">${{ u.total.cost_usd|floatformat:4 }}</div></div>
+  <div>
+    <div class="text-xs text-3">فراخوانی مدل</div>
+    <div class="num w-fit text-xl">{{ u.total.calls }}</div>
+    <div class="text-xs text-3"><span class="num">{{ u.total.ok }}</span> موفق</div>
+  </div>
+  <div>
+    <div class="text-xs text-3">توکن ورودی / خروجی</div>
+    <div class="num w-fit text-xl">{{ u.total.input }} / {{ u.total.output }}</div>
+    <div class="text-xs text-3">reasoning <span class="num">{{ u.total.reasoning }}</span></div>
+  </div>
+  <div>
+    <div class="text-xs text-3">نرخ کش</div>
+    <div class="num w-fit text-xl">{{ u.cache_rate|pct }}%</div>
+    <div class="text-xs text-3">کش‌شده <span class="num">{{ u.total.cached }}</span></div>
+  </div>
+  <div>
+    <div class="text-xs text-3">هزینه‌ی تخمینی</div>
+    <div class="num w-fit text-xl">${{ u.total.cost_usd|floatformat:4 }}</div>
+  </div>
 </div>
-<div class="grid gap-4 md:grid-cols-3">
-{% include "panel/_usage_table.html" with title="هر مدل" rows=u.by_model f="model__display_name" %}
-{% include "panel/_usage_table.html" with title="هر کلید" rows=u.by_key f="key__label" %}
-{% include "panel/_usage_table.html" with title="هر پروفایل" rows=u.by_profile f="profile" %}
+<div class="grid gap-4 md:grid-cols-2">
+{% include "panel/_usage_table.html" with title="هر مدل" rows=u.by_model %}
+{% include "panel/_usage_table.html" with title="هر کلید" rows=u.by_key %}
+{% include "panel/_usage_table.html" with title="هر پروفایل" rows=u.by_profile %}
+{% include "panel/_usage_table.html" with title="هر ایجنت" rows=u.by_agent kind="agent" %}
 </div>
+{% if u.by_run %}
+<div class="surface mt-4 p-4">
+  <h3 class="mb-2 text-sm font-semibold">هر پروژه و گفتگو</h3>
+  <div class="overflow-x-auto">
+    <table class="table table-xs">
+      <thead><tr><th>عنوان</th><th class="ltr">calls</th><th class="ltr">in</th><th class="ltr">out</th><th class="ltr">$</th></tr></thead>
+      <tbody>
+      {% for r in u.by_run %}
+        <tr>
+          <td>{% if r.url %}<a href="{{ r.url }}" class="hover:underline text-[var(--color-accent)]">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}</td>
+          <td class="num">{{ r.calls }}</td>
+          <td class="num">{{ r.input }}</td>
+          <td class="num">{{ r.output }}</td>
+          <td class="num">{{ r.cost_usd|floatformat:4 }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}

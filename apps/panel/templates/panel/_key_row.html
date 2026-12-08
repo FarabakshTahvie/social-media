@@ -1,18 +1,39 @@
 {% load panel_extras %}<tr id="key-{{ kind }}-{{ k.pk }}">
-  <td class="ltr mono text-2">{% if kind == "llm" %}{{ k.provider.slug }}{% else %}{{ k.service }}{% endif %}</td>
   <td class="ltr">{{ k.label }}</td>
   <td class="ltr mono text-2">{{ k.masked }}</td>
   <td>
     {% include "panel/_status.html" with s=k.status %}
     {% if k.cooldown_until %}<div class="num text-xs text-3">تا {{ k.cooldown_until|date:"H:i:s" }}</div>{% endif %}
     {% if k.last_error %}<div class="ltr max-w-56 truncate text-xs text-error" title="{{ k.last_error }}">{{ k.last_error }}</div>{% endif %}
-    {% if result %}<div class="ltr text-xs {% if result.ok %}text-success{% else %}text-error{% endif %}">
-      {% if result.ok %}OK · {{ result.model }} · {{ result.tokens }} tokens{% else %}{{ result.kind|default:"" }} {{ result.error }}{% endif %}</div>{% endif %}
+    {% if just_created %}
+    <div class="mt-1">
+      <button class="btn btn-xs btn-outline"
+              hx-post="{% url 'panel-key-action' kind k.pk 'test' %}"
+              hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="this"
+              {% if kind == "service" %}hx-confirm="این تست یک اعتبار مصرف می‌کند"{% endif %}>همین حالا تست کن</button>
+    </div>
+    {% endif %}
+    {% if result %}
+      {% if result.ok %}
+      <div class="ltr text-xs text-success">OK · {{ result.model }} · {{ result.tokens }} tokens</div>
+      {% else %}
+      <div class="text-xs text-error mt-1">{{ result.fa_error|default:result.error }}</div>
+      {% if result.error %}
+      <details class="mt-0.5 text-xs text-3">
+        <summary class="cursor-pointer">جزئیات فنی</summary>
+        <div class="ltr mono max-w-xs break-all">{{ result.kind|default:"" }} {{ result.error }}</div>
+      </details>
+      {% endif %}
+      {% endif %}
+    {% endif %}
   </td>
   <td class="num text-2">{{ k.priority }}</td>
-  <td class="num text-xs text-3">{{ k.last_used_at|date:"m/d H:i"|default:"—" }}</td>
+  <td class="num text-xs text-3">{% if k.last_used_at %}{{ k.last_used_at|timesince }} پیش{% else %}—{% endif %}</td>
   <td class="whitespace-nowrap">
-    <button class="btn btn-xs" hx-post="{% url 'panel-key-action' kind k.pk 'test' %}" hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="this">تست</button>
+    <button class="btn btn-xs"
+            hx-post="{% url 'panel-key-action' kind k.pk 'test' %}"
+            hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="this"
+            {% if kind == "service" %}hx-confirm="این تست یک اعتبار مصرف می‌کند"{% endif %}>تست</button>
     <button class="btn btn-xs" hx-post="{% url 'panel-key-action' kind k.pk 'reset' %}" hx-target="closest tr" hx-swap="outerHTML">ریست</button>
     <button class="btn btn-xs" hx-post="{% url 'panel-key-action' kind k.pk 'toggle' %}" hx-target="closest tr" hx-swap="outerHTML">{% if k.status == 'disabled' %}فعال{% else %}غیرفعال{% endif %}</button>
     <button class="btn btn-xs btn-error btn-outline" hx-post="{% url 'panel-key-action' kind k.pk 'delete' %}" hx-target="closest tr" hx-swap="outerHTML" hx-confirm="این کلید حذف شود؟">حذف</button>
