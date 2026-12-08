@@ -1,5 +1,19 @@
-<div class="chat {% if m.role == 'user' %}chat-end{% else %}chat-start{% endif %}">
-  <div class="chat-bubble {% if m.role == 'assistant' %}bg-base-200 text-base-content max-w-full{% endif %}">
-    {% if m.role == 'assistant' %}<div class="markdown-body" data-md>{{ m.content }}</div>{% else %}<span class="whitespace-pre-wrap">{{ m.content }}</span>{% endif %}
+{% load panel_extras %}
+{% if m.role == 'user' %}
+<div class="chat chat-end">
+  <div class="chat-bubble">
+    {% if m.attachments %}
+    <div class="mb-1 flex flex-wrap gap-1">
+      {% for aid in m.attachments %}<span class="badge badge-xs badge-ghost mono ltr">{{ aid }}</span>{% endfor %}
+    </div>
+    {% endif %}
+    {% if m.content %}<span class="whitespace-pre-wrap">{{ m.content }}</span>{% endif %}
   </div>
 </div>
+{% else %}
+<div class="chat chat-start">
+  <div class="chat-bubble bg-base-200 text-base-content max-w-full">
+    <div class="markdown-body" data-md>{{ m.content }}</div>
+  </div>
+</div>
+{% endif %}

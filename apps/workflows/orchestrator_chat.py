@@ -14,7 +14,7 @@ from apps.workflows import image_finder, prompts, runner, skills
 from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec, run_agent
 from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage, Skill
 from apps.workflows.skill_author import SkillInterview
-from apps.workflows.tools_media import LOOK_TOOL
+from apps.workflows.tools_media import LOOK_TOOL, VIEW_TOOL
 from apps.workflows.tools_slides import SLIDE_TOOLS, contact_sheet, slide_status
 from apps.workflows.workspace import SCOPES, Workspace, WorkspaceError
 
@@ -469,7 +469,25 @@ CHAT_TOOLS = [
         UpgradeArgs,
         propose_skill_upgrade,
     ),
+    LOOK_TOOL,
+    VIEW_TOOL,
 ]
+
+
+def _format_user_message(content: str, attachments: list[str], run_id) -> str:
+    if not attachments:
+        return content
+    by_id = {a.asset_id: a for a in Asset.objects.filter(run_id=run_id, asset_id__in=attachments)}
+    lines = [content] if content else []
+    for aid in attachments:
+        a = by_id.get(aid)
+        if not a:
+            continue
+        role = "logo" if a.mime == "image/svg+xml" else "image"
+        lines.append(
+            f'ATTACHED: {a.asset_id} ({role}, "{a.caption or a.path}", {a.width}x{a.height})'
+        )
+    return "\n".join(lines)
 
 
 def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_message_id=None) -> str:
@@ -484,10 +502,21 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
     run = Run.objects.get(pk=run_id)
     prior = run.messages.all()
     if user_message_id:
+        user_msg = RunMessage.objects.get(pk=user_message_id)
         prior = prior.filter(id__lt=user_message_id)
     else:
-        user_message_id = RunMessage.objects.create(run=run, role="user", content=user_text).pk
-    history = [{"role": m.role, "content": m.content} for m in prior]
+        user_msg = RunMessage.objects.create(run=run, role="user", content=user_text)
+        user_message_id = user_msg.pk
+    history = [
+        {
+            "role": m.role,
+            "content": _format_user_message(m.content, m.attachments, run_id)
+            if m.role == "user"
+            else m.content,
+        }
+        for m in prior
+    ]
+    task_text = _format_user_message(user_msg.content or user_text, user_msg.attachments, run_id)
     Run.objects.filter(pk=run_id).update(busy=True)
     try:
         ctx = Ctx(
@@ -504,7 +533,7 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
             ctx=ctx,
             profile="orchestrator",
             system=prompts.ORCHESTRATOR_CHAT,
-            task=user_text,
+            task=task_text,
             history=history,
             tools=CHAT_TOOLS,
             max_steps=16,

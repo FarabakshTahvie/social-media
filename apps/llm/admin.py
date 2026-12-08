@@ -5,7 +5,7 @@ from apps.llm.models import ApiKey, LLMCall, LLMModel, Profile, ProfileStep, Pro
 
 @admin.register(Provider)
 class ProviderAdmin(admin.ModelAdmin):
-    list_display = ("slug", "name", "kind", "base_url", "is_active")
+    list_display = ("slug", "name", "kind", "base_url", "cache_ttl_seconds", "is_active")
 
 
 @admin.register(ApiKey)

@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-07 · **فاز جاری:** ۱۴ تمام (استودیو و صفحه‌ی پروژه) · **آخرین `make test`:** `138 passed` (Postgres 18.6 محلی + `doctor` و `migrate` OK)
+**آخرین به‌روزرسانی:** 2026-12-08 · **فاز جاری:** ۱۵ تمام (آزمایشگاه مدل‌ها) · **آخرین `make test`:** `151 passed` (Postgres 18.6 محلی + `doctor` و `migrate` OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -11,7 +11,7 @@
 | ۱ هسته‌ی داده | ☑ تمام | مدل‌ها، رمزنگاری Fernet، ادمین، `seed_models` و ۵ تست سبز |
 | ۲ Gateway مدل‌ها | ☑ تمام | آداپترهای OpenAI-compat و Gemini، روتر، کلید چسبنده، effort، ۲۵ تست جدید سبز |
 | ۳ API و پنل (htmx) | ☑ تمام | DRF، پنل فارسی RTL با htmx + CDN، کلید/پروفایل/چت/مصرف، ۱۳ تست جدید سبز |
-| ۴ اجرای LangGraph | ☑ تمام | Run/RunEvent/FileRevision/Asset/Skill، `runner.py`، گراف `demo`، تایم‌لاین زنده، ازسرگیری در Postgres بین دو پروسه‌ی جدا تایید شد |
+| ۴ اجرای LangGraph | ☑ تمام | Run/Event/FileRevision/Asset/Skill، `runner.py`، گراف `demo`، تایم‌لاین زنده، ازسرگیری در Postgres بین دو پروسه‌ی جدا تایید شد |
 | ۵ ابزارهای وب و image_finder | ☑ تمام | `services/keys.py` و `clients.py`، `llm/structured.py`، `agent_loop.py`، `tools_fs.py`، `assets.py`، `tools_web.py`، `tools_media.py`، `image_finder.py`، ۱۷ تست جدید سبز |
 | ۶ ترنسکریپت | ☑ تمام | `apps/workflows/transcript.py`، ثبت `workflow=transcript`، تست صوت و متن و `redact` سبز |
 | ۷ پژوهش، سناریو، تایید، DesignSpec | ☑ تمام | `contracts.py` (`ResearchBrief`، `ScenarioPackage`، `DesignSpec`)، `prompts.py`، ۲ تست قرارداد سبز (گراف `slides.py` در فاز ۸ کامل می‌شود) |
@@ -22,7 +22,7 @@
 | ۱۲ رفع باگ‌های فوری | ☑ تمام | بستن کلاینت در `gemini.py` و `openai_compat.py`، خطاهای `httpx2`/`httpcore2`، جایگزینی `github-markdown-css` و پشتیبانی `409` + toast در `base.html`، رفع لینک `runs.html`، `scrub` کلید در `router.py`/`keytest.py`، کلید چسبنده‌ی DB-backed (`_sticky_key_id`)، حذف مسیر `test` از `ServiceKeyViewSet`، ۷ تست جدید سبز (`test_phase12_hotfixes.py`) |
 | ۱۳ سیستم طراحی و پوسته | ☑ تمام | `panel.css`/`panel.js` (توکن‌های graphite، تم روشن/تیره، Lucide 1.88.0، toast، markdown)، `base.html` + `_nav`/`_page_header`/`_empty`/`_status`، تگ `icon` و فیلترهای `status_fa`/`slide_status_fa`، `panel/htmx.py:toast()`، حذف همه‌ی ایموجی/پیکان‌ها، برچسب‌های آمار فارسی + `num`، `STATIC_URL` مطلق، ۹ تست جدید (`test_panel_shell.py`) |
 | ۱۴ استودیو و صفحه‌ی پروژه | ☑ تمام | مدل `Upload` (+ migration `0002_upload`)، `uploads.py`، `register_upload`، مسیر `from_source` و `user_assets` در `slides.py` و `prompts.py`، استودیو `/panel/` + `run_new` + آپلود/سرو فایل، بازطراحی `run_detail` با stepper/تله‌متری/گالری/lightbox/ZIP/تایید ساختاریافته‌ی سناریو با نمونه‌ی زنده پالت + `feedback`، فهرست و فیلتر `runs.html`، ۱۰ تست جدید (`test_studio.py`) |
-| ۱۵ آزمایشگاه مدل‌ها | ☐ شروع‌نشده | تاریخچه‌ی چت، پیوست، مودال هشدار انقضای کش (برای چت پروژه هم) |
+| ۱۵ آزمایشگاه مدل‌ها | ☑ تمام | مدل‌های `ChatThread`/`ChatMessage` (`panel/0001_initial`)، `Provider.cache_ttl_seconds` (`llm/0002`)، `RunMessage.attachments` (`workflows/0003`)، `apps/panel/chat.py` (`build_messages`, `cache_state`, `capability_problem`)، `/panel/lab/` (سایدبار تاریخچه، قفل پروفایل، نمایش همه‌ی پروفایل‌ها، پیوست تصویر/صوت با سقف ۶، کلید چسبنده‌ی `thread.id`، نوار کانتکست)، مودال `_stale_modal.html` در آزمایشگاه و چت پروژه، پیوست تصویر/لوگو در چت پروژه + `VIEW_TOOL`، ریدایرکت `/panel/playground/` ← `/panel/lab/`، ۱۳ تست جدید (`test_lab.py`) |
 | ۱۶ اسکیل‌های دستی | ☐ شروع‌نشده | اسکیل‌های دستی (مثل `unslop`) و اتصال جداگانه به هر ایجنت |
 | ۱۷ کلیدها و مدل‌ها | ☐ شروع‌نشده | چک‌لیست راه‌اندازی، تست کلید سرویس‌ها، صفحه‌ی مصرف |
 | ۱۸ بازیابی و نهایی‌سازی | ☐ شروع‌نشده | بازیابی اجرا بعد از ری‌استارت، پاک‌سازی، e2e، به‌روزرسانی اسناد و قوانین `CLAUDE.md` |
@@ -54,7 +54,12 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-فازهای ۰ تا ۱۴ تکمیل و تست شده‌اند (`138 passed` روی Postgres 18.6 محلی). فاز بعدی در صف: **فاز ۱۵ (آزمایشگاه مدل‌ها)** تا **فاز ۱۸** مطابق جدول پیشرفت و `docs/README.md`.
+فازهای ۰ تا ۱۵ تکمیل و تست شده‌اند (`151 passed` روی Postgres 18.6 محلی). فاز بعدی در صف: **فاز ۱۶ (اسکیل‌های دستی)** تا **فاز ۱۸** مطابق جدول پیشرفت و `docs/README.md`.
+
+یادداشت‌های فاز ۱۵ برای سشن بعد:
+- مسیر `/panel/playground/` به `/panel/lab/` ریدایرکت می‌شود و سایدبار هم به `/panel/lab/` اشاره می‌کند.
+- فایل قدیمی `apps/panel/templates/panel/playground.html` و `apps/panel/templates/panel/_chat_turn.html` دیگر در views استفاده نمی‌شوند (می‌توان در فاز ۱۸ هنگام پاک‌سازی بررسی‌شان کرد اگر جای دیگری مرجع ندارند).
+- بررسی چشمی و تست واقعی با Gemini (`cached_tokens` در نوبت دوم، مودال انقضای کش با `cache_ttl_seconds=10`، آپلود تصویر/صوت واقعی و افزودن لوگو در چت پروژه) هنوز روی ماشین کاربر باز است.
 
 یادداشت‌های فاز ۱۴ برای سشن بعد:
 - `Upload` در `apps/workflows/models.py` و `store_upload` در `apps/workflows/uploads.py` و مسیرهای `/panel/uploads/` و `/panel/uploads/<uuid>/` آماده‌اند و چیپ `_upload_chip.html` با `<input type="hidden" name="{{ field }}" value="{{ u.pk }}">` برای فاز ۱۵ و ۱۶ قابل استفاده مجدد است.

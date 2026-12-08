@@ -4,10 +4,11 @@ import mimetypes
 import re
 import zipfile
 
+from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
 from django.db import transaction
 from django.http import FileResponse, Http404, HttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
@@ -15,10 +16,13 @@ from apps.llm import router
 from apps.llm.errors import AllAttemptsFailed, LLMError
 from apps.llm.keytest import test_key
 from apps.llm.models import ApiKey, LLMCall, LLMModel, Profile, ProfileStep, StepKey
+from apps.panel import chat
 from apps.panel.forms import ApiKeyForm, ServiceKeyForm, StepForm
 from apps.panel.htmx import toast
+from apps.panel.models import ChatMessage, ChatThread
 from apps.panel.usage import summarize
 from apps.services.models import ServiceKey
+from apps.workflows import assets as workflow_assets
 from apps.workflows import orchestrator_chat, runner, skills, uploads
 from apps.workflows.agent_loop import Ctx
 from apps.workflows.contracts import ScenarioPackage
@@ -30,43 +34,219 @@ def staff(view):
     return staff_member_required(login_url="/admin/login/")(view)
 
 
-# ---------------------------------------------------------------- playground
+# ---------------------------------------------------------------- lab (model playground)
 @staff
 def playground(request):
-    request.session["pg"] = []  # opening the page starts a fresh conversation
-    return render(
-        request,
-        "panel/playground.html",
-        {"page": "playground", "profiles": Profile.objects.filter(is_active=True)},
-    )
+    return redirect("panel-lab")
+
+
+def _call(msg):
+    if not msg.llm_call_id:
+        return None
+    return LLMCall.objects.select_related("model", "key").filter(pk=msg.llm_call_id).first()
+
+
+def _lab_context_meter(thread: ChatThread) -> dict:
+    st = chat.cache_state(thread.pk, agent="lab")
+    if not st:
+        return {"tokens": 0, "window": None, "pct": 0}
+    win = st.get("context_window") or 0
+    pct = min(100, round(st["tokens"] * 100 / win)) if win else 0
+    return {"tokens": st["tokens"], "window": win, "pct": pct}
+
+
+def _lab_profiles(show_all: bool, current: str | None = None):
+    qs = Profile.objects.filter(is_active=True)
+    if not show_all:
+        allowed = set(settings.LAB_PROFILES)
+        if current:
+            allowed.add(current)
+        qs = qs.filter(slug__in=allowed)
+    return qs
+
+
+def _decorate_lab_messages(thread: ChatThread):
+    msgs = list(thread.messages.all())
+    call_ids = [m.llm_call_id for m in msgs if m.llm_call_id]
+    calls = {
+        c.pk: c for c in LLMCall.objects.select_related("model", "key").filter(pk__in=call_ids)
+    }
+    upload_ids = [uid for m in msgs for uid in (m.attachments or [])]
+    ups = {str(u.pk): u for u in Upload.objects.filter(pk__in=upload_ids)}
+    turns = []
+    for m in msgs:
+        turns.append(
+            {
+                "m": m,
+                "call": calls.get(m.llm_call_id),
+                "uploads": [ups[i] for i in (m.attachments or []) if i in ups],
+            }
+        )
+    return turns
+
+
+def _lab_page_ctx(request, thread: ChatThread | None = None):
+    show_all = request.GET.get("all") == "1"
+    threads = list(ChatThread.objects.all()[:60])
+    draft = request.session.pop("lab_draft", "") if thread else ""
+    turns = _decorate_lab_messages(thread) if thread else []
+    locked = bool(turns)
+    current_prof = thread.profile if thread else "chat"
+    return {
+        "page": "lab",
+        "threads": threads,
+        "thread": thread,
+        "turns": turns,
+        "locked": locked,
+        "show_all": show_all,
+        "profiles": _lab_profiles(show_all, current_prof),
+        "draft": draft,
+        "meter": _lab_context_meter(thread) if thread else {"tokens": 0, "window": None, "pct": 0},
+    }
+
+
+@staff
+def lab(request):
+    threads = list(ChatThread.objects.all()[:1])
+    if threads and not request.GET.get("new"):
+        return redirect("panel-lab-thread", pk=threads[0].pk)
+    return render(request, "panel/lab.html", _lab_page_ctx(request, None))
 
 
 @staff
 @require_POST
-def playground_send(request):
-    text = request.POST.get("message", "").strip()
-    if not text:
-        return HttpResponse(status=204)
-    history = request.session.get("pg", [])
-    history.append({"role": "user", "content": text})
-    ctx = {"user_text": text}
-    try:
-        res = router.generate(request.POST.get("profile", "chat"), history, agent="playground")
-    except AllAttemptsFailed as e:
-        history.pop()
-        ctx["error"], ctx["attempts"] = (
-            "همه‌ی تلاش‌ها ناموفق بود",
-            json.dumps(e.attempts, ensure_ascii=False, indent=1),
+def lab_new(request):
+    profile = request.POST.get("profile", "chat").strip() or "chat"
+    if not Profile.objects.filter(slug=profile, is_active=True).exists():
+        profile = "chat"
+    draft = request.POST.get("draft", "").strip()
+    if draft:
+        request.session["lab_draft"] = draft
+    t = ChatThread.objects.create(profile=profile)
+    url = reverse("panel-lab-thread", args=[t.pk])
+    if request.htmx:
+        resp = HttpResponse(status=204)
+        resp["HX-Redirect"] = url
+        return resp
+    return redirect(url)
+
+
+@staff
+def lab_thread(request, pk):
+    thread = get_object_or_404(ChatThread, pk=pk)
+    return render(request, "panel/lab.html", _lab_page_ctx(request, thread))
+
+
+@staff
+@require_POST
+def lab_rename(request, pk):
+    thread = get_object_or_404(ChatThread, pk=pk)
+    title = request.POST.get("title", "").strip()[:200]
+    if title:
+        thread.title = title
+        thread.save(update_fields=["title", "updated_at"])
+    if request.htmx:
+        return render(
+            request,
+            "panel/_lab_thread_item.html",
+            {"t": thread, "active_id": pk},
         )
-    except LLMError as e:
-        history.pop()
-        ctx["error"], ctx["attempts"] = f"{e.kind}: {e.message[:300]}", ""
+    return redirect("panel-lab-thread", pk=pk)
+
+
+@staff
+@require_POST
+def lab_delete(request, pk):
+    thread = get_object_or_404(ChatThread, pk=pk)
+    thread.delete()
+    if request.htmx:
+        resp = HttpResponse(status=204)
+        resp["HX-Redirect"] = reverse("panel-lab")
+        return resp
+    return redirect("panel-lab")
+
+
+@staff
+@require_POST
+def lab_send(request, pk):
+    thread = get_object_or_404(ChatThread, pk=pk)
+    text = request.POST.get("message", "").strip()
+    ids = [i for i in request.POST.getlist("upload") if i]
+    if not text and not ids:
+        return HttpResponse(status=204)
+    if not thread.messages.exists():
+        req_profile = request.POST.get("profile", "").strip()
+        if req_profile and Profile.objects.filter(slug=req_profile, is_active=True).exists():
+            if req_profile != thread.profile:
+                thread.profile = req_profile
+                thread.save(update_fields=["profile", "updated_at"])
+    order = {i: n for n, i in enumerate(ids)}
+    uploads_qs = Upload.objects.filter(pk__in=ids) if ids else Upload.objects.none()
+    uploads_list = sorted(uploads_qs, key=lambda u: order[str(u.pk)])
+    used = sum(len(m.attachments or []) for m in thread.messages.all())
+    if used + len(uploads_list) > chat.MAX_ATTACHMENTS:
+        return toast(
+            HttpResponse(status=422),
+            f"هر گفتگو حداکثر {chat.MAX_ATTACHMENTS} پیوست دارد؛ گفتگوی تازه شروع کن",
+            "error",
+        )
+    if problem := chat.capability_problem(thread.profile, uploads_list):
+        return toast(HttpResponse(status=422), problem, "error")
+    if not request.POST.get("confirm_stale"):
+        st = chat.cache_state(thread.pk, agent="lab")
+        if st and st["stale"]:
+            resp = render(
+                request,
+                "panel/_stale_modal.html",
+                {
+                    "st": st,
+                    "post_url": request.path,
+                    "target": "#log",
+                    "swap": "beforeend scroll:bottom",
+                    "new_url": reverse("panel-lab-new"),
+                    "profile": thread.profile,
+                    "fields": {"message": text, "upload": ids, "confirm_stale": "1"},
+                },
+            )
+            resp["HX-Retarget"], resp["HX-Reswap"] = "#modal-slot", "innerHTML"
+            return resp
+    user_msg = ChatMessage.objects.create(
+        thread=thread,
+        role="user",
+        content=text,
+        attachments=[str(u.pk) for u in uploads_list],
+    )
+    if not thread.title:
+        thread.title = (text or (uploads_list[0].original_name if uploads_list else ""))[:50]
+        thread.save(update_fields=["title", "updated_at"])
+    try:
+        res = router.generate(
+            thread.profile, chat.build_messages(thread), run_id=thread.pk, agent="lab"
+        )
+    except (AllAttemptsFailed, LLMError) as exc:
+        detail = (
+            json.dumps(exc.attempts, ensure_ascii=False, indent=1)
+            if isinstance(exc, AllAttemptsFailed)
+            else f"{exc.kind}: {exc.message[:300]}"
+        )
+        bot = ChatMessage.objects.create(thread=thread, role="assistant", error=detail)
     else:
-        history.append({"role": "assistant", "content": res.text})
-        ctx["call"] = LLMCall.objects.select_related("model", "key").get(pk=res.call_id)
-        ctx["reply"] = res.text
-    request.session["pg"] = history
-    return render(request, "panel/_chat_turn.html", ctx)
+        bot = ChatMessage.objects.create(
+            thread=thread, role="assistant", content=res.text, llm_call_id=res.call_id
+        )
+    thread.save(update_fields=["updated_at"])
+    return render(
+        request,
+        "panel/_lab_turn.html",
+        {
+            "thread": thread,
+            "user": user_msg,
+            "user_uploads": uploads_list,
+            "bot": bot,
+            "call": _call(bot),
+            "meter": _lab_context_meter(thread),
+        },
+    )
 
 
 @staff
@@ -702,17 +882,50 @@ def _last_event_id(run) -> int:
 def run_chat(request, pk):
     run = get_object_or_404(Run, pk=pk)
     text = request.POST.get("message", "").strip()
-    if not text:
+    ids = [i for i in request.POST.getlist("upload") if i]
+    if not text and not ids:
         return HttpResponse(status=204)
     if run.busy or run.status != Run.Status.DONE:
         return HttpResponse(
             '<div id="chat-slot" class="alert alert-warning">اجرا هنوز مشغول است.</div>', status=409
         )
-    msg = RunMessage.objects.create(run=run, role="user", content=text)
+    order = {i: n for n, i in enumerate(ids)}
+    uploads_qs = Upload.objects.filter(pk__in=ids) if ids else Upload.objects.none()
+    uploads_list = sorted(uploads_qs, key=lambda u: order[str(u.pk)])
+    if any(u.kind == "audio" for u in uploads_list):
+        return toast(
+            HttpResponse(status=422),
+            "در چت پروژه فقط تصویر و لوگو قابل پیوست است؛ برای صوت از آزمایشگاه مدل‌ها استفاده کن",
+            "error",
+        )
+    if not request.POST.get("confirm_stale"):
+        st = chat.cache_state(run.pk, agent="orchestrator")
+        if st and st["stale"]:
+            resp = render(
+                request,
+                "panel/_stale_modal.html",
+                {
+                    "st": st,
+                    "post_url": request.path,
+                    "target": "#chat-slot",
+                    "swap": "outerHTML",
+                    "fields": {"message": text, "upload": ids, "confirm_stale": "1"},
+                },
+            )
+            resp["HX-Retarget"], resp["HX-Reswap"] = "#modal-slot", "innerHTML"
+            return resp
+    root = runner.workspace_root(run.id)
+    asset_ids = [
+        workflow_assets.register_upload(run.id, root, u, caption=u.original_name).asset_id
+        for u in uploads_list
+    ]
+    msg = RunMessage.objects.create(run=run, role="user", content=text, attachments=asset_ids)
     Run.objects.filter(pk=pk).update(busy=True)  # set before the thread starts: no double submit
     runner.start_chat(run.id, text, user_message_id=msg.pk)
     return render(
-        request, "panel/_chat_post.html", {"run": run, "m": msg, "event_after": _last_event_id(run)}
+        request,
+        "panel/_chat_post.html",
+        {"run": run, "m": msg, "event_after": _last_event_id(run)},
     )
 
 

@@ -47,7 +47,7 @@ def setup(monkeypatch):
     return install
 
 
-M35, M31, DS = "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "deepseek-flash"
+M35, M31, DS = "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gapgpt/deepseek-v4.1-flash-1017"
 
 
 def test_rate_limit_rotates_key_and_sets_cooldown(setup):

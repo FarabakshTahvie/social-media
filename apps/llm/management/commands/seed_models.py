@@ -20,7 +20,11 @@ class Command(BaseCommand):
         providers = {}
         for d in seed.PROVIDERS:
             d = dict(d)
-            obj, created = Provider.objects.get_or_create(slug=d.pop("slug"), defaults=d)
+            slug = d.pop("slug")
+            if force:
+                obj, _ = Provider.objects.update_or_create(slug=slug, defaults=d)
+            else:
+                obj, _ = Provider.objects.get_or_create(slug=slug, defaults=d)
             providers[obj.slug] = obj
         for d in seed.MODELS:
             d = dict(d)

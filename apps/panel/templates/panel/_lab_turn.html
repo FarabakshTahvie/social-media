@@ -1,0 +1,50 @@
+{% load panel_extras %}
+<div class="chat chat-end">
+  <div class="chat-bubble">
+    {% if user_uploads %}
+    <div class="mb-1.5 flex flex-wrap gap-1.5">
+      {% for u in user_uploads %}
+        {% if u.kind == "audio" %}
+        <span class="badge badge-sm badge-ghost gap-1 ltr">{% icon "file-audio" "size-3" %}{{ u.original_name }}</span>
+        {% else %}
+        <img src="{% url 'panel-upload-file' u.pk %}" alt="{{ u.original_name }}" class="size-12 rounded border border-base-300 object-cover bg-white">
+        {% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if user.content %}<span class="whitespace-pre-wrap">{{ user.content }}</span>{% endif %}
+  </div>
+</div>
+{% if bot.error %}
+<div class="surface border-error/40 bg-error/10 p-3 text-xs">
+  <div class="flex items-center justify-between gap-2 text-error font-medium">
+    <span>پاسخ ناموفق بود</span>
+    <button type="button" class="btn btn-xs btn-ghost" onclick="this.closest('div.surface').querySelector('pre').classList.toggle('hidden')">جزئیات تلاش‌ها</button>
+  </div>
+  <pre class="ltr mt-2 hidden overflow-auto text-xs"><code class="language-json">{{ bot.error }}</code></pre>
+</div>
+{% else %}
+<div class="chat chat-start">
+  <div class="chat-bubble max-w-full bg-base-200 text-base-content">
+    <div class="markdown-body" data-md>{{ bot.content }}</div>
+    {% if call %}
+    <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-3">
+      <span class="mono">{{ call.model.display_name }}</span>
+      <span>کلید <span class="ltr">{{ call.key.label }}</span></span>
+      <span>تلاش <span class="num">{{ call.attempt }}</span></span>{% if call.effort %}<span>effort <span class="ltr mono">{{ call.effort }}</span></span>{% endif %}
+      <span>ورودی <span class="num">{{ call.input_tokens }}</span> · خروجی <span class="num">{{ call.output_tokens }}</span> · reasoning <span class="num">{{ call.reasoning_tokens }}</span> · کش <span class="num">{{ call.cached_tokens }}</span></span>
+      <span class="num">{{ call.latency_ms }}ms</span>
+      <button type="button" class="btn btn-xs btn-ghost" hx-get="{% url 'panel-call' call.pk %}" hx-target="#modal-slot">جزئیات</button>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% if meter %}
+  {% include "panel/_lab_meter.html" with meter=meter oob=True %}
+{% endif %}
+{% if thread %}
+<select id="lab-profile-select" name="profile" form="lab-form" hx-swap-oob="true" class="select select-bordered select-sm ltr w-52" disabled title="پروفایل گفتگوی شروع‌شده قفل است">
+  <option value="{{ thread.profile }}" selected>{{ thread.profile }}</option>
+</select>
+{% endif %}

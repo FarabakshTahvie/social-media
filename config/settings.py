@@ -127,6 +127,8 @@ LANGGRAPH_CHECKPOINT_URL = env("LANGGRAPH_CHECKPOINT_URL", default=env("DATABASE
 LANGGRAPH_CHECKPOINTER = env("LANGGRAPH_CHECKPOINTER", default="postgres")  # 'postgres' | 'memory'
 MEDIA_ROOT = BASE_DIR / "media"  # workspace هر اجرا: media/jobs/<run_id>/
 WORKSPACE_MAX_TEXT_BYTES = env.int("WORKSPACE_MAX_TEXT_BYTES", default=200_000)
+CACHE_WARN_MIN_TOKENS = env.int("CACHE_WARN_MIN_TOKENS", default=3000)
+LAB_PROFILES = ("chat", "vision", "transcript")
 
 # رندر اسلاید: offline | allowlist (پیش‌فرض) | open
 RENDER_NETWORK = env("RENDER_NETWORK", default="allowlist")

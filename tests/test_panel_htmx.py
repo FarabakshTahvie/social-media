@@ -29,7 +29,7 @@ def c(settings, tmp_path, monkeypatch):
 def test_pages_are_staff_only_and_load_htmx_from_cdn(c):
     for url in [
         "/panel/",
-        "/panel/playground/",
+        "/panel/lab/",
         "/panel/keys/",
         "/panel/models/",
         "/panel/usage/",
@@ -54,7 +54,9 @@ def test_playground_turn_shows_tokens_and_escapes_html(c, monkeypatch):
 
     monkeypatch.setitem(router.ADAPTERS, "gemini", Fake())
     ApiKey.objects.create(provider=Provider.objects.get(slug="gemini"), label="g1", secret="s")
-    r = c.post("/panel/playground/send/", {"message": "salam", "profile": "chat"}, **HX)
+    r_new = c.post("/panel/lab/new/", {"profile": "chat"}, **HX)
+    thread_url = r_new["HX-Redirect"]
+    r = c.post(f"{thread_url}send/", {"message": "salam"}, **HX)
     html = r.content.decode()
     assert "ورودی" in html and "خروجی" in html and "کلید" in html and "g1" in html
     assert 'class="num">12<' in html and 'class="num">4<' in html  # numbers are tabular
@@ -67,8 +69,11 @@ def test_playground_turn_shows_tokens_and_escapes_html(c, monkeypatch):
 
 
 def test_playground_failure_shows_attempts(c):
-    r = c.post("/panel/playground/send/", {"message": "x", "profile": "chat"}, **HX)
-    assert "همه‌ی تلاش‌ها ناموفق بود" in r.content.decode() and "no_usable_key" in r.content.decode()
+    r_new = c.post("/panel/lab/new/", {"profile": "chat"}, **HX)
+    thread_url = r_new["HX-Redirect"]
+    r = c.post(f"{thread_url}send/", {"message": "x"}, **HX)
+    html = r.content.decode()
+    assert "پاسخ ناموفق بود" in html and "no_usable_key" in html
 
 
 def test_key_crud_via_htmx(c, monkeypatch):

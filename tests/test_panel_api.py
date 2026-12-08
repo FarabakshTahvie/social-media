@@ -101,7 +101,7 @@ def test_panel_page_renders_with_cdn_assets():
 
     c = Client()
     c.force_login(u)
-    html = c.get("/panel/playground/").content.decode()
+    html = c.get("/panel/lab/").content.decode()
     for needle in [
         "Vazirmatn-font-face.css",
         "daisyui@",

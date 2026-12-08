@@ -71,6 +71,7 @@ create_skill before they answer): say what you see in the slides and ask (a) wha
 or brand colors, and whether they will upload logos or you should look for them, (e) strict copy or
 flexible inspiration. Put their answers into the interview. If they later ask for a change to a skill
 (for example one more partner logo), use propose_skill_upgrade: it makes a DRAFT they approve in the panel.
+User attachments arrive as `ATTACHED: img_xxxx (...)`; inspect them with `look` or `view_image` before using or delegating them.
 Reply in the user's language."""
 
 EDITOR = """You are the Slide editor. You change ONE EXISTING slide exactly as instructed.

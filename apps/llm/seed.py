@@ -4,14 +4,17 @@ PROVIDERS = [
     dict(slug="gemini", name="Google AI Studio", kind="gemini", base_url=""),
     dict(
         slug="deepseek",
-        name="DeepSeek",
+        name="DeepSeek (GapGPT)",
         kind="openai_compat",
-        base_url="https://api.deepseek.com",
+        base_url="https://api.gapgpt.ir/v1",
         echo_reasoning_content=True,
     ),
     dict(
-        slug="claude", name="Claude (OpenAI-compatible endpoint)", kind="openai_compat", base_url=""
-    ),  # you set this in the panel
+        slug="claude",
+        name="Claude (GapGPT)",
+        kind="openai_compat",
+        base_url="https://api.gapgpt.ir/v1",
+    ),
 ]
 
 NO_SAMPLING = ["temperature", "top_p", "top_k"]  # rejected by Gemini 3.5+ models
@@ -43,6 +46,9 @@ MODELS = [
         display_name="Gemini 3.5 Flash-Lite",
         model_id="gemini-3.5-flash-lite",
         supports_vision=True,
+        context_window=1_000_000,
+        price_in_per_m="0.3000",
+        price_out_per_m="2.5000",
         blocked_params=NO_SAMPLING,
         **GEMINI_EFFORT,
     ),
@@ -52,6 +58,9 @@ MODELS = [
         display_name="Gemini 3.1 Flash-Lite",
         model_id="gemini-3.1-flash-lite",
         supports_vision=True,
+        context_window=1_000_000,
+        price_in_per_m="0.2500",
+        price_out_per_m="1.5000",
         **GEMINI_EFFORT,
     ),
     dict(
@@ -60,22 +69,32 @@ MODELS = [
         display_name="Gemini 3.6 Flash",
         model_id="gemini-3.6-flash",
         supports_vision=True,
+        context_window=1_000_000,
+        price_in_per_m="0.7500",
+        price_out_per_m="3.7500",
         blocked_params=NO_SAMPLING,
         **GEMINI_EFFORT,
     ),
     dict(
         slug="deepseek-flash",
         provider="deepseek",
-        display_name="DeepSeek V4.1 Flash",
-        model_id="deepseek-flash",
+        display_name="DeepSeek V4.1 Flash (1017)",
+        model_id="gapgpt/deepseek-v4.1-flash-1017",
+        supports_vision=True,
+        context_window=1_048_576,
+        price_in_per_m="0.1500",
+        price_out_per_m="0.6000",
         **DEEPSEEK_EFFORT,
-    ),  # older docs: deepseek-v4-flash — verify with your key
+    ),
     dict(
         slug="claude-sonnet-5-5",
         provider="claude",
         display_name="Claude Sonnet 5.5",
         model_id="claude-sonnet-5-5",
         supports_vision=True,
+        context_window=1_000_000,
+        price_in_per_m="2.0000",
+        price_out_per_m="10.0000",
         **CLAUDE_EFFORT,
     ),
     dict(
@@ -84,6 +103,9 @@ MODELS = [
         display_name="Claude Haiku 5.5",
         model_id="claude-haiku-5-5",
         supports_vision=True,
+        context_window=1_000_000,
+        price_in_per_m="0.1000",
+        price_out_per_m="0.5000",
         **CLAUDE_EFFORT,
     ),
 ]

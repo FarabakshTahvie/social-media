@@ -1,0 +1,20 @@
+{% load panel_extras %}
+<div id="thread-item-{{ t.pk }}" class="group flex items-center justify-between gap-1 rounded-[8px] px-2 py-1.5 text-xs {% if t.pk == active_id %}raised border border-base-300 font-medium{% else %}hover:bg-[var(--raised)]{% endif %}">
+  <a href="{% url 'panel-lab-thread' t.pk %}" class="min-w-0 flex-1">
+    <div class="truncate">{{ t.title|default:"گفتگوی تازه" }}</div>
+    <div class="mt-0.5 flex items-center gap-2 text-[11px] text-3">
+      <span class="ltr mono">{{ t.profile }}</span>
+      <span>{{ t.updated_at|timesince }} پیش</span>
+    </div>
+  </a>
+  <div class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+    <button type="button" class="btn btn-ghost btn-xs btn-square" title="تغییر نام" aria-label="تغییر نام"
+            data-rename-thread="{% url 'panel-lab-rename' t.pk %}" data-thread-id="{{ t.pk }}" data-current="{{ t.title|default:'' }}">
+      {% icon "pencil" "size-3" %}
+    </button>
+    <button type="button" class="btn btn-ghost btn-xs btn-square text-error" title="حذف" aria-label="حذف"
+            hx-post="{% url 'panel-lab-delete' t.pk %}" hx-confirm="این گفتگو حذف شود؟" hx-swap="none">
+      {% icon "trash-2" "size-3" %}
+    </button>
+  </div>
+</div>

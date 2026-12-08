@@ -1,0 +1,191 @@
+{% extends "panel/base.html" %}
+{% load panel_extras %}
+{% block title %}آزمایشگاه مدل‌ها{% endblock %}
+{% block content %}
+{% include "panel/_page_header.html" with title="آزمایشگاه مدل‌ها" subtitle="اینجا برای آزمودن مدل و کلید است؛ برای ساخت اسلاید از «پروژه‌ی جدید» شروع کن." %}
+
+<div class="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+  <aside class="surface flex flex-col gap-2 p-3">
+    <form hx-post="{% url 'panel-lab-new' %}" hx-swap="none">
+      <input type="hidden" name="profile" value="chat">
+      <button type="submit" class="btn btn-primary btn-sm w-full">{% icon "plus" %}گفتگوی تازه</button>
+    </form>
+    <div class="max-h-[65vh] space-y-1 overflow-y-auto pt-1">
+      {% for t in threads %}
+        {% include "panel/_lab_thread_item.html" with t=t active_id=thread.pk %}
+      {% empty %}
+        <p class="px-2 py-4 text-center text-xs text-3">هنوز گفتگویی ثبت نشده</p>
+      {% endfor %}
+    </div>
+  </aside>
+
+  <section class="surface flex min-h-[70vh] flex-col p-4">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-base-300 pb-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="lab-profile-select" name="profile" form="lab-form" class="select select-bordered select-sm ltr w-52" {% if locked %}disabled title="پروفایل گفتگوی شروع‌شده قفل است"{% endif %}>
+          {% for p in profiles %}
+            <option value="{{ p.slug }}" {% if thread and p.slug == thread.profile %}selected{% elif not thread and p.slug == 'chat' %}selected{% endif %}>{{ p.slug }}</option>
+          {% endfor %}
+        </select>
+        {% if not locked %}
+          {% if show_all %}
+            <a href="{% if thread %}{% url 'panel-lab-thread' thread.pk %}{% else %}{% url 'panel-lab' %}?new=1{% endif %}" class="btn btn-ghost btn-xs">فقط پروفایل‌های آزمایشگاه</a>
+          {% else %}
+            <a href="{% if thread %}{% url 'panel-lab-thread' thread.pk %}?all=1{% else %}{% url 'panel-lab' %}?new=1&amp;all=1{% endif %}" class="btn btn-ghost btn-xs">نمایش همه‌ی پروفایل‌ها</a>
+          {% endif %}
+        {% endif %}
+      </div>
+      {% include "panel/_lab_meter.html" with meter=meter %}
+    </div>
+
+    {% if not thread %}
+      <div class="flex flex-1 flex-col items-center justify-center gap-4 py-8 text-center">
+        <div class="space-y-1">
+          <h2 class="text-base font-medium">گفتگوی تازه شروع کنید</h2>
+          <p class="text-xs text-3">پروفایل = ترتیب مدل‌ها و کلیدها (از صفحه‌ی «مدل‌ها و پروفایل‌ها» تنظیم می‌شود).</p>
+        </div>
+        <div class="grid w-full max-w-xl gap-2 sm:grid-cols-3 text-right">
+          <form method="post" action="{% url 'panel-lab-new' %}">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="chat">
+            <input type="hidden" name="draft" value="سلام! در یک جمله بگو کدام مدل پاسخ می‌دهد.">
+            <button type="submit" class="raised w-full rounded-[8px] border border-base-300 p-3 text-right text-xs hover:bg-[var(--color-base-200)]">
+              <div class="font-medium">سلام</div>
+              <div class="mt-1 text-3">تست پروفایل chat</div>
+            </button>
+          </form>
+          <form method="post" action="{% url 'panel-lab-new' %}">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="vision">
+            <input type="hidden" name="draft" value="این تصویر را توصیف کن و نکته‌ی اصلی‌اش را بگو.">
+            <button type="submit" class="raised w-full rounded-[8px] border border-base-300 p-3 text-right text-xs hover:bg-[var(--color-base-200)]">
+              <div class="font-medium">این تصویر را توصیف کن</div>
+              <div class="mt-1 text-3">تست پروفایل vision با پیوست عکس</div>
+            </button>
+          </form>
+          <form method="post" action="{% url 'panel-lab-new' %}">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="transcript">
+            <input type="hidden" name="draft" value="این صوت را دقیق پیاده‌سازی کن.">
+            <button type="submit" class="raised w-full rounded-[8px] border border-base-300 p-3 text-right text-xs hover:bg-[var(--color-base-200)]">
+              <div class="font-medium">این صوت را پیاده کن</div>
+              <div class="mt-1 text-3">تست پروفایل transcript (Gemini)</div>
+            </button>
+          </form>
+        </div>
+      </div>
+    {% else %}
+      <div id="log" class="flex-1 space-y-3 overflow-y-auto py-2">
+        {% if not turns %}
+        <div class="flex flex-wrap gap-2 pb-2" id="lab-examples">
+          <button type="button" class="btn btn-xs btn-outline" data-fill-draft="سلام! در یک جمله بگو کدام مدل پاسخ می‌دهد.">سلام</button>
+          <button type="button" class="btn btn-xs btn-outline" data-fill-draft="این تصویر را توصیف کن و نکته‌ی اصلی‌اش را بگو.">این تصویر را توصیف کن</button>
+          <button type="button" class="btn btn-xs btn-outline" data-fill-draft="این صوت را دقیق پیاده‌سازی کن.">این صوت را پیاده کن</button>
+        </div>
+        {% endif %}
+        {% for t in turns %}
+          {% if t.m.role == "user" %}
+          <div class="chat chat-end">
+            <div class="chat-bubble">
+              {% if t.uploads %}
+              <div class="mb-1.5 flex flex-wrap gap-1.5">
+                {% for u in t.uploads %}
+                  {% if u.kind == "audio" %}
+                  <span class="badge badge-sm badge-ghost gap-1 ltr">{% icon "file-audio" "size-3" %}{{ u.original_name }}</span>
+                  {% else %}
+                  <img src="{% url 'panel-upload-file' u.pk %}" alt="{{ u.original_name }}" class="size-12 rounded border border-base-300 object-cover bg-white">
+                  {% endif %}
+                {% endfor %}
+              </div>
+              {% endif %}
+              {% if t.m.content %}<span class="whitespace-pre-wrap">{{ t.m.content }}</span>{% endif %}
+            </div>
+          </div>
+          {% elif t.m.error %}
+          <div class="surface border-error/40 bg-error/10 p-3 text-xs">
+            <div class="flex items-center justify-between gap-2 text-error font-medium">
+              <span>پاسخ ناموفق بود</span>
+              <button type="button" class="btn btn-xs btn-ghost" onclick="this.closest('div.surface').querySelector('pre').classList.toggle('hidden')">جزئیات تلاش‌ها</button>
+            </div>
+            <pre class="ltr mt-2 hidden overflow-auto text-xs"><code class="language-json">{{ t.m.error }}</code></pre>
+          </div>
+          {% else %}
+          <div class="chat chat-start">
+            <div class="chat-bubble max-w-full bg-base-200 text-base-content">
+              <div class="markdown-body" data-md>{{ t.m.content }}</div>
+              {% if t.call %}
+              <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-3">
+                <span class="mono">{{ t.call.model.display_name }}</span>
+                <span>کلید <span class="ltr">{{ t.call.key.label }}</span></span>
+                <span>تلاش <span class="num">{{ t.call.attempt }}</span></span>{% if t.call.effort %}<span>effort <span class="ltr mono">{{ t.call.effort }}</span></span>{% endif %}
+                <span>ورودی <span class="num">{{ t.call.input_tokens }}</span> · خروجی <span class="num">{{ t.call.output_tokens }}</span> · reasoning <span class="num">{{ t.call.reasoning_tokens }}</span> · کش <span class="num">{{ t.call.cached_tokens }}</span></span>
+                <span class="num">{{ t.call.latency_ms }}ms</span>
+                <button type="button" class="btn btn-xs btn-ghost" hx-get="{% url 'panel-call' t.call.pk %}" hx-target="#modal-slot">جزئیات</button>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+
+      <div id="lab-chips" class="mt-2 flex flex-wrap gap-2"></div>
+      <form id="lab-form" class="mt-2 flex items-end gap-2"
+            hx-post="{% url 'panel-lab-send' thread.pk %}" hx-target="#log" hx-swap="beforeend scroll:bottom"
+            hx-disabled-elt="find button" hx-indicator="#spin"
+            hx-on::after-request="if(event.detail.successful){var ta=this.querySelector('textarea');if(ta)ta.value='';document.getElementById('lab-chips').innerHTML='';var ex=document.getElementById('lab-examples');if(ex)ex.remove();}">
+        <label class="btn btn-ghost btn-square btn-sm" title="پیوست تصویر یا صوت" aria-label="پیوست تصویر یا صوت">
+          {% icon "paperclip" %}
+          <input type="file" class="hidden" accept=".png,.jpg,.jpeg,.webp,.gif,.svg,.mp3,.wav,.m4a,.aac,.ogg,.flac" multiple
+                 data-chat-upload="{% url 'panel-upload' %}" data-target="#lab-chips" data-field="upload" data-form="lab-form">
+        </label>
+        <textarea id="lab-message" name="message" class="textarea textarea-bordered flex-1" rows="2" placeholder="پیام... (Enter ارسال، Shift+Enter خط تازه)">{{ draft }}</textarea>
+        <button type="submit" class="btn btn-primary">ارسال <span id="spin" class="loading loading-spinner loading-sm htmx-indicator"></span></button>
+      </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  var ta = document.getElementById("lab-message");
+  var form = document.getElementById("lab-form");
+  if (ta && form) {
+    ta.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var ex = e.target.closest("[data-fill-draft]");
+    if (ex && ta) {
+      ta.value = ex.dataset.fillDraft;
+      ta.focus();
+    }
+    var rn = e.target.closest("[data-rename-thread]");
+    if (rn) {
+      var next = prompt("عنوان تازه:", rn.dataset.current || "");
+      if (next === null) return;
+      next = next.trim();
+      if (!next) return;
+      var csrf = document.body.getAttribute("hx-headers");
+      var token = csrf ? JSON.parse(csrf)["X-CSRFToken"] : "";
+      var fd = new FormData();
+      fd.append("title", next);
+      fetch(rn.dataset.renameThread, { method: "POST", body: fd, headers: { "X-CSRFToken": token, "HX-Request": "true" } })
+        .then(function (r) { return r.ok ? r.text() : ""; })
+        .then(function (html) {
+          if (html) {
+            var row = document.getElementById("thread-item-" + rn.dataset.threadId);
+            if (row) {
+              row.outerHTML = html;
+              if (window.lucide) lucide.createIcons({ attrs: { "stroke-width": 1.5 } });
+            }
+          }
+        });
+    }
+  });
+})();
+</script>{% endblock %}

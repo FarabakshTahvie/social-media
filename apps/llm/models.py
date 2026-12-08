@@ -15,6 +15,10 @@ class Provider(models.Model):
     echo_reasoning_content = models.BooleanField(
         default=False, help_text="Send reasoning_content back (DeepSeek thinking + tools)."
     )
+    cache_ttl_seconds = models.PositiveIntegerField(
+        default=300,
+        help_text="After this idle time the provider-side prompt cache may be gone.",
+    )
     is_active = models.BooleanField(default=True)
 
     def __str__(self):

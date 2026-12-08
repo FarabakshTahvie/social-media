@@ -44,10 +44,8 @@ def test_seed_keeps_user_edits_unless_forced():
     assert LLMModel.objects.get(slug="deepseek-flash").model_id == "my-custom-id"
     assert Provider.objects.get(slug="claude").base_url == "https://my-proxy.example/v1"
     call_command("seed_models", "--force")
-    assert LLMModel.objects.get(slug="deepseek-flash").model_id == "deepseek-flash"
-    assert (
-        Provider.objects.get(slug="claude").base_url == "https://my-proxy.example/v1"
-    )  # providers are never overwritten
+    assert LLMModel.objects.get(slug="deepseek-flash").model_id == "gapgpt/deepseek-v4.1-flash-1017"
+    assert Provider.objects.get(slug="claude").base_url == "https://api.gapgpt.ir/v1"
 
 
 def test_seeded_profiles_match_the_plan():
@@ -59,3 +57,7 @@ def test_seeded_profiles_match_the_plan():
     assert list(
         Profile.objects.get(slug="transcript").steps.values_list("model__slug", flat=True)
     ) == ["gemini-3-5-flash-lite"]
+    ds = LLMModel.objects.get(slug="deepseek-flash")
+    assert ds.model_id == "gapgpt/deepseek-v4.1-flash-1017"
+    assert ds.supports_vision is True
+    assert str(ds.price_in_per_m) == "0.1500" and str(ds.price_out_per_m) == "0.6000"

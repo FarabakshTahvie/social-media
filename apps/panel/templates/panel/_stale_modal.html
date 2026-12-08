@@ -1,0 +1,25 @@
+{% load panel_extras %}
+<dialog class="modal modal-open" id="stale-modal">
+  <div class="modal-box">
+    <h3 class="flex items-center gap-2 text-base font-medium">{% icon "clock" %}ادامه‌ی یک گفتگوی قدیمی</h3>
+    <p class="mt-3 text-sm leading-7">
+      آخرین پاسخ این گفتگو <b>{{ st.last_at|timesince }}</b> پیش بوده. کش پرامپت <b>{{ st.model }}</b>
+      معمولاً بعد از حدود <span class="num">{{ st.ttl }}</span> ثانیه بی‌کاری از بین می‌رود.
+      ادامه‌ی همین گفتگو ممکن است کل کانتکست قبلی (حدود <span class="num">{{ st.tokens }}</span> توکن)
+      را دوباره با قیمت کامل ورودی حساب کند{% if st.max_usd is not None %}، تا حدود <span class="num mono">${{ st.max_usd|floatformat:4 }}</span>{% endif %}.
+    </p>
+    <form class="modal-action" hx-post="{{ post_url }}" hx-target="{{ target }}" hx-swap="{{ swap }}"
+          hx-on::after-request="var m=document.getElementById('stale-modal');if(m)m.remove();">
+      {% for uid in fields.upload %}<input type="hidden" name="upload" value="{{ uid }}">{% endfor %}
+      <input type="hidden" name="message" value="{{ fields.message }}">
+      <input type="hidden" name="confirm_stale" value="{{ fields.confirm_stale }}">
+      <button type="button" class="btn btn-ghost" onclick="document.getElementById('stale-modal').remove()">انصراف</button>
+      {% if new_url %}
+      <button type="button" class="btn"
+              hx-post="{{ new_url }}"
+              hx-vals='{"profile": "{{ profile|escapejs }}", "draft": "{{ fields.message|escapejs }}"}'>گفتگوی تازه</button>
+      {% endif %}
+      <button type="submit" class="btn btn-primary">ادامه با همین گفتگو</button>
+    </form>
+  </div>
+</dialog>

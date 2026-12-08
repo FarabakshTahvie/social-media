@@ -66,5 +66,49 @@
     if (e.target.closest("[data-theme-toggle]")) {
       applyTheme(document.documentElement.dataset.theme.endsWith("dark") ? "light" : "dark");
     }
+    var rm = e.target.closest("[data-remove-chip]");
+    if (rm) rm.closest("[data-chip]").remove();
+  });
+
+  document.addEventListener("change", function (e) {
+    var inp = e.target.closest("[data-chat-upload]");
+    if (!inp) return;
+    var url = inp.dataset.chatUpload;
+    var target = document.querySelector(inp.dataset.target);
+    var field = inp.dataset.field || "upload";
+    var formId = inp.dataset.form || "";
+    var csrf = document.body.getAttribute("hx-headers");
+    var token = csrf ? JSON.parse(csrf)["X-CSRFToken"] : "";
+    Array.from(inp.files || []).forEach(function (file) {
+      var fd = new FormData();
+      fd.append("file", file);
+      fd.append("field", field);
+      fetch(url, { method: "POST", body: fd, headers: { "X-CSRFToken": token } })
+        .then(function (r) {
+          var trig = r.headers.get("HX-Trigger");
+          if (trig) {
+            try {
+              var obj = JSON.parse(trig);
+              if (obj.toast) window.toast(obj.toast.text, obj.toast.kind);
+            } catch (err) {}
+          }
+          return r.ok ? r.text() : "";
+        })
+        .then(function (html) {
+          if (html && target) {
+            target.insertAdjacentHTML("beforeend", html);
+            if (formId) {
+              var added = target.lastElementChild;
+              if (added) {
+                added.querySelectorAll("input[type='hidden']").forEach(function (h) {
+                  h.setAttribute("form", formId);
+                });
+              }
+            }
+            if (window.lucide) lucide.createIcons({ attrs: { "stroke-width": 1.5 } });
+          }
+        });
+    });
+    inp.value = "";
   });
 })();

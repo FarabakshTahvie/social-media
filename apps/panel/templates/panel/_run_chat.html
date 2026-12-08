@@ -10,7 +10,15 @@
       <div id="chat-slot"></div>
     {% endif %}
   </div>
-  <form class="mt-3 flex gap-2" hx-post="{% url 'panel-run-chat' run.pk %}" hx-target="#chat-slot" hx-swap="outerHTML" hx-on::after-request="if(event.detail.successful) this.reset()">
+  <div id="run-chat-chips" class="mt-2 flex flex-wrap gap-2"></div>
+  <form id="run-chat-form" class="mt-2 flex items-center gap-2"
+        hx-post="{% url 'panel-run-chat' run.pk %}" hx-target="#chat-slot" hx-swap="outerHTML"
+        hx-on::after-request="if(event.detail.successful){this.reset();document.getElementById('run-chat-chips').innerHTML='';}">
+    <label class="btn btn-ghost btn-square btn-sm" title="پیوست تصویر یا لوگو" aria-label="پیوست تصویر یا لوگو">
+      {% icon "paperclip" %}
+      <input type="file" class="hidden" accept=".png,.jpg,.jpeg,.webp,.gif,.svg" multiple
+             data-chat-upload="{% url 'panel-upload' %}" data-target="#run-chat-chips" data-field="upload" data-form="run-chat-form">
+    </label>
     <input name="message" class="input input-bordered flex-1" placeholder="مثلاً: عنوان اسلاید ۲ بزرگه، کوچیکش کن">
     <button class="btn btn-primary">ارسال</button>
   </form>

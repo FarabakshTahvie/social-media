@@ -252,10 +252,20 @@
 from django.utils.html import format_html
 
 STATUS_FA = {
-    "queued": "در صف", "running": "در حال اجرا", "waiting_input": "منتظر تایید شما",
-    "done": "تمام شد", "failed": "ناموفق", "cancelled": "لغو شد", "interrupted": "قطع شد",
-    "ok": "آماده", "needs_attention": "نیاز به بررسی", "draft": "پیش‌نویس",
-    "approved": "تاییدشده", "rejected": "ردشده", "cooldown": "در انتظار", "disabled": "غیرفعال",
+    "queued": "در صف",
+    "running": "در حال اجرا",
+    "waiting_input": "منتظر تایید شما",
+    "done": "تمام شد",
+    "failed": "ناموفق",
+    "cancelled": "لغو شد",
+    "interrupted": "قطع شد",
+    "ok": "آماده",
+    "needs_attention": "نیاز به بررسی",
+    "draft": "پیش‌نویس",
+    "approved": "تاییدشده",
+    "rejected": "ردشده",
+    "cooldown": "در انتظار",
+    "disabled": "غیرفعال",
 }
 
 
@@ -337,7 +347,13 @@ def test_shell_renders_nav_and_theme():
     c = Client()
     c.force_login(u)
     html = c.get("/panel/keys/").content.decode()
-    for needle in ["panel/panel.css", "panel.js", 'data-lucide="key-round"', "toast-slot", "htmx-config"]:
+    for needle in [
+        "panel/panel.css",
+        "panel.js",
+        'data-lucide="key-round"',
+        "toast-slot",
+        "htmx-config",
+    ]:
         assert needle in html
 ```
 

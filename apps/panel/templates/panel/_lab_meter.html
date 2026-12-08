@@ -1,0 +1,7 @@
+{% load panel_extras %}
+<span id="lab-context-meter" {% if oob %}hx-swap-oob="true"{% endif %} class="flex items-center gap-2 text-xs text-2">
+  <span class="num mono">~{{ meter.tokens }} توکن</span>
+  {% if meter.window %}
+  <progress class="progress progress-primary w-20 h-1.5" value="{{ meter.pct }}" max="100" title="{{ meter.pct }}% از {{ meter.window }}"></progress>
+  {% endif %}
+</span>
