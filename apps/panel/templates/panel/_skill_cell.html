@@ -1,0 +1,35 @@
+{% load panel_extras %}
+<td id="cell-{{ c.skill.slug }}-{{ c.role.key }}" class="align-top">
+  <form hx-post="{% url 'panel-skill-bind' c.skill.slug %}"
+        hx-target="#cell-{{ c.skill.slug }}-{{ c.role.key }}"
+        hx-swap="outerHTML"
+        hx-trigger="change">
+    <input type="hidden" name="agent" value="{{ c.role.key }}">
+    <div class="flex items-center gap-2">
+      <input type="checkbox" name="enabled" value="1" class="toggle toggle-xs toggle-primary" {% if c.enabled %}checked{% endif %} aria-label="فعال برای {{ c.role.label }}">
+      {% if c.role.tools %}
+        <select name="delivery" class="select select-xs select-bordered">
+          <option value="index" {% if c.delivery == 'index' %}selected{% endif %}>فقط فهرست</option>
+          <option value="inline" {% if c.delivery == 'inline' %}selected{% endif %}>متن کامل</option>
+        </select>
+      {% else %}
+        <input type="hidden" name="delivery" value="inline">
+        <span class="text-xs text-3">متن کامل</span>
+      {% endif %}
+    </div>
+    <div class="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-3">
+      {% if c.enabled %}
+        {% if c.delivery == 'inline' %}
+          <span>~<span class="num">{{ c.approx_tokens }}</span> توکن</span>
+        {% else %}
+          <span>فهرست + ابزار</span>
+        {% endif %}
+      {% else %}
+        <span>خاموش</span>
+      {% endif %}
+      {% if c.warn_large %}
+        <span class="chip" data-s="waiting_input" title="بیش از ۴۰۰۰ توکن در پرامپت">پرحجم</span>
+      {% endif %}
+    </div>
+  </form>
+</td>

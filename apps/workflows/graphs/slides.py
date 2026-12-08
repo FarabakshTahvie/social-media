@@ -12,7 +12,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 
 from apps.llm.structured import generate_model
-from apps.workflows import image_finder, prompts, render, runner
+from apps.workflows import image_finder, prompts, render, runner, skill_runtime
 from apps.workflows.agent_loop import Ctx, run_agent
 from apps.workflows.assets import register_upload
 from apps.workflows.contracts import ResearchBrief, ScenarioPackage
@@ -134,13 +134,15 @@ def from_source(state: State, config):
 
 @node
 def research(state: State, config):
-    ctx = _ctx(config, "research", "research")
+    rid = _run_id(config)
+    bundle = skill_runtime.for_run(rid, "research")
+    ctx = _ctx(config, "research", "research", skills=bundle.allowed)
     res = run_agent(
         ctx=ctx,
         profile="search_agent",
-        system=prompts.RESEARCH,
+        system=prompts.RESEARCH + bundle.system,
         task=f"Topic: {state['topic']}",
-        tools=[*WEB_TOOLS, *FS_TOOLS[:2]],
+        tools=[*WEB_TOOLS, *FS_TOOLS[:2], *bundle.tools],
         max_steps=12,
     )
     brief = generate_model(
@@ -159,6 +161,7 @@ def research(state: State, config):
 @node
 def scenario(state: State, config):
     rid = _run_id(config)
+    bundle = skill_runtime.for_run(rid, "scenario")
     note = (
         f"\n\nREVISION REQUEST FROM THE USER: {state['feedback']}" if state.get("feedback") else ""
     )
@@ -173,7 +176,7 @@ def scenario(state: State, config):
     pkg = generate_model(
         "orchestrator",
         [
-            {"role": "system", "content": prompts.SCENARIO},
+            {"role": "system", "content": prompts.SCENARIO + bundle.system},
             {"role": "user", "content": content},
         ],
         ScenarioPackage,
@@ -255,7 +258,10 @@ def fan_out(state: State):
 @node
 def build_slide(payload: dict, config):
     scene, rid = payload["scene"], _run_id(config)
-    ctx = _ctx(config, f"builder:{scene['id']}", "builder", renderer=RENDERER)
+    bundle = skill_runtime.for_run(rid, "builder")
+    ctx = _ctx(
+        config, f"builder:{scene['id']}", "builder", renderer=RENDERER, skills=bundle.allowed
+    )
     briefs = [a.brief() for a in Asset.objects.filter(run_id=rid, asset_id__in=scene["asset_ids"])]
     task = (
         f"Canvas {payload['canvas']['width']}x{payload['canvas']['height']}. Write "
@@ -267,9 +273,9 @@ def build_slide(payload: dict, config):
     res = run_agent(
         ctx=ctx,
         profile="builder",
-        system=prompts.builder_prompt(),
+        system=prompts.builder_prompt() + bundle.system,
         task=task,
-        tools=[*SLIDE_TOOLS, LOOK_TOOL],
+        tools=[*SLIDE_TOOLS, LOOK_TOOL, *bundle.tools],
         max_steps=14,
     )
     html_rel = f"slides/{payload['deck']}/{scene['id']}.html"

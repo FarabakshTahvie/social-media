@@ -25,7 +25,7 @@ from langgraph.types import Command, Send, interrupt
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from apps.llm.structured import StructuredOutputError, generate_model
-from apps.workflows import render, runner, skills
+from apps.workflows import render, runner, skill_runtime, skills
 from apps.workflows.events import emit
 from apps.workflows.models import Asset, Upload
 from apps.workflows.registry import register
@@ -185,12 +185,16 @@ def verify_draft(
 def draft_for(item: dict, req: dict, run_id, canvas: dict, renderer=None, generate=None) -> dict:
     renderer = renderer or RENDERER
     iv = req["interview"]
+    bundle = skill_runtime.for_run(run_id, "skill_author")
     brief = (
         f"VARIABLE: {iv['vary']}\nKEEP (verbatim): {iv['keep']}\nREQUIRED: {iv['must_include']}\n"
         f"MODE: {iv['mode']}\nNOTES: {iv['notes']}\nASSET KEYS (use exactly these): {sorted(item['assets'])}\n\n"
         f"SLIDE HTML:\n{item['html']}"
     )
-    messages = [{"role": "system", "content": PROMPT}, {"role": "user", "content": brief}]
+    messages = [
+        {"role": "system", "content": PROMPT + bundle.system},
+        {"role": "user", "content": brief},
+    ]
     best = {
         "scene": item["scene"],
         "ok": False,

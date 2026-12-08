@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-08 · **فاز جاری:** ۱۵ تمام (آزمایشگاه مدل‌ها) · **آخرین `make test`:** `151 passed` (Postgres 18.6 محلی + `doctor` و `migrate` OK)
+**آخرین به‌روزرسانی:** 2026-12-08 · **فاز جاری:** ۱۶ تمام (اسکیل‌های دستی و اتصال جداگانه به هر ایجنت) · **آخرین `make test`:** `170 passed` (Postgres 18.6 محلی + `doctor` و `migrate` OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -23,7 +23,7 @@
 | ۱۳ سیستم طراحی و پوسته | ☑ تمام | `panel.css`/`panel.js` (توکن‌های graphite، تم روشن/تیره، Lucide 1.88.0، toast، markdown)، `base.html` + `_nav`/`_page_header`/`_empty`/`_status`، تگ `icon` و فیلترهای `status_fa`/`slide_status_fa`، `panel/htmx.py:toast()`، حذف همه‌ی ایموجی/پیکان‌ها، برچسب‌های آمار فارسی + `num`، `STATIC_URL` مطلق، ۹ تست جدید (`test_panel_shell.py`) |
 | ۱۴ استودیو و صفحه‌ی پروژه | ☑ تمام | مدل `Upload` (+ migration `0002_upload`)، `uploads.py`، `register_upload`، مسیر `from_source` و `user_assets` در `slides.py` و `prompts.py`، استودیو `/panel/` + `run_new` + آپلود/سرو فایل، بازطراحی `run_detail` با stepper/تله‌متری/گالری/lightbox/ZIP/تایید ساختاریافته‌ی سناریو با نمونه‌ی زنده پالت + `feedback`، فهرست و فیلتر `runs.html`، ۱۰ تست جدید (`test_studio.py`) |
 | ۱۵ آزمایشگاه مدل‌ها | ☑ تمام | مدل‌های `ChatThread`/`ChatMessage` (`panel/0001_initial`)، `Provider.cache_ttl_seconds` (`llm/0002`)، `RunMessage.attachments` (`workflows/0003`)، `apps/panel/chat.py` (`build_messages`, `cache_state`, `capability_problem`)، `/panel/lab/` (سایدبار تاریخچه، قفل پروفایل، نمایش همه‌ی پروفایل‌ها، پیوست تصویر/صوت با سقف ۶، کلید چسبنده‌ی `thread.id`، نوار کانتکست)، مودال `_stale_modal.html` در آزمایشگاه و چت پروژه، پیوست تصویر/لوگو در چت پروژه + `VIEW_TOOL`، ریدایرکت `/panel/playground/` ← `/panel/lab/`، ۱۳ تست جدید (`test_lab.py`) |
-| ۱۶ اسکیل‌های دستی | ☐ شروع‌نشده | اسکیل‌های دستی (مثل `unslop`) و اتصال جداگانه به هر ایجنت |
+| ۱۶ اسکیل‌های دستی | ☑ تمام | اسکیل‌های دستی playbook (آپلود ZIP/MD)، اعتبارسنجی front-matter، فیلتر scripts، مدل SkillBinding و Run.skills، ماژول `skill_runtime.py` و ابزارهای `skill_*`، اتصال به research/scenario/builder/editor/orchestrator_chat/skill_author، ۳ تب کتابخانه/ماتریس/آپلود در پنل اسکیل‌ها، چک‌لیست اسکیل‌ها در استودیو، ۱۹ تست جدید سبز (`test_playbook_skills.py`) |
 | ۱۷ کلیدها و مدل‌ها | ☐ شروع‌نشده | چک‌لیست راه‌اندازی، تست کلید سرویس‌ها، صفحه‌ی مصرف |
 | ۱۸ بازیابی و نهایی‌سازی | ☐ شروع‌نشده | بازیابی اجرا بعد از ری‌استارت، پاک‌سازی، e2e، به‌روزرسانی اسناد و قوانین `CLAUDE.md` |
 

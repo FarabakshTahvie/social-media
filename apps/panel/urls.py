@@ -48,6 +48,9 @@ urlpatterns = [
     path("runs/<uuid:pk>/chat/", views.run_chat, name="panel-run-chat"),
     path("runs/<uuid:pk>/chat/poll/", views.run_chat_poll, name="panel-run-chat-poll"),
     path("skills/", views.skills_page, name="panel-skills"),
+    path("skills/upload/", views.skill_upload, name="panel-skill-upload"),
+    path("skills/matrix/", views.skill_matrix, name="panel-skill-matrix"),
+    path("skills/<slug:slug>/bind/", views.skill_bind, name="panel-skill-bind"),
     path(
         "skills/<slug:slug>/v<int:number>/<str:action>/",
         views.skill_version_action,

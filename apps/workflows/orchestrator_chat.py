@@ -10,7 +10,7 @@ import re
 from django.conf import settings
 from pydantic import BaseModel, Field
 
-from apps.workflows import image_finder, prompts, runner, skills
+from apps.workflows import image_finder, prompts, runner, skill_runtime, skills
 from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec, run_agent
 from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage, Skill
 from apps.workflows.skill_author import SkillInterview
@@ -191,24 +191,29 @@ def delegate_edit(ctx: Ctx, a: EditArgs) -> ToolOutput:
     run = Run.objects.get(pk=ctx.run_id)
     sc = _require(run, a.scene)
     html_rel, png_rel = _paths(a.scene)
+    bundle = skill_runtime.for_run(ctx.run_id, "editor")
     editor = Ctx(
         ctx.run_id,
         f"editor:{a.scene}",
         Workspace(
             runner.workspace_root(ctx.run_id), SCOPES["builder"], settings.WORKSPACE_MAX_TEXT_BYTES
         ),
-        {"renderer": ctx.extra["renderer"], "generate": ctx.extra.get("generate")},
+        {
+            "renderer": ctx.extra["renderer"],
+            "generate": ctx.extra.get("generate"),
+            "skills": bundle.allowed,
+        },
     )
     design = (((run.output or {}).get("scenario")) or {}).get("design", {})
     res = run_agent(
         ctx=editor,
         profile="builder",
-        system=prompts.EDITOR,
+        system=prompts.EDITOR + bundle.system,
         task=(
             f"Edit {html_rel}\nSCENE: {json.dumps(sc, ensure_ascii=False)}\n"
             f"DESIGN: {json.dumps(design, ensure_ascii=False)}\nINSTRUCTION: {a.instruction}"
         ),
-        tools=[*SLIDE_TOOLS, LOOK_TOOL],
+        tools=[*SLIDE_TOOLS, LOOK_TOOL, *bundle.tools],
         max_steps=12,
     )
     root = editor.workspace.root
@@ -280,7 +285,7 @@ class UpgradeArgs(BaseModel):
 
 def list_skills(ctx: Ctx, a: NoArgs) -> ToolOutput:
     rows = []
-    for sk in Skill.objects.all():
+    for sk in Skill.objects.filter(kind=Skill.Kind.TEMPLATE):
         v = sk.current()
         drafts = list(sk.versions.filter(status="draft").values_list("number", flat=True))
         rows.append(
@@ -296,9 +301,9 @@ def list_skills(ctx: Ctx, a: NoArgs) -> ToolOutput:
                         "description": t.get("description", ""),
                         "slots": [x["key"] for x in t.get("slots", [])],
                     }
-                    for t in (v.manifest["templates"] if v else [])
+                    for t in (v.manifest.get("templates", []) if v else [])
                 ],
-                "assets": sorted(v.manifest["assets"]) if v else [],
+                "assets": sorted(v.manifest.get("assets", {})) if v else [],
             }
         )
     return ToolOutput(json.dumps(rows, ensure_ascii=False, indent=1) if rows else "no skills yet")
@@ -309,10 +314,12 @@ def read_skill(ctx: Ctx, a: SkillArgs) -> ToolOutput:
         v = skills.resolve(a.slug, a.version)
     except skills.SkillError as exc:
         return ToolOutput(f"ERROR: {exc}")
+    if v.skill.kind != Skill.Kind.TEMPLATE:
+        return ToolOutput("ERROR: این اسکیل راهنماست؛ از skill_read استفاده کن")
     d = skills.version_dir(a.slug, v.number)
     data = {
         t["name"]: json.loads((d / "data" / f"{t['name']}.json").read_text(encoding="utf-8"))
-        for t in v.manifest["templates"]
+        for t in v.manifest.get("templates", [])
     }
     return ToolOutput(
         f"{a.slug}@{v.number}\n\n{(d / 'SKILL.md').read_text(encoding='utf-8')}\nDEFAULT DATA:\n"
@@ -326,6 +333,8 @@ def use_template(ctx: Ctx, a: UseTemplateArgs) -> ToolOutput:
 
     try:
         v = skills.resolve(a.slug, a.version, allow_draft=a.preview)
+        if v.skill.kind != Skill.Kind.TEMPLATE:
+            return ToolOutput("ERROR: این اسکیل راهنماست؛ از skill_read استفاده کن")
         out = skills.instantiate(
             ctx.run_id, ctx.workspace.root, v, a.template, a.scene, data=a.data
         )
@@ -352,7 +361,10 @@ def create_skill_tool(ctx: Ctx, a: CreateSkillArgs) -> ToolOutput:
         "interview": a.interview.model_dump(),
     }
     job = Run.objects.create(
-        workflow="skill_author", title=f"skill: {a.name}", input={"request": req}
+        workflow="skill_author",
+        title=f"skill: {a.name}",
+        input={"request": req},
+        skills=list(run.skills or []),
     )
     runner.start(job.id)
     return ToolOutput(
@@ -519,6 +531,7 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
     task_text = _format_user_message(user_msg.content or user_text, user_msg.attachments, run_id)
     Run.objects.filter(pk=run_id).update(busy=True)
     try:
+        bundle = skill_runtime.for_run(run_id, "orchestrator_chat")
         ctx = Ctx(
             run_id,
             "orchestrator",
@@ -527,15 +540,15 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
                 SCOPES["orchestrator"],
                 settings.WORKSPACE_MAX_TEXT_BYTES,
             ),
-            {"renderer": renderer, "generate": generate},
+            {"renderer": renderer, "generate": generate, "skills": bundle.allowed},
         )
         res = run_agent(
             ctx=ctx,
             profile="orchestrator",
-            system=prompts.ORCHESTRATOR_CHAT,
+            system=prompts.ORCHESTRATOR_CHAT + bundle.system,
             task=task_text,
             history=history,
-            tools=CHAT_TOOLS,
+            tools=[*CHAT_TOOLS, *bundle.tools],
             max_steps=16,
             generate=generate,
         )

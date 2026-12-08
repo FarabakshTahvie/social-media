@@ -1,8 +1,15 @@
 {% load panel_extras %}
 <div id="skill-{{ sk.slug }}" class="surface mb-4 p-4">
-  <div class="flex flex-wrap items-baseline gap-3">
+  <div class="flex flex-wrap items-center gap-2">
     <h2 class="text-base font-semibold">{{ sk.name }}</h2>
-    <span class="mono text-xs text-3">{{ sk.slug }}</span>
+    <span class="mono ltr text-xs text-3">{{ sk.slug }}</span>
+    <span class="badge badge-sm badge-outline">{% if sk.kind == 'playbook' %}راهنما{% else %}قالب{% endif %}</span>
+    {% if sk.kind == 'playbook' %}
+      <span class="text-xs text-3">آپلود دستی</span>
+      <span class="text-xs text-3">· <span class="num">{{ file_count }}</span> فایل · ~<span class="num">{{ approx_tokens }}</span> توکن</span>
+    {% else %}
+      <span class="text-xs text-3">ساخته‌شده با گفتگو</span>
+    {% endif %}
   </div>
   <p class="mt-1 text-sm text-2">{{ sk.description }}</p>
   {% if error %}<div class="alert alert-error mt-2 text-sm">{{ error }}</div>{% endif %}
@@ -12,16 +19,52 @@
       <b class="ltr mono">v{{ v.number }}</b>
       {% include "panel/_status.html" with s=v.status %}
       <span class="text-xs text-3">{{ v.changelog }}</span>
-      {% if v.status == 'draft' %}<span class="mr-auto"></span>
+      {% if v.manifest.approx_tokens %}
+        <span class="text-xs text-3">· ~<span class="num">{{ v.manifest.approx_tokens }}</span> توکن</span>
+      {% endif %}
+      <span class="mr-auto"></span>
+      {% if v.status == 'draft' %}
         <button class="btn btn-xs btn-success" hx-post="{% url 'panel-skill-action' sk.slug v.number 'approved' %}" hx-target="#skill-{{ sk.slug }}" hx-swap="outerHTML">تایید</button>
-        <button class="btn btn-xs btn-outline" hx-post="{% url 'panel-skill-action' sk.slug v.number 'rejected' %}" hx-target="#skill-{{ sk.slug }}" hx-swap="outerHTML">رد</button>{% endif %}
+        <button class="btn btn-xs btn-outline" hx-post="{% url 'panel-skill-action' sk.slug v.number 'rejected' %}" hx-target="#skill-{{ sk.slug }}" hx-swap="outerHTML">رد</button>
+      {% endif %}
+      {% if v.status != 'approved' %}
+        <button class="btn btn-xs btn-ghost text-error" hx-post="{% url 'panel-skill-action' sk.slug v.number 'delete' %}" hx-target="#skill-{{ sk.slug }}" hx-swap="outerHTML" hx-confirm="نسخه v{{ v.number }} حذف شود؟">حذف</button>
+      {% endif %}
     </div>
+    {% if sk.kind == 'playbook' %}
+      {% if v.manifest.skipped %}
+      <div class="rounded-[8px] border border-warning/40 bg-warning/5 p-2 text-xs text-warning">
+        <div class="mb-1 flex items-center gap-1 font-medium">{% icon "triangle-alert" "size-3.5" %}فایل‌های نادیده‌گرفته‌شده:</div>
+        <ul class="list-disc pr-5 ltr">
+          {% for s in v.manifest.skipped %}<li>{{ s }}</li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      <div class="flex flex-wrap gap-1.5">
+        {% for f in v.manifest.files %}
+          {% if f.text %}
+            <button type="button" class="btn btn-xs btn-ghost border border-base-300 ltr mono"
+                    hx-get="{% url 'panel-skill-file' sk.slug v.number f.path %}?modal=1"
+                    hx-target="#modal-slot" hx-swap="innerHTML">
+              {% icon "file-text" "size-3" %}{{ f.path }}
+            </button>
+          {% else %}
+            <a class="btn btn-xs btn-ghost border border-base-300 ltr mono"
+               href="{% url 'panel-skill-file' sk.slug v.number f.path %}" target="_blank" rel="noopener noreferrer">
+              {% icon "image" "size-3" %}{{ f.path }}
+            </a>
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% else %}
     <div class="flex flex-wrap gap-3">
       {% for t in v.manifest.templates %}{% if t.example %}<figure><img class="h-40 rounded border border-base-300" src="{% url 'panel-skill-file' sk.slug v.number t.example %}" alt="{{ t.name }}"><figcaption class="text-xs text-3 ltr">{{ t.name }}</figcaption></figure>{% endif %}{% endfor %}
       {% for key, a in v.manifest.assets.items %}<figure class="text-center"><img class="h-12 rounded border border-base-300 bg-white p-1" src="{% url 'panel-skill-file' sk.slug v.number a.file %}" alt="{{ a.label }}"><figcaption class="text-xs text-3 ltr">{{ key }}</figcaption></figure>{% endfor %}
     </div>
+    {% endif %}
   </div>
   {% endfor %}
+  {% if sk.kind == 'template' %}
   <form class="mt-3 grid items-end gap-2 md:grid-cols-5" hx-post="{% url 'panel-skill-logo' sk.slug %}" hx-target="#skill-{{ sk.slug }}" hx-swap="outerHTML" hx-encoding="multipart/form-data" hx-disabled-elt="find button">
     <input type="file" name="file" accept=".svg,.png,.jpg,.jpeg,.webp" class="file-input file-input-bordered file-input-sm md:col-span-2" required>
     <input name="key" class="input input-sm input-bordered ltr" placeholder="key (acme_corp)" required>
@@ -29,4 +72,5 @@
     <select name="template" class="select select-sm select-bordered ltr"><option value="">(فقط فایل)</option>{% for t in templates %}<option value="{{ t.name }}">{{ t.name }}</option>{% endfor %}</select>
     <button class="btn btn-sm btn-primary md:col-span-5">افزودن لوگو (نسخه‌ی جدید به‌صورت پیش‌نویس)</button>
   </form>
+  {% endif %}
 </div>

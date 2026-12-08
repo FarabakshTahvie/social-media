@@ -2,7 +2,99 @@
 {% load panel_extras %}
 {% block title %}اسکیل‌ها{% endblock %}
 {% block content %}
-{% include "panel/_page_header.html" with title="اسکیل‌ها" subtitle="قالب و سبکی که از اسلایدهای خوب ساخته شده: قالب HTML، داده، لوگوها و نمونه‌ی مرجع." %}
-<div class="surface mb-4 p-3 text-sm text-2">اسکیل = قالب و سبکی که از اسلایدهای خوب ساخته شده (قالب HTML + داده + لوگوها + نمونه‌ی مرجع). برای ساختن، در صفحه‌ی یک اجرای تمام‌شده به Orchestrator بگویید «این اسلایدها را به‌عنوان قالب ذخیره کن»؛ اول چند سؤال می‌پرسد. نسخه‌ی تاییدشده تغییر نمی‌کند؛ هر تغییر یک <b>پیش‌نویس</b> جدید است که شما تایید می‌کنید.</div>
-{% for it in items %}{% include "panel/_skill.html" with sk=it.sk versions=it.versions templates=it.templates error="" %}{% empty %}{% include "panel/_empty.html" with title="هنوز اسکیلی نیست" hint="از صفحه‌ی یک اجرای تمام‌شده بسازید." %}{% endfor %}
+{% include "panel/_page_header.html" with title="اسکیل‌ها" subtitle="اسکیل‌های قالبی (ساخته‌شده از اسلایدها) و اسکیل‌های راهنمای دستی (zip / SKILL.md) با اتصال جداگانه به هر ایجنت." %}
+
+<div role="tablist" class="tabs tabs-box mb-4 w-fit" id="skills-tabs">
+  <button type="button" role="tab" class="tab {% if tab == 'library' %}tab-active{% endif %}" data-skill-tab="library">کتابخانه</button>
+  <button type="button" role="tab" class="tab {% if tab == 'matrix' %}tab-active{% endif %}" data-skill-tab="matrix"
+          hx-get="{% url 'panel-skill-matrix' %}" hx-target="#skill-matrix" hx-swap="outerHTML">اتصال به ایجنت‌ها</button>
+  <button type="button" role="tab" class="tab {% if tab == 'upload' %}tab-active{% endif %}" data-skill-tab="upload">آپلود اسکیل</button>
+</div>
+
+<div data-skill-panel="library" class="{% if tab != 'library' %}hidden{% endif %}">
+  <div id="skills-library">
+    {% for it in items %}
+      {% include "panel/_skill.html" with sk=it.sk versions=it.versions templates=it.templates approx_tokens=it.approx_tokens file_count=it.file_count error="" %}
+    {% empty %}
+      {% include "panel/_empty.html" with title="هنوز اسکیلی نیست" hint="از صفحه‌ی یک اجرای تمام‌شده قالب بسازید یا از تب «آپلود اسکیل» یک راهنما بفرستید." %}
+    {% endfor %}
+  </div>
+</div>
+
+<div data-skill-panel="matrix" class="{% if tab != 'matrix' %}hidden{% endif %}">
+  {% include "panel/_skill_matrix.html" %}
+</div>
+
+<div data-skill-panel="upload" class="{% if tab != 'upload' %}hidden{% endif %}">
+  <div class="surface p-5">
+    <h2 class="text-base font-semibold">آپلود اسکیل راهنما (zip یا SKILL.md)</h2>
+    <p class="mt-1 text-sm text-2">فایل باید شامل <code>SKILL.md</code> با front-matter معتبر (<code>name</code> و <code>description</code>) باشد. پوشه‌ی <code>scripts/</code> ذخیره و اجرا نمی‌شود. نسخه‌ی تازه به‌صورت پیش‌نویس ساخته می‌شود تا پس از بررسی تاییدش کنید.</p>
+    <form id="skill-upload-form" class="mt-4 space-y-4"
+          hx-post="{% url 'panel-skill-upload' %}"
+          hx-target="#upload-result"
+          hx-swap="innerHTML"
+          hx-encoding="multipart/form-data"
+          hx-disabled-elt="find button">
+      <label id="skill-dropzone" class="raised flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[8px] border border-dashed border-base-300 p-8 text-center transition-colors hover:border-primary">
+        {% icon "upload" "size-6 text-3" %}
+        <span class="text-sm font-medium">فایل <span class="ltr mono">.zip</span> یا <span class="ltr mono">SKILL.md</span> را انتخاب کنید یا اینجا رها کنید</span>
+        <span id="skill-file-name" class="ltr mono text-xs text-3">حداکثر ۱۰ مگابایت</span>
+        <input id="skill-file-input" type="file" name="file" accept=".zip,.md" class="hidden" required>
+      </label>
+      <button type="submit" class="btn btn-primary btn-sm">{% icon "plus" %}آپلود و ساخت پیش‌نویس</button>
+    </form>
+    <div id="upload-result" class="mt-4"></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  function setTab(name) {
+    document.querySelectorAll("[data-skill-tab]").forEach(function (b) {
+      b.classList.toggle("tab-active", b.dataset.skillTab === name);
+    });
+    document.querySelectorAll("[data-skill-panel]").forEach(function (p) {
+      p.classList.toggle("hidden", p.dataset.skillPanel !== name);
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var tab = e.target.closest("[data-skill-tab]");
+    if (tab) setTab(tab.dataset.skillTab);
+  });
+  var inp = document.getElementById("skill-file-input");
+  var dz = document.getElementById("skill-dropzone");
+  var label = document.getElementById("skill-file-name");
+  if (inp && dz && label) {
+    inp.addEventListener("change", function () {
+      label.textContent = inp.files && inp.files[0] ? inp.files[0].name : "حداکثر ۱۰ مگابایت";
+    });
+    dz.addEventListener("dragover", function (e) { e.preventDefault(); });
+    dz.addEventListener("drop", function (e) {
+      e.preventDefault();
+      if (e.dataTransfer && e.dataTransfer.files.length) {
+        inp.files = e.dataTransfer.files;
+        label.textContent = e.dataTransfer.files[0].name;
+      }
+    });
+  }
+  document.body.addEventListener("htmx:afterSwap", function (e) {
+    if (e.detail && e.detail.target && e.detail.target.id === "upload-result") {
+      var card = e.detail.target.querySelector("[id^='skill-']");
+      var lib = document.getElementById("skills-library");
+      if (card && lib) {
+        var empty = lib.querySelector(".surface");
+        var existing = document.getElementById(card.id);
+        if (existing) {
+          existing.replaceWith(card.cloneNode(true));
+        } else {
+          if (empty && !empty.id) empty.remove();
+          lib.prepend(card.cloneNode(true));
+        }
+        if (window.lucide) lucide.createIcons({ attrs: { "stroke-width": 1.5 } });
+      }
+    }
+  });
+})();
+</script>
 {% endblock %}

@@ -21,6 +21,7 @@ class Run(models.Model):
     error = models.TextField(blank=True)
     token_budget = models.PositiveIntegerField(null=True, blank=True)
     busy = models.BooleanField(default=False)  # an orchestrator chat turn is running
+    skills = models.JSONField(default=list, blank=True)  # snapshot of SkillBindings at run creation
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
 
@@ -141,17 +142,36 @@ class Upload(models.Model):
 
 
 class Skill(models.Model):
-    """A reusable, versioned style/template package (files live in MEDIA_ROOT/skills/<slug>/vN/)."""
+    """A reusable, versioned style/template or manual playbook package (MEDIA_ROOT/skills/<slug>/vN/)."""
+
+    class Kind(models.TextChoices):
+        TEMPLATE = "template"
+        PLAYBOOK = "playbook"
 
     slug = models.SlugField(unique=True)
     name = models.CharField(max_length=120)
     description = models.TextField(
         blank=True
     )  # WHEN to use it: this is what the Orchestrator reads
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.TEMPLATE)
+    source = models.CharField(max_length=10, default="generated")  # generated | uploaded
+    is_enabled = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def current(self):
         return self.versions.filter(status="approved").order_by("-number").first()
+
+
+class SkillBinding(models.Model):
+    skill = models.ForeignKey(Skill, on_delete=models.CASCADE, related_name="bindings")
+    agent = models.CharField(max_length=30)  # keys of skill_runtime.ROLES
+    delivery = models.CharField(max_length=10, default="index")  # index | inline
+    enabled = models.BooleanField(default=True)
+    pinned_version = models.PositiveIntegerField(null=True, blank=True)  # empty = latest approved
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["skill", "agent"], name="uniq_skill_agent")]
 
 
 class SkillVersion(models.Model):

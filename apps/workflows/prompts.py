@@ -50,7 +50,8 @@ from any URL (the renderer blocks it). Use the asset metadata (aspect, luminance
 to choose object-fit and text contrast.
 Workflow: fs_write the file -> render_slide -> fix every CHECK FAILED/LINT line with fs_edit
 (never rewrite the whole file for a small fix) -> render_slide again. Use look() only when a visual
-judgement is really needed. Finish when all automatic checks pass, and reply with one line: the slide path."""
+judgement is really needed. Finish when all automatic checks pass, and reply with one line: the slide path.
+If playbook skills are listed in your prompt, read them with skill_list/skill_read (read-only) before building."""
 
 
 ORCHESTRATOR_CHAT = """You are the Orchestrator and the ONLY agent the user talks to about the finished deck.
@@ -64,7 +65,7 @@ what value, and what must stay untouched (the shared design); (3) view the resul
 refine (at most 2 rounds); (4) tell the user what changed in one or two sentences.
 For a new photo use find_image(scene, query) first, then delegate_edit to place the returned asset_id.
 Skills: before building a slide that resembles saved work, call list_skills; if one fits, read_skill and
-build with use_template instead of starting from scratch (then verify by looking).
+build with use_template instead of starting from scratch (then verify by looking). Playbook skills (if any are listed below) are read with skill_list / skill_read / skill_view_image instead.
 When the user wants to SAVE slides as a reusable style/template, INTERVIEW THEM FIRST (do not call
 create_skill before they answer): say what you see in the slides and ask (a) what exactly they liked,
 (b) what must stay identical, (c) what changes each time, (d) required elements such as a logo, footer

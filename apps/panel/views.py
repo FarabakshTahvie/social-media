@@ -23,10 +23,18 @@ from apps.panel.models import ChatMessage, ChatThread
 from apps.panel.usage import summarize
 from apps.services.models import ServiceKey
 from apps.workflows import assets as workflow_assets
-from apps.workflows import orchestrator_chat, runner, skills, uploads
+from apps.workflows import orchestrator_chat, runner, skill_runtime, skills, uploads
 from apps.workflows.agent_loop import Ctx
 from apps.workflows.contracts import ScenarioPackage
-from apps.workflows.models import Run, RunEvent, RunMessage, Skill, SkillVersion, Upload
+from apps.workflows.models import (
+    Run,
+    RunEvent,
+    RunMessage,
+    Skill,
+    SkillBinding,
+    SkillVersion,
+    Upload,
+)
 from apps.workflows.workspace import SCOPES, Workspace
 
 
@@ -487,13 +495,40 @@ def _recent_runs(qs):
     return rows
 
 
+def _studio_playbooks():
+    """Active playbook skills that currently have at least one enabled binding and an approved version."""
+    slugs = (
+        SkillBinding.objects.filter(
+            enabled=True, skill__is_enabled=True, skill__kind=Skill.Kind.PLAYBOOK
+        )
+        .values_list("skill_id", flat=True)
+        .distinct()
+    )
+    out = []
+    for sk in Skill.objects.filter(pk__in=slugs).prefetch_related("bindings"):
+        v = sk.current()
+        if not v:
+            continue
+        agents = [
+            skill_runtime.ROLES[b.agent].label
+            for b in sk.bindings.filter(enabled=True)
+            if b.agent in skill_runtime.ROLES
+        ]
+        out.append({"sk": sk, "version": v, "agents": agents})
+    return out
+
+
 @staff
 def studio(request):
     recent = Run.objects.filter(workflow="slides")[:8]
     return render(
         request,
         "panel/studio.html",
-        {"page": "home", "recent": _recent_runs(recent)},
+        {
+            "page": "home",
+            "recent": _recent_runs(recent),
+            "playbooks": _studio_playbooks(),
+        },
     )
 
 
@@ -552,11 +587,17 @@ def run_new(request):
         resp = render(request, "panel/_new_form_error.html", {"error": err})
         resp["HX-Retarget"], resp["HX-Reswap"] = "#new-error", "innerHTML"
         return resp
+    if "skill_present" in p:
+        selected = [s for s in p.getlist("skill") if s]
+        snap = skill_runtime.snapshot(selected)
+    else:
+        snap = skill_runtime.snapshot(None)
     run = Run.objects.create(
         workflow="slides",
         title=(topic or data.get("source", {}).get("kind", "پروژه"))[:60],
         input=data,
         token_budget=BUDGETS.get(p.get("budget", "")),
+        skills=snap,
     )
     runner.start(run.id)
     resp = HttpResponse(status=204)
@@ -947,22 +988,119 @@ def run_chat_poll(request, pk):
 def _skill_ctx(sk: Skill, **extra):
     versions = list(sk.versions.all())
     cur = sk.current()
-    templates = cur or (versions[0] if versions else None)
+    latest = cur or (versions[0] if versions else None)
+    manifest = latest.manifest if latest else {}
     return {
         "sk": sk,
         "versions": versions,
-        "templates": templates.manifest.get("templates", []) if templates else [],
+        "templates": manifest.get("templates", []) if sk.kind == Skill.Kind.TEMPLATE else [],
+        "latest_manifest": manifest,
+        "approx_tokens": manifest.get("approx_tokens", 0),
+        "file_count": len(manifest.get("files", [])),
         **extra,
     }
 
 
+def _matrix_ctx():
+    roles = [{"key": k, "label": r.label, "tools": r.tools} for k, r in skill_runtime.ROLES.items()]
+    playbooks = list(Skill.objects.filter(kind=Skill.Kind.PLAYBOOK).order_by("slug"))
+    bindings = {(b.skill_id, b.agent): b for b in SkillBinding.objects.filter(skill__in=playbooks)}
+    rows = []
+    for sk in playbooks:
+        cur = sk.current()
+        latest = cur or sk.versions.order_by("-number").first()
+        approx = latest.manifest.get("approx_tokens", 0) if latest else 0
+        cells = []
+        for role in roles:
+            b = bindings.get((sk.pk, role["key"]))
+            delivery = b.delivery if b else ("index" if role["tools"] else "inline")
+            if not role["tools"]:
+                delivery = "inline"
+            enabled = bool(b and b.enabled)
+            cells.append(
+                {
+                    "skill": sk,
+                    "role": role,
+                    "binding": b,
+                    "enabled": enabled,
+                    "delivery": delivery,
+                    "approx_tokens": approx if delivery == "inline" else 0,
+                    "warn_large": bool(enabled and delivery == "inline" and approx > 4000),
+                }
+            )
+        rows.append({"sk": sk, "has_approved": bool(cur), "approx": approx, "cells": cells})
+    return {"roles": roles, "rows": rows}
+
+
 @staff
 def skills_page(request):
+    tab = request.GET.get("tab", "library")
+    if tab not in ("library", "matrix", "upload"):
+        tab = "library"
     return render(
         request,
         "panel/skills.html",
-        {"page": "skills", "items": [_skill_ctx(s) for s in Skill.objects.all()]},
+        {
+            "page": "skills",
+            "tab": tab,
+            "items": [_skill_ctx(s) for s in Skill.objects.all()],
+            **_matrix_ctx(),
+        },
     )
+
+
+@staff
+@require_POST
+def skill_upload(request):
+    f = request.FILES.get("file")
+    if not f:
+        return toast(HttpResponse(status=422), "فایلی انتخاب نشد", "error")
+    try:
+        version, _manifest = skills.ingest_playbook(f.name, f.read())
+    except skills.SkillError as exc:
+        return toast(HttpResponse(status=422), str(exc), "error")
+    resp = render(request, "panel/_skill.html", _skill_ctx(version.skill, error=""))
+    return toast(
+        resp,
+        f"پیش‌نویس v{version.number} برای «{version.skill.name}» ساخته شد",
+        "success",
+    )
+
+
+@staff
+def skill_matrix(request):
+    return render(request, "panel/_skill_matrix.html", _matrix_ctx())
+
+
+@staff
+@require_POST
+def skill_bind(request, slug):
+    sk = get_object_or_404(Skill, slug=slug, kind=Skill.Kind.PLAYBOOK)
+    agent = request.POST.get("agent", "").strip()
+    if agent not in skill_runtime.ROLES:
+        raise Http404
+    role = skill_runtime.ROLES[agent]
+    enabled = request.POST.get("enabled") in ("1", "true", "on", "yes")
+    delivery = request.POST.get("delivery", "index" if role.tools else "inline")
+    if not role.tools or delivery not in ("index", "inline"):
+        delivery = "inline" if not role.tools else "index"
+    b, _ = SkillBinding.objects.update_or_create(
+        skill=sk,
+        agent=agent,
+        defaults={"enabled": enabled, "delivery": delivery},
+    )
+    latest = sk.current() or sk.versions.order_by("-number").first()
+    approx = latest.manifest.get("approx_tokens", 0) if latest else 0
+    cell = {
+        "skill": sk,
+        "role": {"key": agent, "label": role.label, "tools": role.tools},
+        "binding": b,
+        "enabled": b.enabled,
+        "delivery": b.delivery,
+        "approx_tokens": approx if b.delivery == "inline" else 0,
+        "warn_large": bool(b.enabled and b.delivery == "inline" and approx > 4000),
+    }
+    return render(request, "panel/_skill_cell.html", {"c": cell})
 
 
 @staff
@@ -970,12 +1108,27 @@ def skills_page(request):
 def skill_version_action(request, slug, number, action):
     version = get_object_or_404(SkillVersion, skill__slug=slug, number=number)
     error = ""
-    try:
-        if action not in ("approved", "rejected"):
-            raise Http404
-        skills.set_status(version, action)
-    except skills.SkillError as exc:
-        error = str(exc)
+    if action == "delete":
+        if version.status == SkillVersion.Status.APPROVED:
+            error = "نسخه‌ی تاییدشده قابل حذف نیست"
+        else:
+            import shutil
+
+            sk = version.skill
+            d = skills.version_dir(sk.slug, version.number)
+            version.delete()
+            shutil.rmtree(d, ignore_errors=True)
+            if not sk.versions.exists():
+                sk.delete()
+                return HttpResponse("")
+            return render(request, "panel/_skill.html", _skill_ctx(sk, error=""))
+    else:
+        try:
+            if action not in ("approved", "rejected"):
+                raise Http404
+            skills.set_status(version, action)
+        except skills.SkillError as exc:
+            error = str(exc)
     return render(request, "panel/_skill.html", _skill_ctx(version.skill, error=error))
 
 
@@ -983,6 +1136,12 @@ def skill_version_action(request, slug, number, action):
 @require_POST
 def skill_logo_upload(request, slug):
     skill = get_object_or_404(Skill, slug=slug)
+    if skill.kind != Skill.Kind.TEMPLATE:
+        return render(
+            request,
+            "panel/_skill.html",
+            _skill_ctx(skill, error="افزودن لوگو فقط برای اسکیل‌های قالبی است"),
+        )
     f, error = request.FILES.get("file"), ""
     key, name, template = (
         request.POST.get("key", "").strip(),
@@ -1020,6 +1179,19 @@ def skill_file(request, slug, number, path):
         real = skills.safe_file(slug, number, path)
     except skills.SkillError as exc:
         raise Http404 from exc
+    if request.GET.get("modal") == "1" and real.suffix.lower() in skills.TEXT_EXT:
+        text = real.read_text(encoding="utf-8")
+        return render(
+            request,
+            "panel/_skill_file_modal.html",
+            {
+                "slug": slug,
+                "number": number,
+                "path": path,
+                "text": text,
+                "is_md": real.suffix.lower() == ".md",
+            },
+        )
     resp = FileResponse(
         open(real, "rb"),
         content_type=mimetypes.guess_type(real.name)[0] or "application/octet-stream",

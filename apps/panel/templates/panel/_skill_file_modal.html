@@ -1,0 +1,18 @@
+{% load panel_extras %}
+<dialog class="modal modal-open" id="skill-file-modal">
+  <div class="modal-box max-w-3xl">
+    <div class="mb-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        {% icon "file-text" "size-4 text-3" %}
+        <span class="ltr mono text-sm font-medium">{{ slug }}@v{{ number }}/{{ path }}</span>
+      </div>
+      <button type="button" class="btn btn-ghost btn-xs btn-square" onclick="document.getElementById('skill-file-modal').remove()" aria-label="بستن">{% icon "x" "size-4" %}</button>
+    </div>
+    {% if is_md %}
+      <div class="markdown-body max-h-[70vh] overflow-auto rounded-[8px] border border-base-300 p-4 text-sm" data-md>{{ text }}</div>
+    {% else %}
+      <pre class="ltr max-h-[70vh] overflow-auto rounded-[8px] border border-base-300 p-3 text-xs"><code>{{ text }}</code></pre>
+    {% endif %}
+  </div>
+  <div class="modal-backdrop" onclick="document.getElementById('skill-file-modal').remove()"></div>
+</dialog>

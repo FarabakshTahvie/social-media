@@ -19,14 +19,23 @@ import json
 import re
 import shutil
 import xml.etree.ElementTree as ET
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 
+import yaml
 from django.conf import settings
 from django.db import transaction
 from django.template import Context, Engine
 from PIL import Image, ImageOps
 
 from apps.workflows.models import Asset, Skill, SkillVersion
+
+MAX_FILES, MAX_TOTAL, MAX_FILE = 200, 10 * 1024 * 1024, 1_000_000
+TEXT_EXT = {".md", ".txt", ".json", ".yaml", ".yml", ".css", ".html", ".csv", ".svg"}
+IMG_EXT = {".png", ".jpg", ".jpeg", ".webp"}
+SKIP_DIRS = {"scripts", "node_modules", ".git", "__pycache__"}
+SLUG_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,40}")
+FRONT_RE = re.compile(r"\A---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", re.S)
 
 DISTANCE_OK = (
     0.02  # mean abs pixel difference (0..1) below which a reproduction counts as "the same slide"
@@ -284,6 +293,8 @@ def _skill_md(skill: Skill, manifest: dict) -> str:
 
 
 def _persist_manifest(version: SkillVersion, manifest: dict) -> None:
+    if version.skill.kind != Skill.Kind.TEMPLATE:
+        raise SkillError("اسکیل راهنما با _persist_manifest بازنویسی نمی‌شود")
     version.manifest = manifest
     version.save(update_fields=["manifest"])
     d = version_dir(version.skill.slug, version.number)
@@ -382,6 +393,8 @@ def _new_version(skill: Skill, ops: list[dict], note: str) -> SkillVersion:
     ops: add_asset{key,filename,bytes,label} | remove_asset{key} | set_data{template,path,value} |
          append_data{template,path,value} | edit_template{template,old,new}
     """
+    if skill.kind != Skill.Kind.TEMPLATE:
+        raise SkillError("اسکیل راهنما را دوباره آپلود کن")
     base = skill.versions.order_by("-number").first()
     if base is None:
         raise SkillError("skill has no version")
@@ -434,6 +447,8 @@ def _new_version(skill: Skill, ops: list[dict], note: str) -> SkillVersion:
 
 def new_version(skill: Skill, ops: list[dict], note: str) -> SkillVersion:
     """See _new_version. A failed upgrade removes its half-built directory (the DB part rolls back)."""
+    if skill.kind != Skill.Kind.TEMPLATE:
+        raise SkillError("اسکیل راهنما را دوباره آپلود کن")
     base = skill.versions.order_by("-number").first()
     n = (base.number + 1) if base else 1
     try:
@@ -526,3 +541,156 @@ def instantiate(
 
 def b64(data: bytes) -> str:
     return base64.b64encode(data).decode()
+
+
+# ----------------------------------------------------------------------- manual playbooks
+def read_package(filename: str, data: bytes) -> tuple[dict[str, bytes], list[str]]:
+    """zip or single SKILL.md -> ({relative posix path: bytes}, oversized_skipped). Checks zip-slip, size, file count."""
+    if not filename.lower().endswith(".zip"):
+        if not filename.lower().endswith(".md") or len(data) > MAX_FILE:
+            raise SkillError("یک فایل zip یا SKILL.md بده (حداکثر ۱ مگابایت برای فایل تکی)")
+        return {"SKILL.md": data}, []
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as exc:
+        raise SkillError("فایل zip خراب است") from exc
+    infos = [i for i in zf.infolist() if not i.is_dir()]
+    if len(infos) > MAX_FILES:
+        raise SkillError(f"بیش از {MAX_FILES} فایل")
+    files: dict[str, bytes] = {}
+    oversized: list[str] = []
+    total = 0
+    for i in infos:
+        raw_name = i.filename.replace("\\", "/")
+        p = PurePosixPath(raw_name)
+        if p.is_absolute() or ".." in p.parts or raw_name.startswith("/"):
+            raise SkillError(f"مسیر نامعتبر در zip: {i.filename}")
+        if p.parts and p.parts[0] == "__MACOSX":
+            continue
+        norm = p.as_posix().lstrip("./")
+        if not norm or norm == ".":
+            continue
+        with zf.open(i) as fh:
+            raw = fh.read(MAX_FILE + 1)  # actual decompressed size, not header claim
+        if len(raw) > MAX_FILE:
+            oversized.append(f"{norm} (بزرگ‌تر از ۱ مگابایت)")
+            continue
+        total += len(raw)
+        if total > MAX_TOTAL:
+            raise SkillError("حجم کل بیش از ۱۰ مگابایت است")
+        files[norm] = raw
+    tops = {PurePosixPath(k).parts[0] for k in files if PurePosixPath(k).parts}
+    if len(tops) == 1:
+        top = next(iter(tops))
+        if f"{top}/SKILL.md" in files:
+            files = {k[len(top) + 1 :]: v for k, v in files.items() if k.startswith(f"{top}/")}
+            oversized = [s[len(top) + 1 :] if s.startswith(f"{top}/") else s for s in oversized]
+    return files, oversized
+
+
+def parse_skill_md(raw: bytes) -> tuple[dict, str]:
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise SkillError("فایل SKILL.md باید UTF-8 باشد") from exc
+    m = FRONT_RE.match(text)
+    if not m:
+        raise SkillError("SKILL.md باید با front-matter (--- name و description ---) شروع شود")
+    try:
+        meta = yaml.safe_load(m.group(1)) or {}
+    except yaml.YAMLError as exc:
+        raise SkillError(f"front-matter نامعتبر است: {exc}") from exc
+    if not isinstance(meta, dict) or not meta.get("name") or not meta.get("description"):
+        raise SkillError("front-matter باید name و description داشته باشد")
+    slug = str(meta["name"]).strip()
+    if not SLUG_RE.fullmatch(slug):
+        raise SkillError("name فقط حروف کوچک انگلیسی، عدد، - و _ (حداکثر ۴۱ نویسه)")
+    desc = str(meta["description"]).strip()
+    if len(desc) > 1024:
+        raise SkillError("description بیش از ۱۰۲۴ نویسه است")
+    meta = {**meta, "name": slug, "description": desc}
+    return meta, text[m.end() :]
+
+
+@transaction.atomic
+def _ingest_playbook(filename: str, data: bytes) -> tuple[SkillVersion, dict]:
+    files, oversized = read_package(filename, data)
+    if "SKILL.md" not in files:
+        raise SkillError("SKILL.md در ریشه‌ی بسته نیست")
+    meta, body = parse_skill_md(files["SKILL.md"])
+    slug = meta["name"]
+    skill = Skill.objects.filter(slug=slug).first()
+    if skill and skill.kind != Skill.Kind.PLAYBOOK:
+        raise SkillError(f"اسکیل قالبی با نام {slug} وجود دارد؛ نام دیگری بگذار")
+    if not skill:
+        skill = Skill.objects.create(
+            slug=slug,
+            name=str(meta.get("title") or slug),
+            description=meta["description"],
+            kind=Skill.Kind.PLAYBOOK,
+            source="uploaded",
+        )
+    else:
+        Skill.objects.filter(pk=skill.pk).update(description=meta["description"])
+    n = (skill.versions.order_by("-number").values_list("number", flat=True).first() or 0) + 1
+    d = version_dir(slug, n)
+    kept, skipped = [], list(oversized)
+    try:
+        for path, raw in sorted(files.items()):
+            p = PurePosixPath(path)
+            ext = p.suffix.lower()
+            if p.parts[0] in SKIP_DIRS:
+                skipped.append(f"{path} (اجرا نمی‌شود)")
+                continue
+            if ext in TEXT_EXT:
+                try:
+                    raw.decode("utf-8")
+                except UnicodeDecodeError:
+                    skipped.append(f"{path} (utf-8 نیست)")
+                    continue
+                if ext == ".svg":
+                    try:
+                        raw = sanitize_svg(raw)
+                    except SkillError:
+                        skipped.append(f"{path} (SVG نامعتبر)")
+                        continue
+                is_text = True
+            elif ext in IMG_EXT:
+                is_text = False
+            else:
+                skipped.append(f"{path} (نوع پشتیبانی‌نشده)")
+                continue
+            (d / path).parent.mkdir(parents=True, exist_ok=True)
+            (d / path).write_bytes(raw)
+            kept.append(
+                {
+                    "path": path,
+                    "bytes": len(raw),
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "text": is_text,
+                }
+            )
+        manifest = {
+            "kind": "playbook",
+            "frontmatter": meta,
+            "files": kept,
+            "skipped": skipped,
+            "license": str(meta.get("license", "")),
+            "approx_tokens": max(1, len(body) // 3) if body.strip() else 0,
+        }
+        version = SkillVersion.objects.create(
+            skill=skill,
+            number=n,
+            manifest=manifest,
+            changelog=f"v{n}: آپلود دستی ({len(kept)} فایل)",
+        )
+        _write_json(d / "manifest.json", manifest)
+        return version, manifest
+    except Exception:
+        shutil.rmtree(d, ignore_errors=True)
+        raise
+
+
+def ingest_playbook(filename: str, data: bytes) -> tuple[SkillVersion, dict]:
+    """Ingest a playbook zip/md into a new DRAFT SkillVersion. Cleans up directory on failure."""
+    return _ingest_playbook(filename, data)

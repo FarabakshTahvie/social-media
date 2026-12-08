@@ -86,6 +86,27 @@
       </div>
     </div>
 
+    {% if playbooks %}
+    <div>
+      <input type="hidden" name="skill_present" value="1">
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <span class="text-sm font-medium">اسکیل‌های این اجرا</span>
+        <a href="{% url 'panel-skills' %}?tab=matrix" class="text-xs text-2 hover:underline">تنظیم اتصال‌ها</a>
+      </div>
+      <div class="raised grid gap-2 rounded-[8px] border border-base-300 p-3 sm:grid-cols-2">
+        {% for pb in playbooks %}
+        <label class="flex cursor-pointer items-start gap-2 rounded-[6px] p-1.5 hover:bg-base-100">
+          <input type="checkbox" name="skill" value="{{ pb.sk.slug }}" class="checkbox checkbox-xs checkbox-primary mt-0.5" checked>
+          <span class="text-xs">
+            <b class="block">{{ pb.sk.name }} <span class="ltr mono text-3">v{{ pb.version.number }}</span></b>
+            <span class="text-3">{{ pb.agents|join:"، " }}</span>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
     <div id="new-error"></div>
 
     <div class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-4">

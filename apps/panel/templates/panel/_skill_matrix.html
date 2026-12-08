@@ -1,0 +1,34 @@
+{% load panel_extras %}
+<div id="skill-matrix" class="surface overflow-x-auto p-4">
+  {% if rows %}
+  <p class="mb-3 text-xs text-2">تغییرات بلافاصله ذخیره می‌شوند و در <b>پروژه‌های جدید</b> اعمال می‌شوند؛ اجراهای در حال انجام عکس لحظه‌ای خودشان را نگه می‌دارند.</p>
+  <table class="table table-sm">
+    <thead>
+      <tr>
+        <th>اسکیل راهنما</th>
+        {% for r in roles %}
+          <th class="text-xs font-medium">{{ r.label }}</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td class="align-top">
+          <div class="font-medium">{{ row.sk.name }}</div>
+          <div class="ltr mono text-xs text-3">{{ row.sk.slug }} · ~<span class="num">{{ row.approx }}</span> tok</div>
+          {% if not row.has_approved %}
+            <div class="mt-1 text-[11px] text-warning">هنوز نسخه‌ی تاییدشده ندارد</div>
+          {% endif %}
+        </td>
+        {% for c in row.cells %}
+          {% include "panel/_skill_cell.html" with c=c %}
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    {% include "panel/_empty.html" with title="اسکیل راهنمایی آپلود نشده" hint="از تب «آپلود اسکیل» یک فایل zip یا SKILL.md بفرستید." %}
+  {% endif %}
+</div>
