@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-09 · **فاز جاری:** ۱۹ تمام (ترد اختصاصی رندر، پایداری دانلود تصویر، `base_url` سرویس‌ها و Gemini، مدیریت CDN در پنل) · **آخرین `make test`:** `197 passed, 1 xfailed` (روی SQLite + `ruff` OK؛ Postgres محلی در دسترس نبود)
+**آخرین به‌روزرسانی:** 2026-12-09 · **فاز جاری:** ۱۹ تمام (ترد اختصاصی رندر، پایداری دانلود تصویر، `base_url` سرویس‌ها و Gemini، مدیریت CDN در پنل) · **آخرین `make test`:** `197 passed, 1 xfailed` (Postgres 18.6 محلی + `doctor` و `ruff` OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -45,7 +45,7 @@
 - [ ] بررسی چشمی صفحه‌های ۱۴ تا ۱۷ بعد از بازطراحی هرکدام
 - [ ] **روی ماشین خودت (فاز ۱۷):** دیتابیس تازه (بدون seed) ← استودیو پیام `seed_models` بدهد؛ پس از seed و ثبت کلیدها چک‌لیست سبز شود؛ تست کلید Gemini/DeepSeek/Claude/Tavily/Firecrawl پیام فارسی درست بدهد؛ `base_url` خالی برای `openai_compat` هشدار بدهد؛ صفحه‌ی مدل‌ها با آکاردئون و صفحه‌ی مصرف با نرخ کش بررسی چشمی شود
 - [ ] **روی ماشین خودت (فاز ۱۸):** وسط یک اجرا سرور را بکش و بالا بیاور؛ بنر «اجرا با ری‌استارت سرور قطع شد» می‌آید و «ادامه از آخرین مرحله» اجرا را کامل می‌کند؛ چت پروژه را وسط جواب‌دادن قطع کن و بعد از ری‌استارت دوباره پیام بفرست؛ چک‌لیست QA رابط (عرض ۳۶۰px، تمرکز صفحه‌کلید، `Esc` مودال/lightbox، تم روشن/تیره) را در مرورگر واقعی وارسی کن
-- [ ] **روی ماشین خودت (فاز ۱۹):** اجرای واقعی با ≥۴ اسلاید (بدون `SynchronousOnlyOperation`/`greenlet.error` و ادامه‌ی کار در صورت خطای شبکه/فیلترشکن وسط `image_finder`)؛ بررسی چشمی `base_url` هر سه سرویس در `/panel/keys/` و ۴ CDN پیش‌فرض در `/panel/network/`؛ اجرای `migrate`، `seed_models`، `make test` و `doctor` روی Postgres واقعی (در محیط اجرای فعلی Postgres خاموش بود و تست‌ها روی SQLite تایید شدند)
+- [ ] **روی ماشین خودت (فاز ۱۹):** اجرای واقعی با ≥۴ اسلاید (بدون `SynchronousOnlyOperation`/`greenlet.error` و ادامه‌ی کار در صورت خطای شبکه/فیلترشکن وسط `image_finder`)؛ بررسی چشمی `base_url` هر سه سرویس در `/panel/keys/` و ۴ CDN پیش‌فرض در `/panel/network/`
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -58,14 +58,14 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-همه‌ی فازهای ۰ تا ۱۹ تکمیل و تست شده‌اند (`197 passed, 1 xfailed` روی SQLite + `ruff` OK).
+همه‌ی فازهای ۰ تا ۱۹ تکمیل و تست شده‌اند (`197 passed, 1 xfailed` روی Postgres 18.6 محلی + `doctor` و `ruff` OK).
 
 تصمیم‌ها و یافته‌های فاز ۱۹:
 - `TavilyClient.__init__` از پارامتر `api_base_url` و `Firecrawl.__init__` از پارامتر `api_url` استفاده می‌کنند (تاییدشده با `inspect.signature`).
 - تست `test_base_urls.py` تایید کرد که `google-genai` و `tavily` پیشوند مسیر روی `base_url` (مثل `/gw/gemini`) را حفظ می‌کنند، اما `firecrawl` پیشوند مسیر را از `api_url` حذف کرده و مستقیماً به `/v2/search` درخواست می‌زند (`xfail` ثبت شد و متن راهنمای ریشه‌ی ساب‌دامین در `keys.html` نگه داشته شد).
 - در `GeminiAdapter.client(provider, api_key, timeout)`، حالت `provider=None` (برای تست‌های قدیمی) ایمن نگه داشته شد.
 - در `views.service_base_url` اگر `ServiceConfig` هنوز seed نشده باشد، به‌صورت خودکار با نام پیش‌فرض ساخته می‌شود تا ذخیره از پنل روی دیتابیس بدون seed خطای ۴۰۴ ندهد.
-- تست‌ها و `migrate` در این محیط روی SQLite اجرا شدند زیرا سرویس Postgres محلی روشن نبود و `docker` در PATH نبود؛ پس از روشن کردن Postgres روی ماشین، `make migrate && uv run python manage.py seed_models && make test && uv run python manage.py doctor` را اجرا کن.
+- `migrate`، `seed_models`، کل تست‌ها (`197 passed, 1 xfailed`) و `doctor` روی PostgreSQL 18.6 محلی اجرا و همگی سبز شدند.
 
 یادداشت‌های فاز ۱۸:
 - `runner.py`: وضعیت‌های `alive`, `chat_alive`, `is_orphan`, `heal_busy`, `execute(..., continue_=True)` و پاک‌سازی پیام خطا با `scrub` اضافه شدند. در `panel/views.py` مسیرهای `run_continue` و `run_fail_orphan` و در `Makefile` هدف `run-stable` (بدون `--reload`) افزوده شدند.
