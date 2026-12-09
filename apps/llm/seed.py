@@ -1,7 +1,12 @@
 """Default providers, models and profiles. Keys are NEVER seeded."""
 
 PROVIDERS = [
-    dict(slug="gemini", name="Google AI Studio", kind="gemini", base_url=""),
+    dict(
+        slug="gemini",
+        name="Google AI Studio",
+        kind="gemini",
+        base_url="https://generativelanguage.googleapis.com",
+    ),
     dict(
         slug="deepseek",
         name="DeepSeek (GapGPT)",

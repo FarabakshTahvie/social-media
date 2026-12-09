@@ -121,7 +121,7 @@ def test_service_key_test_maps_errors_and_never_leaks_the_secret(monkeypatch):
     sk = ServiceKey.objects.create(service="tavily", label="t1", secret=secret)
 
     class BoomClient:
-        def __init__(self, api_key):
+        def __init__(self, api_key, api_base_url=None):
             pass
 
         def search(self, *a, **kw):
@@ -133,7 +133,7 @@ def test_service_key_test_maps_errors_and_never_leaks_the_secret(monkeypatch):
     assert secret not in res["error"] and "***" in res["error"]
 
     class OkFirecrawl:
-        def __init__(self, api_key):
+        def __init__(self, api_key, api_url=None):
             pass
 
         def search(self, *a, **kw):

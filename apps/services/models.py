@@ -3,6 +3,15 @@ from django.db import models
 from apps.core.crypto import EncryptedTextField, mask
 
 
+class ServiceConfig(models.Model):
+    slug = models.CharField(max_length=20, unique=True)  # tavily | firecrawl
+    name = models.CharField(max_length=100)
+    base_url = models.URLField(blank=True, help_text="خالی = آدرس پیش‌فرض SDK")
+
+    def __str__(self):
+        return self.name
+
+
 class ServiceKey(models.Model):
     """Keys for non-LLM services (Tavily, Firecrawl, ...). Rotation only, no model switching."""
 

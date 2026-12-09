@@ -29,6 +29,7 @@
 | ۱۶ | اسکیل‌های دستی | اسکیل‌های دستی (مثل `unslop`) و اتصال جداگانه به هر ایجنت | [phase-16](phases/phase-16-skills-agents.md) |
 | ۱۷ | کلیدها و مدل‌ها | چک‌لیست راه‌اندازی، تست کلید سرویس‌ها، صفحه‌ی مصرف | [phase-17](phases/phase-17-settings-onboarding.md) |
 | ۱۸ | بازیابی و اسناد | ادامه از چک‌پوینت، پاک‌سازی، e2e، به‌روزرسانی اسناد و `CLAUDE.md` | [phase-18](phases/phase-18-hardening-docs.md) |
+| ۱۹ | رفع باگ‌های اجرا، gateway و CDN | ترد اختصاصی `render-worker`، پایداری `image_finder`/`assets`، `base_url` سرویس‌ها و Gemini، صفحه‌ی `/panel/network/` | [phase-19](phases/phase-19-infra-hotfixes.md) |
 | — | معماری ایجنت‌ها | فایل، ویرایش، رندر، جابه‌جایی تصویر | [architecture-agents](architecture-agents.md) |
 
 ## وضعیت کد مرجع

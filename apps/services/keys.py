@@ -60,7 +60,7 @@ def with_service_key(service: str, fn, *, strategy: str = "ordered"):
             if err.kind == "auth":
                 key.status = ServiceKey.Status.DISABLED
             elif err.kind in ("rate_limit", "quota"):
-                default = 60 if err.kind == "rate_limit" else 6 * 3600
+                default = 15 if err.kind == "rate_limit" else 6 * 3600
                 key.status = ServiceKey.Status.COOLDOWN
                 key.cooldown_until = timezone.now() + timedelta(seconds=err.retry_after or default)
             else:

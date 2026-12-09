@@ -175,15 +175,17 @@ def build_config(system, tools, params: dict) -> types.GenerateContentConfig:
 
 
 class GeminiAdapter:
-    def client(self, api_key: str, timeout: float) -> genai.Client:
+    def client(self, provider, api_key: str, timeout: float) -> genai.Client:
+        base = ((provider.base_url if provider else "") or "").strip().rstrip("/") or None
         return genai.Client(
-            api_key=api_key, http_options=types.HttpOptions(timeout=int(timeout * 1000))
+            api_key=api_key,
+            http_options=types.HttpOptions(base_url=base, timeout=int(timeout * 1000)),
         )
 
     def chat(self, *, provider, api_key, model, messages, tools, params, timeout) -> ChatResult:
         system, contents = to_gemini(messages)
         config = build_config(system, tools, params)
-        client = self.client(api_key, timeout)
+        client = self.client(provider, api_key, timeout)
         try:
             resp = client.models.generate_content(
                 model=model.model_id, contents=contents, config=config

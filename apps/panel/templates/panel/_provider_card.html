@@ -9,7 +9,6 @@
       <span class="badge badge-sm badge-warning badge-outline">آدرس API خالی است</span>
       {% endif %}
     </div>
-    {% if g.provider.kind == "openai_compat" %}
     <form class="flex flex-wrap items-center gap-2"
           hx-post="{% url 'panel-provider-url' g.provider.pk %}"
           hx-target="#provider-{{ g.provider.pk }}" hx-swap="outerHTML">
@@ -18,7 +17,6 @@
              class="input input-xs input-bordered ltr w-64 {% if g.missing_base_url %}input-warning{% endif %}">
       <button class="btn btn-xs">ذخیره‌ی آدرس</button>
     </form>
-    {% endif %}
   </div>
   <div class="overflow-x-auto">
     <table class="table">

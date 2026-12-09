@@ -193,3 +193,17 @@ class SkillVersion(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["skill", "number"], name="uniq_skill_version")
         ]
+
+
+class RenderCDN(models.Model):
+    host = models.CharField(max_length=253, unique=True)
+    is_active = models.BooleanField(default=True)
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["host"]
+
+
+class RenderSettings(models.Model):  # singleton: pk=1
+    MODES = [("offline", "آفلاین"), ("allowlist", "فقط CDNهای مجاز"), ("open", "هر میزبان عمومی")]
+    mode = models.CharField(max_length=10, choices=MODES, default="allowlist")

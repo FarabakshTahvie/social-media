@@ -42,7 +42,7 @@ def test_firecrawl_image_search_rotates_keys(monkeypatch):
     from firecrawl.v2.utils import error_handler as fe
 
     class FakeFC:
-        def __init__(self, api_key):
+        def __init__(self, api_key, api_url=None):
             self.key = api_key
 
         def search(self, query, sources=None, limit=None):

@@ -208,3 +208,29 @@ def test_standalone_workflow_parallel_needs(env, settings, tmp_path, monkeypatch
     runner.execute(empty.id)
     empty.refresh_from_db()
     assert empty.status == "done", empty.error
+
+
+@pytest.mark.django_db
+def test_rank_drops_blocked_hosts_and_find_one_fills_quota(env):
+    cands = [
+        C("ig", "https://lookaside.instagram.com/seo/a.jpg", 1600, 1200, "p"),
+        C("fb", "https://lookaside.fbsbx.com/a.jpg", 1600, 1200, "p"),
+        C("alamy", "https://www.alamy.com/photo.jpg", 1600, 1200, "https://alamy.com/p"),
+        *[C(f"ok{i}", f"http://i/{i}.jpg", 1600, 1200, "http://p") for i in range(6)],
+    ]
+    ranked = f.rank(cands, "hero", None, limit=10)
+    assert len(ranked) == 6
+    assert all("instagram" not in c.image_url and "alamy" not in c.image_url for c in ranked)
+
+    run = Run.objects.create(workflow="t")
+    env.cands = cands
+    env.bad_urls = {"http://i/0.jpg"}
+    rep = f.find_one(need(), run_id=run.id, root=env.root, max_candidates=4)
+    assert rep["status"] == "ok" and rep["downloaded"] == 4
+
+
+def test_fetch_image_bytes_wraps_httpx_errors():
+    from apps.workflows.assets import fetch_image_bytes
+
+    with pytest.raises(AssetError, match="network error:"):
+        fetch_image_bytes("http://127.0.0.1:1/x.png", allow_private=True)

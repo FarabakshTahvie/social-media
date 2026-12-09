@@ -1,0 +1,90 @@
+{% load panel_extras %}
+<div id="network-card" class="space-y-4">
+  {% if error %}
+  <div class="alert alert-error text-sm"><span>{{ error }}</span></div>
+  {% endif %}
+
+  <div class="surface p-4">
+    <h2 class="text-base font-semibold mb-3">حالت شبکه‌ی رندر</h2>
+    <form class="flex flex-wrap items-center gap-4"
+          hx-post="{% url 'panel-network-action' 'mode' %}"
+          hx-target="#network-card" hx-swap="outerHTML">
+      {% for val, label in modes %}
+      <label class="flex items-center gap-2 cursor-pointer text-sm">
+        <input type="radio" name="mode" value="{{ val }}" class="radio radio-sm"
+               {% if mode == val %}checked{% endif %}
+               onchange="this.form.requestSubmit()">
+        <span>{{ label }}</span>
+      </label>
+      {% endfor %}
+    </form>
+    {% if mode == "open" %}
+    <div class="alert alert-error text-xs mt-3">
+      <span>هر میزبان عمومی از رندر قابل‌دسترس می‌شود؛ تصویر همچنان فقط محلی است.</span>
+    </div>
+    {% endif %}
+    <p class="text-xs text-3 mt-2">آدرس‌های خصوصی و محلی همیشه در سیاست رندر مسدود می‌مانند.</p>
+  </div>
+
+  <div class="surface p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h2 class="text-base font-semibold">دامنه‌های CDN مجاز</h2>
+      <button type="button" class="btn btn-xs btn-outline"
+              hx-post="{% url 'panel-network-action' 'clear_cache' %}"
+              hx-target="#network-card" hx-swap="outerHTML"
+              hx-confirm="کش فایل‌های CDN پاک شود؟">
+        پاک‌کردن کش CDN
+      </button>
+    </div>
+
+    {% if using_defaults %}
+    <p class="text-xs text-3 mb-3">هنوز ردیفی در دیتابیس ثبت نشده؛ مقدارهای پیش‌فرض تنظیمات فعال‌اند: <span class="ltr mono">{{ default_hosts|join:", " }}</span></p>
+    {% endif %}
+
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead>
+          <tr><th>دامنه</th><th>یادداشت</th><th>وضعیت</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for c in cdns %}
+          <tr>
+            <td class="ltr mono text-sm">{{ c.host }}</td>
+            <td class="text-sm text-2">{{ c.note|default:"—" }}</td>
+            <td>
+              <form hx-post="{% url 'panel-network-action' 'toggle' %}"
+                    hx-target="#network-card" hx-swap="outerHTML">
+                <input type="hidden" name="id" value="{{ c.pk }}">
+                <input type="checkbox" class="toggle toggle-sm"
+                       {% if c.is_active %}checked{% endif %}
+                       onchange="this.form.requestSubmit()">
+              </form>
+            </td>
+            <td class="text-end">
+              <button type="button" class="btn btn-xs btn-ghost text-error"
+                      hx-post="{% url 'panel-network-action' 'delete' %}"
+                      hx-vals='{"id": {{ c.pk }}}'
+                      hx-target="#network-card" hx-swap="outerHTML"
+                      hx-confirm="این دامنه حذف شود؟">
+                حذف
+              </button>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="text-sm text-3">دامنه‌ای ثبت نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <form class="mt-4 flex flex-wrap items-center gap-2"
+          hx-post="{% url 'panel-network-action' 'add' %}"
+          hx-target="#network-card" hx-swap="outerHTML">
+      <input type="text" name="host" placeholder="cdn.example.com"
+             class="input input-sm input-bordered ltr mono w-64" required>
+      <input type="text" name="note" placeholder="یادداشت (اختیاری)"
+             class="input input-sm input-bordered w-64">
+      <button class="btn btn-sm btn-primary">افزودن دامنه</button>
+    </form>
+  </div>
+</div>

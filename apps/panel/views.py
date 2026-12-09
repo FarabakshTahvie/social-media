@@ -2,6 +2,7 @@ import io
 import json
 import mimetypes
 import re
+import shutil
 import zipfile
 
 from django.conf import settings
@@ -29,13 +30,16 @@ from apps.panel.forms import ApiKeyForm, ServiceKeyForm, StepForm
 from apps.panel.htmx import toast
 from apps.panel.models import ChatMessage, ChatThread
 from apps.panel.usage import summarize
+from apps.services import seed as services_seed
 from apps.services.keytest import test_service_key
-from apps.services.models import ServiceKey
+from apps.services.models import ServiceConfig, ServiceKey
 from apps.workflows import assets as workflow_assets
-from apps.workflows import orchestrator_chat, runner, skill_runtime, skills, uploads
+from apps.workflows import orchestrator_chat, render_config, runner, skill_runtime, skills, uploads
 from apps.workflows.agent_loop import Ctx
 from apps.workflows.contracts import ScenarioPackage
 from apps.workflows.models import (
+    RenderCDN,
+    RenderSettings,
     Run,
     RunEvent,
     RunMessage,
@@ -300,15 +304,25 @@ def _service_groups():
     by_svc: dict[str, list[ServiceKey]] = {s: [] for s, _ in ServiceKey.Service.choices}
     for k in ServiceKey.objects.all():
         by_svc.setdefault(k.service, []).append(k)
-    return [
-        {
-            "service": svc,
-            "label": "Tavily (جستجوی وب)" if svc == "tavily" else "Firecrawl (تصویر و خواندن صفحه)",
-            "keys": by_svc.get(svc, []),
-            "form": ServiceKeyForm(initial={"service": svc}),
-        }
-        for svc, _ in ServiceKey.Service.choices
-    ]
+    configs = {c.slug: c for c in ServiceConfig.objects.all()}
+    defaults = {d["slug"]: d for d in services_seed.SERVICES}
+    out = []
+    for svc, _ in ServiceKey.Service.choices:
+        cfg = configs.get(svc)
+        if cfg is None and svc in defaults:
+            cfg = ServiceConfig(slug=svc, name=defaults[svc]["name"], base_url="")
+        out.append(
+            {
+                "service": svc,
+                "label": "Tavily (جستجوی وب)"
+                if svc == "tavily"
+                else "Firecrawl (تصویر و خواندن صفحه)",
+                "config": cfg,
+                "keys": by_svc.get(svc, []),
+                "form": ServiceKeyForm(initial={"service": svc}),
+            }
+        )
+    return out
 
 
 @staff
@@ -344,6 +358,24 @@ def provider_base_url(request, pk):
         },
     )
     return toast(resp, "آدرس API ذخیره شد", "success")
+
+
+@staff
+@require_POST
+def service_base_url(request, slug):
+    defaults = {d["slug"]: d for d in services_seed.SERVICES}
+    if slug not in defaults and not ServiceConfig.objects.filter(slug=slug).exists():
+        raise Http404
+    cfg, _ = ServiceConfig.objects.get_or_create(
+        slug=slug,
+        defaults={"name": defaults.get(slug, {}).get("name", slug), "base_url": ""},
+    )
+    url = request.POST.get("base_url", "").strip()
+    if url and not re.fullmatch(r"https?://[^\s]+", url):
+        return toast(HttpResponse(status=422), "آدرس باید با http:// یا https:// شروع شود", "error")
+    cfg.base_url = url
+    cfg.save(update_fields=["base_url"])
+    return toast(HttpResponse(status=204), "آدرس سرویس ذخیره شد", "success")
 
 
 @staff
@@ -1344,3 +1376,52 @@ def skill_file(request, slug, number, path):
         "default-src 'none'; style-src 'unsafe-inline'; sandbox"  # an SVG opened directly runs nothing
     )
     return resp
+
+
+# ---------------------------------------------------------------------- network & CDN
+def _network_ctx(error: str = "") -> dict:
+    mode, hosts = render_config.get_policy()
+    st = RenderSettings.objects.filter(pk=1).first()
+    current_mode = st.mode if st else mode
+    cdns = list(RenderCDN.objects.all())
+    return {
+        "page": "network",
+        "mode": current_mode,
+        "modes": RenderSettings.MODES,
+        "cdns": cdns,
+        "using_defaults": not cdns,
+        "default_hosts": hosts if not cdns else (),
+        "error": error,
+    }
+
+
+@staff
+def network(request):
+    return render(request, "panel/network.html", _network_ctx())
+
+
+@staff
+@require_POST
+def network_action(request, action):
+    p, error = request.POST, ""
+    if action == "mode" and p.get("mode") in dict(RenderSettings.MODES):
+        RenderSettings.objects.update_or_create(pk=1, defaults={"mode": p["mode"]})
+    elif action == "add":
+        try:
+            RenderCDN.objects.get_or_create(
+                host=render_config.clean_host(p.get("host", "")),
+                defaults={"note": p.get("note", "")[:200]},
+            )
+        except ValueError as exc:
+            error = str(exc)
+    elif action == "toggle":
+        c = get_object_or_404(RenderCDN, pk=p.get("id"))
+        c.is_active = not c.is_active
+        c.save(update_fields=["is_active"])
+    elif action == "delete":
+        get_object_or_404(RenderCDN, pk=p.get("id")).delete()
+    elif action == "clear_cache":
+        shutil.rmtree(settings.RENDER_CACHE_DIR, ignore_errors=True)
+    else:
+        raise Http404
+    return render(request, "panel/_network.html", _network_ctx(error=error))

@@ -37,7 +37,7 @@ tests/
 ```
 
 ## قوانین سخت (نقض هرکدام باگ است)
-1. **هر تماس LLM فقط از `apps.llm.router.generate`** (یا `generate_model` / `run_agent` که از آن استفاده می‌کنند). مستقیم `openai` یا `genai` را در کد برنامه صدا نزن (به‌جز آداپترها و `keytest`).
+1. **هر تماس LLM فقط از `apps.llm.router.generate`** (یا `generate_model` / `run_agent` که از آن استفاده می‌کنند). مستقیم `openai` یا `genai` را در کد برنامه صدا نزن (به‌جز آداپترها و `keytest`). Chromium فقط روی ترد `render-worker` و بدون ORM.
 2. **کلید API هرگز** در لاگ، `RunEvent`، `LLMCall.request`، پاسخ API، پیام خطا، prompt یا قالب نیاید. روی فیلد `secret` فیلتر SQL نزن (Fernet غیرقطعی است). در UI فقط `masked`.
 3. **فایل فقط از `Workspace`** و ابزارهای `fs_*`. مسیر مطلق و `..` ممنوع. نوشتن فقط داخل scope هر ایجنت.
 4. **تصویر فقط با `asset_id` جابه‌جا می‌شود.** بایت و base64 تصویر نباید در state گراف، `RunEvent`، یا تاریخچه‌ی پیام‌ها بماند (فقط درون یک تماس vision).
@@ -46,7 +46,7 @@ tests/
 7. همه‌چیز **sync** است (نودهای LangGraph هم). async اضافه نکن مگر فاز بگوید.
 8. خروجی ساختاریافته‌ی LLM فقط با `generate_model` (JSON + validate + repair) تا روی همه‌ی providerها کار کند.
 9. قالب‌های پنل: متن مدل را فقط به‌صورت متن (auto-escape) در `[data-md]` بگذار؛ `|safe` روی داده‌ی مدل/کاربر ممنوع.
-10. **رندر:** CDN فقط از `RENDER_ALLOWED_HOSTS` با نسخه‌ی pin‌شده (هرگز `latest`)؛ تصویر در اسلاید **فقط محلی** (`assets/img_*.jpg`)؛ هر درخواست رندر از `render_policy.decide()` می‌گذرد. آدرس خصوصی/loopback همیشه بسته است.
+10. **رندر:** CDN و حالت شبکه فقط از `render_config.get_policy()` (نسخه‌ی pin‌شده، هرگز `latest`)؛ تصویر در اسلاید **فقط محلی** (`assets/img_*.jpg`)؛ هر درخواست رندر از `render_policy.decide()` می‌گذرد. آدرس خصوصی/loopback همیشه بسته است.
 11. **Orchestrator ویرایش نمی‌کند**؛ می‌بیند (`slide_card`/`view_slide`) و `delegate_edit` می‌دهد. تصمیم درباره‌ی یک اسلاید بدون دیدنش ممنوع است.
 12. **Builderها یک `DesignSpec` مشترک دارند** (`slide-kit/design.css`)؛ رنگ/فونت جدید نسازند. اسلایدی که رندر شده ولی مشکل دارد `needs_attention` است، نه ok.
 13. **اسکیل:** نسخه‌ی تاییدشده تغییرناپذیر است؛ هر تغییر یک نسخه‌ی draft جدید و تایید کاربر. ساخت اسکیل فقط با `SkillInterview` معتبر (مصاحبه‌ی قبلی). SVG لوگو همیشه `sanitize_svg`.

@@ -1,8 +1,12 @@
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.llm import seed
 from apps.llm.models import LLMModel, Profile, ProfileStep, Provider
+from apps.services import seed as services_seed
+from apps.services.models import ServiceConfig
+from apps.workflows.models import RenderCDN, RenderSettings
 
 
 class Command(BaseCommand):
@@ -47,6 +51,13 @@ class Command(BaseCommand):
                         model=LLMModel.objects.get(slug=ms),
                         effort=effort,
                     )
+        for d in services_seed.SERVICES:
+            d = dict(d)
+            slug = d.pop("slug")
+            ServiceConfig.objects.get_or_create(slug=slug, defaults=d)
+        RenderSettings.objects.get_or_create(pk=1, defaults={"mode": settings.RENDER_NETWORK})
+        for host in settings.RENDER_ALLOWED_HOSTS:
+            RenderCDN.objects.get_or_create(host=host)
         self.stdout.write(
             self.style.SUCCESS(
                 f"providers={Provider.objects.count()} models={LLMModel.objects.count()} "

@@ -1,6 +1,11 @@
 from django.contrib import admin
 
-from apps.services.models import ServiceKey
+from apps.services.models import ServiceConfig, ServiceKey
+
+
+@admin.register(ServiceConfig)
+class ServiceConfigAdmin(admin.ModelAdmin):
+    list_display = ("slug", "name", "base_url")
 
 
 @admin.register(ServiceKey)

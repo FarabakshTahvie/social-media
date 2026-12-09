@@ -13,7 +13,22 @@
 <h2 class="mt-6 mb-3 text-base font-semibold">کلیدهای سرویس‌ها (Tavily و Firecrawl)</h2>
 {% for sg in service_groups %}
 <div class="surface mb-4 p-4">
-  <h3 class="mb-3 text-sm font-semibold">{{ sg.label }}</h3>
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+    <h3 class="text-sm font-semibold">{{ sg.label }}</h3>
+    {% if sg.config %}
+    <form class="flex flex-wrap items-center gap-2"
+          hx-post="{% url 'panel-service-url' sg.service %}"
+          hx-swap="none">
+      <input type="url" name="base_url" value="{{ sg.config.base_url }}"
+             placeholder="https://api.example.com"
+             class="input input-xs input-bordered ltr w-64">
+      <button class="btn btn-xs">ذخیره‌ی آدرس</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if sg.service == "firecrawl" %}
+  <p class="text-xs text-3 mb-3">برای Firecrawl ترجیحاً آدرس ریشه‌ی ساب‌دامین بگذار (مثلاً <span class="ltr mono">https://fc.gw.example</span>)، چون مسیر پیشوندی ممکن است توسط SDK حذف شود.</p>
+  {% endif %}
   <div class="overflow-x-auto">
     <table class="table">
       <thead><tr><th>برچسب</th><th>کلید</th><th>وضعیت</th><th>اولویت</th><th>آخرین استفاده</th><th></th></tr></thead>

@@ -25,7 +25,7 @@ from langgraph.types import Command, Send, interrupt
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from apps.llm.structured import StructuredOutputError, generate_model
-from apps.workflows import render, runner, skill_runtime, skills
+from apps.workflows import render, render_config, runner, skill_runtime, skills
 from apps.workflows.events import emit
 from apps.workflows.models import Asset, Upload
 from apps.workflows.registry import register
@@ -168,11 +168,12 @@ def verify_draft(
         html = skills.render_text(draft.template_html, draft.data, asset_map)
     except Exception as exc:  # noqa: BLE001  (template syntax errors etc. go back to the LLM)
         return 1.0, [f"template error: {type(exc).__name__}: {str(exc)[:200]}"]
+    mode, allowed_hosts = render_config.get_policy()
     problems += lint_slide(
         html,
         set(item["assets"].values()),
-        allowed_hosts=settings.RENDER_ALLOWED_HOSTS,
-        network=settings.RENDER_NETWORK,
+        allowed_hosts=allowed_hosts,
+        network=mode,
     )
     rel = f"slides/_verify/{item['scene']}.html"
     ws.write(rel, html, overwrite=True)

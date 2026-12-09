@@ -48,24 +48,27 @@ def check_public_url(url: str, *, allow_private: bool = False) -> None:
 
 def fetch_image_bytes(url: str, *, allow_private: bool = False) -> bytes:
     headers = {"User-Agent": "Mozilla/5.0 (compatible; slidegen/1.0)", "Accept": "image/*"}
-    with httpx.Client(timeout=20, follow_redirects=False, headers=headers) as client:
-        for _ in range(4):  # follow up to 3 redirects, re-validating every hop
-            check_public_url(url, allow_private=allow_private)
-            with client.stream("GET", url) as r:
-                if r.is_redirect:
-                    url = urljoin(url, r.headers["location"])
-                    continue
-                if r.status_code != 200:
-                    raise AssetError(f"download failed: HTTP {r.status_code}")
-                ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
-                if ctype not in ALLOWED_MIME:
-                    raise AssetError(f"not an image (content-type {ctype or 'unknown'})")
-                buf = io.BytesIO()
-                for chunk in r.iter_bytes():
-                    buf.write(chunk)
-                    if buf.tell() > MAX_BYTES:
-                        raise AssetError("image too large")
-                return buf.getvalue()
+    try:
+        with httpx.Client(timeout=20, follow_redirects=False, headers=headers) as client:
+            for _ in range(4):  # follow up to 3 redirects, re-validating every hop
+                check_public_url(url, allow_private=allow_private)
+                with client.stream("GET", url) as r:
+                    if r.is_redirect:
+                        url = urljoin(url, r.headers["location"])
+                        continue
+                    if r.status_code != 200:
+                        raise AssetError(f"download failed: HTTP {r.status_code}")
+                    ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
+                    if ctype not in ALLOWED_MIME:
+                        raise AssetError(f"not an image (content-type {ctype or 'unknown'})")
+                    buf = io.BytesIO()
+                    for chunk in r.iter_bytes():
+                        buf.write(chunk)
+                        if buf.tell() > MAX_BYTES:
+                            raise AssetError("image too large")
+                    return buf.getvalue()
+    except (httpx.HTTPError, OSError) as exc:
+        raise AssetError(f"network error: {type(exc).__name__}") from exc
     raise AssetError("too many redirects")
 
 

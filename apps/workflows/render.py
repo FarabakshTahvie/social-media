@@ -1,7 +1,9 @@
-"""HTML slide -> PNG with Playwright/Chromium. Network policy: see render_policy.py."""
+"""HTML slide -> PNG. Chromium lives on ONE dedicated thread (never touches the ORM)."""
 
 import hashlib
+import queue
 import threading
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -9,10 +11,6 @@ from django.conf import settings
 from playwright.sync_api import sync_playwright
 
 from apps.workflows.render_policy import RequestCache, decide
-
-_lock = threading.Lock()  # one Chromium, serialised renders: simple and enough for one user
-_pw = None
-_browser = None
 
 CHECK_JS = """
 () => {
@@ -49,12 +47,54 @@ class RenderReport:
     blocked_requests: list[str] = field(default_factory=list)
 
 
-def _get_browser():
-    global _pw, _browser
-    if _browser is None:
-        _pw = sync_playwright().start()
-        _browser = _pw.chromium.launch()
-    return _browser
+class BrowserWorker:
+    """Runs callables fn(browser) one at a time on a dedicated daemon thread."""
+
+    def __init__(self, launch=None):
+        self._launch = launch or self._default_launch
+        self._q: queue.Queue = queue.Queue()
+        self._thread: threading.Thread | None = None
+        self._guard = threading.Lock()
+
+    @staticmethod
+    def _default_launch():
+        pw = sync_playwright().start()
+        return pw, pw.chromium.launch()
+
+    def _ensure(self):
+        with self._guard:
+            if not (self._thread and self._thread.is_alive()):
+                self._thread = threading.Thread(
+                    target=self._loop, name="render-worker", daemon=True
+                )
+                self._thread.start()
+
+    def _loop(self):
+        pw = browser = None
+        while True:
+            fn, fut = self._q.get()
+            if not fut.set_running_or_notify_cancel():
+                continue
+            try:
+                if browser is None or not browser.is_connected():
+                    if pw is not None:
+                        try:
+                            pw.stop()
+                        except Exception:  # noqa: BLE001
+                            pass
+                    pw, browser = self._launch()
+                fut.set_result(fn(browser))
+            except BaseException as exc:  # noqa: BLE001  (the worker must survive any job)
+                fut.set_exception(exc)
+
+    def run(self, fn, timeout: float = 180):
+        self._ensure()
+        fut: Future = Future()
+        self._q.put((fn, fut))
+        return fut.result(timeout=timeout)
+
+
+_worker = BrowserWorker()
 
 
 def render_html(
@@ -69,45 +109,58 @@ def render_html(
     allowed_hosts=None,
     cache: RequestCache | None = None,
 ) -> RenderReport:
+    from apps.workflows.render_config import get_policy  # ORM only here on the caller thread
+
     root = Path(workspace_root).resolve()
     html_path = (root / html_rel).resolve()
-    mode = mode or settings.RENDER_NETWORK
-    hosts = allowed_hosts if allowed_hosts is not None else settings.RENDER_ALLOWED_HOSTS
+    if mode is None or allowed_hosts is None:
+        p_mode, p_hosts = get_policy()
+        mode = mode or p_mode
+        allowed_hosts = allowed_hosts if allowed_hosts is not None else p_hosts
     cache = cache or RequestCache(settings.RENDER_CACHE_DIR)
     blocked: list[str] = []
 
-    def guard(route):
-        req = route.request
-        d = decide(req.url, req.resource_type, root=root, mode=mode, allowed_hosts=hosts)
-        if not d.allow:
-            blocked.append(f"{req.url[:150]} ({d.reason})")
-            return route.abort()
-        if not d.remote:
-            return route.continue_()
-        hit = cache.get(req.url)
-        if hit:
-            return route.fulfill(
-                status=hit["status"],
-                body=hit["body"],
-                headers={"content-type": hit["content_type"], "access-control-allow-origin": "*"},
+    def job(browser):
+        def guard(route):
+            req = route.request
+            d = decide(
+                req.url, req.resource_type, root=root, mode=mode, allowed_hosts=allowed_hosts
             )
-        try:
-            resp = route.fetch(timeout=15_000)
-            final = decide(resp.url, req.resource_type, root=root, mode=mode, allowed_hosts=hosts)
-            if not final.allow:  # a redirect must not escape the policy
-                blocked.append(f"{resp.url[:150]} (redirect: {final.reason})")
+            if not d.allow:
+                blocked.append(f"{req.url[:150]} ({d.reason})")
                 return route.abort()
-            body = resp.body()
-        except Exception as exc:  # noqa: BLE001
-            blocked.append(f"{req.url[:150]} (fetch failed: {str(exc)[:80]})")
-            return route.abort()
-        cache.put(req.url, resp.status, resp.headers.get("content-type", ""), body)
-        return route.fulfill(
-            response=resp, body=body, headers={**resp.headers, "access-control-allow-origin": "*"}
-        )
+            if not d.remote:
+                return route.continue_()
+            hit = cache.get(req.url)
+            if hit:
+                return route.fulfill(
+                    status=hit["status"],
+                    body=hit["body"],
+                    headers={
+                        "content-type": hit["content_type"],
+                        "access-control-allow-origin": "*",
+                    },
+                )
+            try:
+                resp = route.fetch(timeout=15_000)
+                final = decide(
+                    resp.url, req.resource_type, root=root, mode=mode, allowed_hosts=allowed_hosts
+                )
+                if not final.allow:  # a redirect must not escape the policy
+                    blocked.append(f"{resp.url[:150]} (redirect: {final.reason})")
+                    return route.abort()
+                body = resp.body()
+            except Exception as exc:  # noqa: BLE001
+                blocked.append(f"{req.url[:150]} (fetch failed: {str(exc)[:80]})")
+                return route.abort()
+            cache.put(req.url, resp.status, resp.headers.get("content-type", ""), body)
+            return route.fulfill(
+                response=resp,
+                body=body,
+                headers={**resp.headers, "access-control-allow-origin": "*"},
+            )
 
-    with _lock:
-        ctx = _get_browser().new_context(
+        ctx = browser.new_context(
             viewport={"width": width, "height": height},
             device_scale_factor=scale,
             java_script_enabled=True,
@@ -129,13 +182,15 @@ def render_html(
             )
         finally:
             ctx.close()
-    data = out.read_bytes()
-    return RenderReport(
-        out_rel,
-        int(width * scale),
-        int(height * scale),
-        len(data),
-        hashlib.sha256(data).hexdigest(),
-        issues,
-        blocked,
-    )
+        data = out.read_bytes()
+        return RenderReport(
+            out_rel,
+            int(width * scale),
+            int(height * scale),
+            len(data),
+            hashlib.sha256(data).hexdigest(),
+            issues,
+            blocked,
+        )
+
+    return _worker.run(job)

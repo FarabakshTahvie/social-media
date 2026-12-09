@@ -5,13 +5,13 @@ import json
 import shutil
 from pathlib import Path
 
-from django.conf import settings
 from PIL import Image
 from pydantic import BaseModel, Field
 
 from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec
 from apps.workflows.events import emit
 from apps.workflows.models import Asset
+from apps.workflows.render_config import get_policy
 from apps.workflows.slide_lint import lint_slide
 from apps.workflows.tools_fs import FS_TOOLS
 
@@ -83,9 +83,8 @@ def _canvas(ctx: Ctx) -> dict:
 def _lint_path(ctx: Ctx, rel: str) -> list[str]:
     html = (ctx.workspace.root / rel).read_text(encoding="utf-8")
     known = set(Asset.objects.filter(run_id=ctx.run_id).values_list("path", flat=True))
-    return lint_slide(
-        html, known, allowed_hosts=settings.RENDER_ALLOWED_HOSTS, network=settings.RENDER_NETWORK
-    )
+    mode, allowed_hosts = get_policy()
+    return lint_slide(html, known, allowed_hosts=allowed_hosts, network=mode)
 
 
 def with_lint(spec: ToolSpec) -> ToolSpec:

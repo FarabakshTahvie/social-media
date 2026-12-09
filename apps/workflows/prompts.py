@@ -21,17 +21,13 @@ separate builder, so the design is the only thing that keeps the deck consistent
 
 
 def builder_prompt() -> str:
-    from django.conf import settings
+    from apps.workflows.render_config import get_policy
 
-    mode = settings.RENDER_NETWORK
+    mode, allowed_hosts = get_policy()
     if mode == "offline":
         net = "No network: use only local files (slide-kit/base.css, assets/)."
     else:
-        hosts = (
-            ", ".join(settings.RENDER_ALLOWED_HOSTS)
-            if mode == "allowlist"
-            else "any public https host"
-        )
+        hosts = ", ".join(allowed_hosts) if mode == "allowlist" else "any public https host"
         net = (
             f"You MAY load CSS, JS libraries and web fonts from these https CDNs: {hosts}. Pin an exact "
             "version (cdn.jsdelivr.net/npm/pkg@1.2.3/...), never latest. Scripts run while rendering: "

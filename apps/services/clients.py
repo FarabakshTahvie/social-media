@@ -1,5 +1,7 @@
 """Thin wrappers around Tavily and Firecrawl. Key rotation lives in with_service_key()."""
 
+import threading
+import time
 from dataclasses import dataclass
 
 from firecrawl import Firecrawl
@@ -7,7 +9,21 @@ from firecrawl.v2.utils import error_handler as fe
 from tavily import TavilyClient
 from tavily import errors as te
 
+from apps.services import config
 from apps.services.keys import ServiceError, with_service_key
+
+_FC_LOCK = threading.Lock()
+_FC_LAST = 0.0
+FIRECRAWL_MIN_GAP_S = 0.6
+
+
+def _firecrawl_throttle():
+    global _FC_LAST
+    with _FC_LOCK:
+        wait = _FC_LAST + FIRECRAWL_MIN_GAP_S - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _FC_LAST = time.monotonic()
 
 
 def _firecrawl_error(exc: Exception) -> ServiceError:
@@ -59,7 +75,7 @@ def tavily_search(
     query: str, *, max_results: int = 5, depth: str = "basic", topic: str = "general"
 ) -> list[dict]:
     def call(secret):
-        r = TavilyClient(api_key=secret).search(
+        r = TavilyClient(api_key=secret, api_base_url=config.base_url("tavily")).search(
             query, max_results=max_results, search_depth=depth, topic=topic
         )
         return [
@@ -77,7 +93,10 @@ def tavily_search(
 
 def firecrawl_web_search(query: str, *, limit: int = 5) -> list[dict]:
     def call(secret):
-        r = Firecrawl(api_key=secret).search(query, limit=limit)
+        _firecrawl_throttle()
+        r = Firecrawl(api_key=secret, api_url=config.base_url("firecrawl")).search(
+            query, limit=limit
+        )
         return [
             {
                 "title": getattr(x, "title", "") or "",
@@ -94,7 +113,10 @@ def firecrawl_image_search(query: str, *, limit: int = 8) -> list[ImageCandidate
     """Images come ONLY from Firecrawl (sources=['images']). Add 'imagesize:1920x1080' for HD."""
 
     def call(secret):
-        r = Firecrawl(api_key=secret).search(query, sources=["images"], limit=limit)
+        _firecrawl_throttle()
+        r = Firecrawl(api_key=secret, api_url=config.base_url("firecrawl")).search(
+            query, sources=["images"], limit=limit
+        )
         return [
             ImageCandidate(x.title or "", x.image_url, x.image_width, x.image_height, x.url or "")
             for x in (r.images or [])
@@ -106,7 +128,8 @@ def firecrawl_image_search(query: str, *, limit: int = 8) -> list[ImageCandidate
 
 def firecrawl_scrape_markdown(url: str, *, only_main_content: bool = True) -> str:
     def call(secret):
-        doc = Firecrawl(api_key=secret).scrape(
+        _firecrawl_throttle()
+        doc = Firecrawl(api_key=secret, api_url=config.base_url("firecrawl")).scrape(
             url, formats=["markdown"], only_main_content=only_main_content
         )
         return doc.markdown or ""

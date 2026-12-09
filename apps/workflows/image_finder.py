@@ -16,6 +16,7 @@ import operator
 from functools import wraps
 from pathlib import Path
 from typing import Annotated, Literal, TypedDict
+from urllib.parse import urlparse
 
 from django.db import close_old_connections
 from langgraph.graph import END, START, StateGraph
@@ -23,6 +24,7 @@ from langgraph.types import Send
 from PIL import Image, ImageDraw
 from pydantic import BaseModel, Field
 
+from apps.llm import router
 from apps.llm.errors import AllAttemptsFailed, LLMError
 from apps.llm.structured import StructuredOutputError, generate_model
 from apps.services import clients
@@ -34,6 +36,21 @@ from apps.workflows.registry import register
 
 MIN_SIDE = 600  # px; smaller images look bad on a 1080-wide slide
 TARGET_ASPECT = {"hero": 1.5, "inline": 1.3}
+POOL = 16  # چند کاندیدای رتبه‌بندی‌شده برای دانلود در نظر گرفته می‌شود
+BLOCKED_SUFFIXES = (
+    "lookaside.instagram.com",
+    "lookaside.fbsbx.com",
+    "alamy.com",
+    "alamyimages.com",
+    "shutterstock.com",
+    "gettyimages.com",
+    "istockphoto.com",
+    "dreamstime.com",
+    "123rf.com",
+    "depositphotos.com",
+    "adobestock.com",
+    "stock.adobe.com",
+)
 EXPAND = (
     "You write web image-search queries. Given a visual need, return 2-3 queries: the first "
     "in English (most reliable for image search), the second in the need's own language, "
@@ -78,10 +95,18 @@ def score(c, purpose: str, canvas: dict | None) -> float | None:
     return min(c.width, 2400) / 2400 - 0.6 * abs(math.log(aspect / target_aspect(purpose, canvas)))
 
 
+def blocked(c) -> bool:
+    for u in (c.image_url, c.page_url):
+        host = (urlparse(u or "").hostname or "").lower()
+        if any(host == s or host.endswith("." + s) for s in BLOCKED_SUFFIXES):
+            return True
+    return False
+
+
 def rank(cands: list, purpose: str, canvas: dict | None, limit: int = 4) -> list:
     seen, scored = set(), []
     for c in cands:
-        if c.image_url in seen:
+        if c.image_url in seen or blocked(c):
             continue
         seen.add(c.image_url)
         s = score(c, purpose, canvas)
@@ -202,13 +227,15 @@ def find_one(
     report["queries"] = expand_queries(need, run_id)
     cands, errors = gather(report["queries"])
     report["candidates"], report["problems"] = len(cands), errors
-    ranked = rank(cands, need.purpose, canvas, max_candidates)
+    ranked = rank(cands, need.purpose, canvas, POOL)
     if not ranked:
         report["status"] = "none_found"
         return report
 
     assets = []
     for c in ranked:
+        if len(assets) >= max_candidates:
+            break
         try:
             a = register_image(
                 run_id,
@@ -285,12 +312,27 @@ def _fan(state: FState):
 @_node
 def _find_one(payload: dict, config):
     run_id = config["configurable"]["run_id"]
-    report = find_one(
-        Need.model_validate(payload["need"]),
-        run_id=run_id,
-        root=runner.workspace_root(run_id),
-        canvas=payload["canvas"],
-    )
+    need = Need.model_validate(payload["need"])
+    try:
+        report = find_one(
+            need,
+            run_id=run_id,
+            root=runner.workspace_root(run_id),
+            canvas=payload["canvas"],
+        )
+    except Exception as exc:  # noqa: BLE001
+        report = {
+            "key": need.key,
+            "status": "error",
+            "asset_id": None,
+            "alternates": [],
+            "verified": False,
+            "reason": "",
+            "queries": [],
+            "candidates": 0,
+            "downloaded": 0,
+            "problems": [router.scrub(f"{type(exc).__name__}: {exc}"[:200])],
+        }
     emit(run_id, "find", agent="image_finder", **report)
     return {
         "assets": {report["key"]: [report["asset_id"]] if report["asset_id"] else []},
