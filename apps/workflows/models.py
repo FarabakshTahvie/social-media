@@ -121,12 +121,13 @@ class Upload(models.Model):
         IMAGE = "image"
         LOGO = "logo"  # sanitized SVG
         AUDIO = "audio"
+        DOCUMENT = "document"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     kind = models.CharField(max_length=10, choices=Kind.choices)
     original_name = models.CharField(max_length=200)
     path = models.CharField(max_length=300)  # relative to MEDIA_ROOT
-    mime = models.CharField(max_length=60)
+    mime = models.CharField(max_length=100)
     size_bytes = models.PositiveIntegerField()
     width = models.PositiveIntegerField(null=True, blank=True)
     height = models.PositiveIntegerField(null=True, blank=True)

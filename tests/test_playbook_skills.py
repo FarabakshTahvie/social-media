@@ -124,12 +124,6 @@ def e2e(settings, tmp_path, monkeypatch):
         ],
         "asset_needs": [],
     }
-    brief = {
-        "topic": "تایپوگرافی مدرن",
-        "key_points": ["کنتراست بالا"],
-        "facts": [{"text": "فضای منفی مهم است", "source_url": "http://src"}],
-        "sources": ["http://src"],
-    }
 
     class FakeLLM:
         def __init__(self):
@@ -149,8 +143,6 @@ def e2e(settings, tmp_path, monkeypatch):
                     self.tools_seen[agent] = [t["function"]["name"] for t in tools]
             last = messages[-1]["content"]
             if tools is None:
-                if "ResearchBrief" in last:
-                    return _reply(json.dumps(brief, ensure_ascii=False))
                 if "ScenarioPackage" in last:
                     return _reply(json.dumps(scenario, ensure_ascii=False))
                 if "QueryPlan" in last:
@@ -158,6 +150,8 @@ def e2e(settings, tmp_path, monkeypatch):
                 if "Pick" in last:
                     return _reply(json.dumps({"best": 1, "reason": "ok"}))
                 raise AssertionError(f"unexpected structured call: {last[:80]}")
+            if agent == "orchestrator:plan":
+                return _reply("notes with source http://src")
             if agent == "research":
                 return _reply("notes with source http://src")
             if agent.startswith("builder:"):
@@ -692,7 +686,7 @@ def test_studio_shows_active_playbooks_and_run_new_snapshots_selection(c):
     # User unchecks copy-guide and runs only with unslop
     r = c.post(
         "/panel/new/",
-        {"mode": "topic", "topic": "تست", "skill_present": "1", "skill": ["unslop"]},
+        {"topic": "تست", "skill_present": "1", "skill": ["unslop"]},
         **HX,
     )
     assert r.status_code == 204

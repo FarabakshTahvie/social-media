@@ -30,6 +30,7 @@
 | ۱۷ | کلیدها و مدل‌ها | چک‌لیست راه‌اندازی، تست کلید سرویس‌ها، صفحه‌ی مصرف | [phase-17](phases/phase-17-settings-onboarding.md) |
 | ۱۸ | بازیابی و اسناد | ادامه از چک‌پوینت، پاک‌سازی، e2e، به‌روزرسانی اسناد و `CLAUDE.md` | [phase-18](phases/phase-18-hardening-docs.md) |
 | ۱۹ | رفع باگ‌های اجرا، gateway و CDN | ترد اختصاصی `render-worker`، پایداری `image_finder`/`assets`، `base_url` سرویس‌ها و Gemini، صفحه‌ی `/panel/network/` | [phase-19](phases/phase-19-infra-hotfixes.md) |
+| ۲۰ | Orchestrator اول و ورودی آزاد | نود `plan`، ابزارهای `read_document`/`transcribe_audio`/`web_research`، آپلود سند، بوم `auto` و `snap_canvas`، رویداد `step` | [phase-20](phases/phase-20-orchestrator-first.md) |
 | — | معماری ایجنت‌ها | فایل، ویرایش، رندر، جابه‌جایی تصویر | [architecture-agents](architecture-agents.md) |
 
 ## وضعیت کد مرجع

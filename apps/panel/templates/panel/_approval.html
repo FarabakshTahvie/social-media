@@ -11,7 +11,11 @@
       <div class="flex flex-wrap items-center gap-3 text-xs text-2">
         <span class="font-medium text-base-content">{{ scenario.title }}</span>
         <span class="mono">{{ scenario.language }}</span>
-        <span class="num mono">{{ scenario.canvas.width }}×{{ scenario.canvas.height }}</span>
+        <select name="canvas" class="select select-xs select-bordered mono num" aria-label="ابعاد بوم">
+          {% for key, wh in canvas_presets.items %}
+          <option value="{{ key }}" {% if key == canvas_key %}selected{% endif %}>{{ key }} ({{ wh.0 }}×{{ wh.1 }})</option>
+          {% endfor %}
+        </select>
       </div>
       {% endif %}
     </div>

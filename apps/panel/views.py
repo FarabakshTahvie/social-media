@@ -3,6 +3,7 @@ import json
 import mimetypes
 import re
 import shutil
+import uuid
 import zipfile
 
 from django.conf import settings
@@ -36,7 +37,7 @@ from apps.services.models import ServiceConfig, ServiceKey
 from apps.workflows import assets as workflow_assets
 from apps.workflows import orchestrator_chat, render_config, runner, skill_runtime, skills, uploads
 from apps.workflows.agent_loop import Ctx
-from apps.workflows.contracts import ScenarioPackage
+from apps.workflows.contracts import CANVAS_PRESETS, ScenarioPackage
 from apps.workflows.models import (
     RenderCDN,
     RenderSettings,
@@ -548,12 +549,6 @@ def usage_table(request):
 
 
 # ----------------------------------------------------------------------- studio & runs
-CANVAS = {
-    "4:5": (1080, 1350),
-    "1:1": (1080, 1080),
-    "9:16": (1080, 1920),
-    "16:9": (1920, 1080),
-}
 BUDGETS = {"": None, "300k": 300_000, "1m": 1_000_000, "3m": 3_000_000}
 
 STAGES = [
@@ -568,6 +563,7 @@ STAGES = [
 ACTIVE_AFTER = {
     None: 0,
     "init": 1,
+    "plan": 2,
     "research": 2,
     "from_source": 2,
     "scenario": 3,
@@ -656,69 +652,49 @@ def studio(request):
     )
 
 
+def _uuid_or_none(v):
+    try:
+        return str(uuid.UUID(str(v)))
+    except ValueError:
+        return None
+
+
 @staff
 @require_POST
 def run_new(request):
     p = request.POST
-    mode = p.get("mode", "topic")
     topic = p.get("topic", "").strip()
+    ids = [u for u in (_uuid_or_none(x) for x in p.getlist("attach")) if u]
+    by_id = {str(u.pk): u for u in Upload.objects.filter(pk__in=ids)}
+    ups = [by_id[i] for i in ids if i in by_id]
     err = None
-    w, h = CANVAS.get(p.get("canvas", "4:5"), CANVAS["4:5"])
-    data: dict = {"canvas": {"width": w, "height": h}}
-    if mode == "topic" and not topic:
-        err = "موضوع را بنویس"
-    elif mode == "text":
-        text = p.get("text", "").strip()
-        if not text:
-            err = "متن یا ترنسکریپت را بنویس"
-        elif len(text.encode("utf-8")) > 200_000:
-            err = "متن بیشتر از ۲۰۰ کیلوبایت است؛ فایل صوتی یا بخشی از متن را بده"
-        else:
-            data["source"] = {"kind": "text", "text": text, "language": "fa"}
-    elif mode == "audio":
-        aid = p.get("audio") or ""
-        valid_audio = False
-        if aid:
-            try:
-                valid_audio = Upload.objects.filter(pk=aid, kind=Upload.Kind.AUDIO).exists()
-            except ValueError:
-                valid_audio = False
-        if not valid_audio:
-            err = "فایل صوتی را آپلود کن"
-        else:
-            data["source"] = {"kind": "audio", "upload": aid, "language": "fa"}
-    elif mode != "topic":
-        err = "نوع منبع نامعتبر است"
-    if topic:
-        data["topic"] = topic
-    refs = []
-    for u in p.getlist("ref"):
-        try:
-            up = Upload.objects.filter(pk=u, kind__in=[Upload.Kind.IMAGE, Upload.Kind.LOGO]).first()
-        except ValueError:
-            up = None
-        if up:
-            default_role = "logo" if up.kind == Upload.Kind.LOGO else "photo"
-            role = p.get(f"role-{u}", default_role)
-            if role not in ("logo", "photo"):
-                role = default_role
-            refs.append(
-                {"upload": str(up.pk), "role": role, "name": p.get(f"name-{u}", "").strip()}
-            )
-    if refs:
-        data["refs"] = refs
+    if not topic and not ups:
+        err = "موضوع را بنویس یا فایلی پیوست کن"
+    elif len(topic.encode("utf-8")) > 200_000:
+        err = "متن بیشتر از ۲۰۰ کیلوبایت است؛ آن را به‌صورت فایل پیوست کن"
     if err:
         resp = render(request, "panel/_new_form_error.html", {"error": err})
         resp["HX-Retarget"], resp["HX-Reswap"] = "#new-error", "innerHTML"
         return resp
-    if "skill_present" in p:
-        selected = [s for s in p.getlist("skill") if s]
-        snap = skill_runtime.snapshot(selected)
+    key = p.get("canvas", "auto")
+    data: dict = {"topic": topic, "files": [], "refs": []}
+    if key in CANVAS_PRESETS:
+        w, h = CANVAS_PRESETS[key]
+        data.update(canvas={"width": w, "height": h}, canvas_mode="fixed")
     else:
-        snap = skill_runtime.snapshot(None)
+        data["canvas_mode"] = "auto"
+    for u in ups:
+        item = {"upload": str(u.pk), "name": u.original_name}
+        if u.kind in (Upload.Kind.IMAGE, Upload.Kind.LOGO):
+            data["refs"].append({**item, "role": "logo" if u.kind == Upload.Kind.LOGO else "photo"})
+        else:
+            data["files"].append({**item, "kind": u.kind})
+    snap = skill_runtime.snapshot(
+        [s for s in p.getlist("skill") if s] if "skill_present" in p else None
+    )
     run = Run.objects.create(
         workflow="slides",
-        title=(topic or data.get("source", {}).get("kind", "پروژه"))[:60],
+        title=(topic or (ups[0].original_name if ups else "پروژه"))[:60],
         input=data,
         token_budget=BUDGETS.get(p.get("budget", "")),
         skills=snap,
@@ -740,7 +716,7 @@ def upload_create(request):
     except uploads.UploadError as exc:
         return toast(HttpResponse(status=422), str(exc), "error")
     role = request.POST.get("role", "")
-    field = request.POST.get("field") or ("audio" if up.kind == Upload.Kind.AUDIO else "ref")
+    field = request.POST.get("field") or "attach"
     return render(
         request,
         "panel/_upload_chip.html",
@@ -934,12 +910,13 @@ def _events_ctx(run, after: int):
     }
     for e in events:
         e.llm = calls.get(e.llm_call_id)
-    interrupt, interrupt_json, interrupt_kind, interrupt_images, scenario = (
+    interrupt, interrupt_json, interrupt_kind, interrupt_images, scenario, canvas_key = (
         None,
         "",
         "",
         [],
         None,
+        "4:5",
     )
     if run.status == Run.Status.WAITING:
         interrupt = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
@@ -951,8 +928,12 @@ def _events_ctx(run, after: int):
             needs_by_scene = {n["scene_id"]: n for n in scenario.get("asset_needs", [])}
             for s in scenario.get("scenes", []):
                 s["need"] = needs_by_scene.get(s["id"])
+            c = scenario.get("canvas") or {}
+            cur_wh = (c.get("width"), c.get("height"))
+            canvas_key = next((k for k, wh in CANVAS_PRESETS.items() if wh == cur_wh), "4:5")
         else:
             scenario = None
+            canvas_key = "4:5"
         shown = {
             k: v for k, v in payload.items() if k != "images"
         }  # pictures are shown as pictures
@@ -968,6 +949,8 @@ def _events_ctx(run, after: int):
         "interrupt_kind": interrupt_kind,
         "interrupt_images": interrupt_images,
         "scenario": scenario,
+        "canvas_presets": CANVAS_PRESETS,
+        "canvas_key": canvas_key,
         "messages": run.messages.all(),
         "can_chat": run.status == Run.Status.DONE and "scenario" in (run.output or {}),
         **_telemetry_ctx(run),
@@ -993,6 +976,9 @@ def scenario_from_form(original: dict, post) -> dict:
         s["text"] = post.get(f"text-{s['id']}", s["text"])
         keep.append(s)
     sc["scenes"] = keep
+    if post.get("canvas") in CANVAS_PRESETS:
+        w, h = CANVAS_PRESETS[post["canvas"]]
+        sc["canvas"] = {"width": w, "height": h}
     palette = (sc.get("design") or {}).get("palette") or {}
     for k in palette:
         if post.get(f"pal-{k}"):

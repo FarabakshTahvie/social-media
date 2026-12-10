@@ -23,138 +23,18 @@
 
 ## مدل‌ها
 
-**`apps/panel/models.py`** (`makemigrations panel`)
+`apps/panel/models.py` (`makemigrations panel`): `ChatThread` با `id` UUID، `title` ۲۰۰، `profile` ۶۰ (پیش‌فرض `chat`)، `created_at`، `updated_at` (`auto_now`، `db_index`) و `ordering = ["-updated_at"]`؛ `ChatMessage` با `thread` (CASCADE، `related_name="messages"`)، `role` ۱۰ (`user`/`assistant`)، `content`، `attachments` JSON (uuid آپلودها **به ترتیب**)، `llm_call_id` تهی‌پذیر، `error`، `created_at` و `ordering = ["id"]`.
 
-```python
-import uuid
-
-from django.db import models
-
-
-class ChatThread(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    title = models.CharField(max_length=200, blank=True)
-    profile = models.CharField(max_length=60, default="chat")
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True, db_index=True)
-
-    class Meta:
-        ordering = ["-updated_at"]
-
-
-class ChatMessage(models.Model):
-    thread = models.ForeignKey(ChatThread, on_delete=models.CASCADE, related_name="messages")
-    role = models.CharField(max_length=10)  # user | assistant
-    content = models.TextField(blank=True)
-    attachments = models.JSONField(default=list, blank=True)  # فهرست uuid آپلودها، به ترتیب
-    llm_call_id = models.PositiveIntegerField(null=True, blank=True)
-    error = models.TextField(blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["id"]
-```
-
-**`apps/llm/models.py`** (+ migration `llm`)
-
-```python
-class Provider(models.Model):
-    ...
-    cache_ttl_seconds = models.PositiveIntegerField(
-        default=300, help_text="After this idle time the provider-side prompt cache may be gone."
-    )
-```
-به `ProviderAdmin.list_display` اضافه شود. **`settings.py`:** `CACHE_WARN_MIN_TOKENS = env.int("CACHE_WARN_MIN_TOKENS", default=3000)` و `LAB_PROFILES = ("chat", "vision", "transcript")`.
+`apps/llm/models.py` (+ migration): `Provider.cache_ttl_seconds` (`PositiveIntegerField`، پیش‌فرض ۳۰۰، help_text «After this idle time the provider-side prompt cache may be gone.») و افزودنش به `ProviderAdmin.list_display`. در `settings.py`: `CACHE_WARN_MIN_TOKENS = env.int("CACHE_WARN_MIN_TOKENS", default=3000)` و `LAB_PROFILES = ("chat", "vision", "transcript")`.
 
 ## منطق مشترک
 
-**`apps/panel/chat.py`**
+`apps/panel/chat.py` با `MAX_ATTACHMENTS = 6`:
 
-```python
-import base64
-
-from django.conf import settings
-from django.utils import timezone
-
-from apps.llm.models import LLMCall, Profile
-from apps.workflows.assets import image_data_url
-from apps.workflows.models import Upload
-from apps.workflows.transcript import FORMATS
-
-MAX_ATTACHMENTS = 6
-
-
-def upload_part(u: Upload) -> dict:
-    if u.kind == "audio":
-        fmt = FORMATS[u.abspath().suffix.lower()]
-        return {
-            "type": "input_audio",
-            "input_audio": {
-                "data": base64.b64encode(u.abspath().read_bytes()).decode(),
-                "format": fmt,
-            },
-        }
-    return {"type": "image_url", "image_url": {"url": image_data_url(u.abspath())}}
-
-
-def build_messages(thread) -> list[dict]:
-    out = []
-    for m in thread.messages.all():
-        if m.role == "assistant" and not m.content:
-            continue  # پیام خطا به مدل نمی‌رود
-        if m.role == "user" and m.attachments:
-            by_id = {str(u.pk): u for u in Upload.objects.filter(pk__in=m.attachments)}
-            parts = [{"type": "text", "text": m.content or "(بدون متن)"}]
-            parts += [upload_part(by_id[i]) for i in m.attachments if i in by_id]  # ترتیب ثابت
-            out.append({"role": "user", "content": parts})
-        else:
-            out.append({"role": m.role, "content": m.content})
-    return out
-
-
-def cache_state(scope_id, *, agent: str | None = None) -> dict | None:
-    """وضعیت کش پروایدر برای ادامه‌ی یک گفتگو (آخرین تماس موفق همین scope)."""
-    qs = LLMCall.objects.filter(run_id=scope_id, ok=True)
-    if agent:
-        qs = qs.filter(agent=agent)
-    last = qs.select_related("model__provider").order_by("-id").first()
-    if not last or not last.model:
-        return None
-    ttl = last.model.provider.cache_ttl_seconds
-    age = (timezone.now() - last.created_at).total_seconds()
-    tokens = last.input_tokens + last.output_tokens
-    price = last.model.price_in_per_m
-    return {
-        "age": age,
-        "ttl": ttl,
-        "tokens": tokens,
-        "model": last.model.display_name,
-        "last_at": last.created_at,
-        "stale": age > ttl and tokens >= settings.CACHE_WARN_MIN_TOKENS,
-        "max_usd": (last.input_tokens * price / 1_000_000)
-        if price is not None
-        else None,  # حد بالا: بدون کش
-    }
-
-
-def capability_problem(profile_slug: str, uploads: list[Upload]) -> str | None:
-    """اگر اولین گام فعال پروفایل از نوع پیوست پشتیبانی نکند، fallback بعدی خطا را پنهان نمی‌کند (bad_request = fail)."""
-    if not uploads:
-        return None
-    step = (
-        Profile.objects.get(slug=profile_slug)
-        .steps.select_related("model__provider")
-        .filter(model__is_active=True)
-        .first()
-    )
-    if not step:
-        return "این پروفایل هیچ مدل فعالی ندارد"
-    if any(u.kind in ("image", "logo") for u in uploads) and not step.model.supports_vision:
-        return f"مدل اول این پروفایل ({step.model.display_name}) تصویر را نمی‌فهمد؛ پروفایل vision یا chat را انتخاب کن"
-    if any(u.kind == "audio" for u in uploads) and step.model.provider.kind != "gemini":
-        return "فایل صوتی فعلاً فقط با مدل‌های Gemini پشتیبانی می‌شود (پروفایل transcript)"
-    return None
-```
+- `upload_part(u)`: صدا ← `input_audio` با `data` (base64) و `format` از `FORMATS[ext]`؛ بقیه ← `image_url` با `image_data_url(path)` (نسخه‌ی ثابت هر نوبت).
+- `build_messages(thread)`: پیام `assistant` بدون `content` (خطا) فرستاده نمی‌شود؛ پیام `user` با پیوست ← parts: متن (`content` یا «(بدون متن)») + پیوست‌ها به ترتیب `attachments`؛ آپلود گمشده رد می‌شود.
+- `cache_state(scope_id, agent=None)`: آخرین `LLMCall` با `ok=True` (و `agent`)؛ نبودش `None`؛ خروجی `age`، `ttl`، `tokens = input+output`، `model`، `last_at`، `max_usd = input_tokens * price_in_per_m / 1_000_000` (یا `None`) و `stale = age > ttl and tokens >= CACHE_WARN_MIN_TOKENS`.
+- `capability_problem(profile_slug, uploads)`: بی‌پیوست `None`؛ اولین گام فعال پروفایل؛ نبودش «این پروفایل هیچ مدل فعالی ندارد»؛ تصویر/لوگو با مدل بی‌`supports_vision` ← پیام با `display_name` و پیشنهاد `vision`/`chat`؛ صدا با provider غیر `gemini` ← «فقط Gemini (پروفایل transcript)». لازم است چون `bad_request` در router یعنی «fail» و fallback خطا را پنهان نمی‌کند.
 
 ## نمایش‌ها (`views.py`) و مسیرها
 
@@ -167,153 +47,50 @@ def capability_problem(profile_slug: str, uploads: list[Upload]) -> str | None:
 | `POST /panel/lab/<uuid>/rename/`، `/delete/` | تغییر نام و حذف |
 | `GET /panel/playground/` | ریدایرکت 302 به `/panel/lab/` |
 
-```python
-@staff
-@require_POST
-def lab_send(request, pk):
-    thread = get_object_or_404(ChatThread, pk=pk)
-    text = request.POST.get("message", "").strip()
-    ids = request.POST.getlist("upload")
-    if not text and not ids:
-        return HttpResponse(status=204)
-    order = {i: n for n, i in enumerate(ids)}
-    uploads = sorted(Upload.objects.filter(pk__in=ids), key=lambda u: order[str(u.pk)])
-    used = sum(len(m.attachments) for m in thread.messages.all())
-    if used + len(uploads) > MAX_ATTACHMENTS:
-        return toast(
-            HttpResponse(status=422),
-            f"هر گفتگو حداکثر {MAX_ATTACHMENTS} پیوست دارد؛ گفتگوی تازه شروع کن",
-            "error",
-        )
-    if problem := capability_problem(thread.profile, uploads):
-        return toast(HttpResponse(status=422), problem, "error")
-    if not request.POST.get("confirm_stale"):
-        st = cache_state(thread.pk, agent="lab")
-        if st and st["stale"]:
-            resp = render(
-                request,
-                "panel/_stale_modal.html",
-                {
-                    "st": st,
-                    "post_url": request.path,
-                    "target": "#log",
-                    "swap": "beforeend scroll:bottom",
-                    "new_url": reverse("panel-lab-new"),
-                    "fields": {"message": text, "upload": ids, "confirm_stale": "1"},
-                },
-            )
-            resp["HX-Retarget"], resp["HX-Reswap"] = "#modal-slot", "innerHTML"
-            return resp
-    user_msg = ChatMessage.objects.create(
-        thread=thread, role="user", content=text, attachments=[str(u.pk) for u in uploads]
-    )
-    if not thread.title:
-        thread.title = (text or uploads[0].original_name)[:50]
-        thread.save(update_fields=["title", "updated_at"])
-    try:
-        res = router.generate(thread.profile, build_messages(thread), run_id=thread.pk, agent="lab")
-    except (AllAttemptsFailed, LLMError) as exc:
-        detail = (
-            json.dumps(exc.attempts, ensure_ascii=False)
-            if isinstance(exc, AllAttemptsFailed)
-            else f"{exc.kind}: {exc.message[:300]}"
-        )
-        bot = ChatMessage.objects.create(thread=thread, role="assistant", error=detail)
-    else:
-        bot = ChatMessage.objects.create(
-            thread=thread, role="assistant", content=res.text, llm_call_id=res.call_id
-        )
-    thread.save(update_fields=["updated_at"])
-    return render(
-        request, "panel/_lab_turn.html", {"user": user_msg, "bot": bot, "call": _call(bot)}
-    )
-```
-`BudgetExceeded` در آزمایشگاه رخ نمی‌دهد (شناسه‌ی گفتگو `Run` نیست)؛ هزینه را همان نشانگر نشان می‌دهد.
+`lab_send` (`@staff`، `@require_POST`): متن خالی و بی‌پیوست ← ۲۰۴؛ ترتیب پیوست‌ها با نگاشت `order` از `getlist("upload")`؛ مجموع پیوست‌های پیام‌ها + تازه‌ها > ۶ ← ۴۲۲ با toast «هر گفتگو حداکثر ۶ پیوست دارد؛ گفتگوی تازه شروع کن»؛ سپس `capability_problem` ← ۴۲۲ با toast.
 
-**`_stale_modal.html`** (مشترک بین آزمایشگاه و چت پروژه):
+- بدون `confirm_stale`: `cache_state(thread.pk, agent="lab")`؛ اگر `stale` بود `panel/_stale_modal.html` با `post_url`، `target="#log"`، `swap="beforeend scroll:bottom"`، `new_url=panel-lab-new` و `fields={message, upload, confirm_stale}` رندر و با `HX-Retarget: #modal-slot`/`HX-Reswap: innerHTML` برمی‌گردد؛ مدل صدا نمی‌خورد.
+- سپس پیام کاربر (`attachments` = uuidهای رشته‌ای)؛ `title` خالی از متن یا نام اولین آپلود، بریده به ۵۰.
+- `router.generate(thread.profile, build_messages(thread), run_id=thread.pk, agent="lab")`؛ `AllAttemptsFailed` ← `json.dumps(exc.attempts)` در `error`، `LLMError` ← `"{kind}: {message[:300]}"`؛ در هر دو پیام assistant بدون `content` ذخیره می‌شود و پیام کاربر می‌ماند؛ موفق ← `content` + `llm_call_id=res.call_id`. خروجی `_lab_turn.html` با `user`/`bot`/`call`.
+- `BudgetExceeded` در آزمایشگاه رخ نمی‌دهد (شناسه‌ی گفتگو `Run` نیست)؛ هزینه را همان نشانگر نشان می‌دهد.
 
-```html
-{% load panel_extras humanize %}
-<dialog class="modal modal-open" id="stale-modal">
-  <div class="modal-box">
-    <h3 class="flex items-center gap-2 text-base font-medium">{% icon "clock" %}ادامه‌ی یک گفتگوی قدیمی</h3>
-    <p class="mt-3 text-sm leading-7">
-      آخرین پاسخ این گفتگو <b>{{ st.last_at|timesince }}</b> پیش بوده. کش پرامپت <b>{{ st.model }}</b>
-      معمولاً بعد از حدود <span class="num">{{ st.ttl }}</span> ثانیه بی‌کاری از بین می‌رود.
-      ادامه‌ی همین گفتگو ممکن است کل کانتکست قبلی (حدود <span class="num">{{ st.tokens }}</span> توکن)
-      را دوباره با قیمت کامل ورودی حساب کند{% if st.max_usd is not None %}، تا حدود <span class="num">${{ st.max_usd|floatformat:4 }}</span>{% endif %}.
-    </p>
-    <form class="modal-action" hx-post="{{ post_url }}" hx-target="{{ target }}" hx-swap="{{ swap }}"
-          hx-on::after-request="document.getElementById('stale-modal').remove()">
-      {% for k, v in fields.items %}{% if v|length and v.0|length > 1 and k == "upload" %}{% for i in v %}<input type="hidden" name="upload" value="{{ i }}">{% endfor %}{% else %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
-      <button type="button" class="btn btn-ghost" onclick="document.getElementById('stale-modal').remove()">انصراف</button>
-      {% if new_url %}<button type="button" class="btn" hx-post="{{ new_url }}" hx-vals='{"profile": "{{ profile }}"}'>گفتگوی تازه</button>{% endif %}
-      <button class="btn btn-primary">ادامه با همین گفتگو</button>
-    </form>
-  </div>
-</dialog>
-```
-حلقه‌ی `fields` را ساده‌تر بنویس: برای `upload` لیست `<input name="upload">` بساز و برای بقیه یک hidden؛ منطق بالا فقط طرح است. «گفتگوی تازه» پیام فعلی را در `session["draft"]` می‌گذارد و به گفتگوی جدید می‌رود تا در جعبه‌ی نوشتن پر شود.
+`_stale_modal.html` (مشترک): `<dialog class="modal modal-open" id="stale-modal">` با «آخرین پاسخ … پیش بوده»، `ttl`، `tokens` و در صورت وجود `max_usd` با `floatformat:4`؛ فرم با `hx-post` روی `post_url`/`target`/`swap` و `hx-on::after-request` برای حذف مودال؛ `fields` فیلدهای مخفی‌اند (برای `upload` یک `<input name="upload">` به ازای هر uuid)؛ «انصراف» مودال را حذف می‌کند و «گفتگوی تازه» به `new_url` با `profile` می‌رود و پیام را در `session["draft"]` می‌گذارد تا در جعبه‌ی نوشتن گفتگوی جدید پر شود.
 
-**چت پروژه** (`run_chat` در `views.py`): قبل از ساخت `RunMessage`:
-
-```python
-if not request.POST.get("confirm_stale"):
-    st = cache_state(run.pk, agent="orchestrator")
-    if st and st["stale"]:
-        resp = render(
-            request,
-            "panel/_stale_modal.html",
-            {
-                "st": st,
-                "post_url": request.path,
-                "target": "#chat-slot",
-                "swap": "outerHTML",
-                "fields": {"message": text, "upload": ids, "confirm_stale": "1"},
-            },
-        )
-        resp["HX-Retarget"], resp["HX-Reswap"] = "#modal-slot", "innerHTML"
-        return resp
-```
-(در چت پروژه دکمه‌ی «گفتگوی تازه» نیست.)
+**چت پروژه** (`run_chat`): پیش از ساخت `RunMessage` همان `cache_state(run.pk, agent="orchestrator")` و همان مودال، با `target="#chat-slot"`، `swap="outerHTML"` و بدون «گفتگوی تازه».
 
 ## پیوست در چت پروژه
 
 - `RunMessage.attachments = JSONField(default=list)` (migrate `workflows`).
-- هنگام ارسال: هر `Upload` با `register_upload` به `Asset` تبدیل می‌شود؛ متن پیام به Orchestrator به‌علاوه‌ی یک خط می‌رود: `ATTACHED: img_ab12cd34 (logo, "acme.svg", 512x256)`. تاریخچه همان `RunMessage` است و این خط هنگام ساخت تاریخچه از `attachments` بازسازی می‌شود تا بایت‌به‌بایت ثابت بماند. **هیچ بایت تصویر در تاریخچه نیست** (قاعده‌ی ۴).
-- به `CHAT_TOOLS` اضافه شود: `LOOK_TOOL` و `VIEW_TOOL` (از `tools_media`)، تا Orchestrator با `asset_id` تصویر کاربر را ببیند، و به `delegate_edit` بگوید «`img_ab12cd34` را در اسلاید ۲ بگذار».
-- در `prompts.ORCHESTRATOR_CHAT` یک بند: «پیوست‌های کاربر با `ATTACHED:` می‌آیند؛ قبل از استفاده با look یا view_image نگاهشان کن.»
+- هر `Upload` با `register_upload` به `Asset` تبدیل می‌شود و متن پیام یک خط می‌گیرد: `ATTACHED: img_ab12cd34 (logo, "acme.svg", 512x256)`؛ این خط از `attachments` بازسازی می‌شود تا بایت‌به‌بایت ثابت بماند و **هیچ بایت تصویر در تاریخچه نیست** (قاعده‌ی ۴).
+- `LOOK_TOOL` و `VIEW_TOOL` (از `tools_media`) به `CHAT_TOOLS` تا Orchestrator با `asset_id` تصویر را ببیند و به `delegate_edit` بگوید «`img_ab12cd34` را در اسلاید ۲ بگذار».
+- در `prompts.ORCHESTRATOR_CHAT`: پیوست‌ها با `ATTACHED:` می‌آیند؛ قبل از استفاده با look یا view_image نگاهشان کن.
 
 ## رابط
 
-- **سایدبار تاریخچه** (۲۶۰px): دکمه‌ی «گفتگوی تازه»، فهرست با عنوان، پروفایل (چیپ) و زمان نسبی؛ ردیف فعال با پله‌ی سطح؛ نگه‌داشتن موس: آیکون‌های تغییر نام و حذف (`hx-confirm`).
-- **هدر گفتگو:** انتخاب پروفایل (فقط برای گفتگوی خالی؛ بعد قفل می‌شود)، «نمایش همه‌ی پروفایل‌ها»، نشانگر حجم کانتکست (`~N توکن`، نوار باریک نسبت به `context_window` مدل آخر).
-- **جعبه‌ی نوشتن:** textarea (Enter ارسال، Shift+Enter خط تازه)، دکمه‌ی گیره‌ی کاغذ (`paperclip`) که `POST /panel/uploads/` می‌زند و چیپ‌ها را بالای جعبه می‌گذارد، دکمه‌ی ارسال.
-- **هر پاسخ مدل:** متن، و نوار ریز: مدل، کلید، تلاش، توکن (`num mono`)، تاخیر، «جزئیات».
-- **پیام خطا** با پس‌زمینه‌ی ملایم و دکمه‌ی «جزئیات تلاش‌ها»؛ پیام کاربر باقی می‌ماند.
-- حالت خالی: سه مثال‌نمونه («سلام»، «این تصویر را توصیف کن»، «این صوت را پیاده کن») با توضیح کوتاه اینکه پروفایل چه می‌کند.
+- **سایدبار تاریخچه** (۲۶۰px): «گفتگوی تازه»، فهرست با عنوان، پروفایل (چیپ) و زمان نسبی؛ ردیف فعال با پله‌ی سطح؛ هاور: تغییر نام و حذف (`hx-confirm`).
+- **هدر گفتگو:** انتخاب پروفایل (فقط گفتگوی خالی؛ بعد قفل)، «نمایش همه‌ی پروفایل‌ها»، نشانگر حجم کانتکست (`~N توکن`، نوار نسبت به `context_window` مدل آخر).
+- **جعبه‌ی نوشتن:** textarea (Enter ارسال، Shift+Enter خط تازه)، گیره‌ی کاغذ (`paperclip`) که `POST /panel/uploads/` می‌زند و چیپ‌ها را بالای جعبه می‌گذارد، دکمه‌ی ارسال.
+- **هر پاسخ:** متن + نوار ریز مدل، کلید، تلاش، توکن (`num mono`)، تاخیر، «جزئیات».
+- **پیام خطا** با پس‌زمینه‌ی ملایم و «جزئیات تلاش‌ها»؛ پیام کاربر می‌ماند.
+- حالت خالی: سه مثال («سلام»، «این تصویر را توصیف کن»، «این صوت را پیاده کن») با توضیح کوتاه کارکرد پروفایل.
 
 ## تست‌ها
 
-**`tests/test_lab.py`** (طرح)
+**`tests/test_lab.py`** — تست‌ها:
 
-```python
-def test_thread_history_survives_reload_and_orders_messages(c): ...
-def test_lab_uses_one_key_per_thread_across_turns(c, two_keys): ...      # sticky با run_id=thread.id
-def test_attachment_goes_as_image_part_every_turn_with_identical_bytes(c, fake_adapter):
-    # دو نوبت پشت‌سرهم؛ پیام اول در درخواست دوم عیناً (==) همان data URL قبلی است
-def test_image_to_non_vision_first_step_is_blocked_before_calling(c): ...
-def test_audio_needs_gemini_first_step(c): ...
-def test_attachment_cap_is_six_per_thread(c): ...
-def test_stale_thread_shows_modal_and_does_not_call_the_model(c, fake_adapter, age=1000):
-    # LLMCall.created_at را قدیمی کن؛ بدون confirm_stale → مودال، Adapter صدا نخورده
-def test_confirm_stale_proceeds(c): ...
-def test_small_context_never_warns(c): ...                                # tokens < CACHE_WARN_MIN_TOKENS
-def test_error_turn_is_saved_and_not_sent_to_the_model_next_time(c): ...
-def test_project_chat_has_the_same_modal(c): ...
-def test_project_chat_attachment_becomes_asset_and_history_stays_text(c): ...
-def test_playground_redirects_to_lab(c): ...
-```
+- `test_thread_history_survives_reload_and_orders_messages` — تاریخچه بعد از رفرش، ترتیب `id`.
+- `test_lab_uses_one_key_per_thread_across_turns` (`two_keys`) — چسبندگی با `run_id=thread.id`.
+- `test_attachment_goes_as_image_part_every_turn_with_identical_bytes` — نوبت دوم همان data URL (`==`).
+- `test_image_to_non_vision_first_step_is_blocked_before_calling` — ۴۲۲ پیش از تماس.
+- `test_audio_needs_gemini_first_step` — صدا فقط با گام Gemini.
+- `test_attachment_cap_is_six_per_thread` — سقف ۶.
+- `test_stale_thread_shows_modal_and_does_not_call_the_model` (`age=1000`) — `created_at` قدیمی؛ مودال و بدون تماس آداپتر.
+- `test_confirm_stale_proceeds` — با `confirm_stale` ادامه می‌یابد.
+- `test_small_context_never_warns` — `tokens < CACHE_WARN_MIN_TOKENS`.
+- `test_error_turn_is_saved_and_not_sent_to_the_model_next_time` — خطا ذخیره، به مدل نمی‌رود.
+- `test_project_chat_has_the_same_modal` — همان مودال در چت پروژه.
+- `test_project_chat_attachment_becomes_asset_and_history_stays_text` — `Asset` ساخته می‌شود، تاریخچه متنی می‌ماند.
+- `test_playground_redirects_to_lab` — ۳۰۲ به `/panel/lab/`.
 
 ## معیار پذیرش
 - [ ] تست‌های بالا و کل مجموعه سبز.

@@ -53,245 +53,38 @@
 
 ## وظایف
 
-1. `apps/panel/static/panel/panel.css` و `panel.js` (کد پایین). `STATIC_URL` از قبل هست و finder اپ‌ها فایل را پیدا می‌کند؛ `asgi.py` در حالت DEBUG استاتیک را سرو می‌کند.
+1. `apps/panel/static/panel/panel.css` و `panel.js`. `STATIC_URL` از قبل هست و finder اپ‌ها فایل را پیدا می‌کند؛ `asgi.py` در حالت DEBUG استاتیک را سرو می‌کند.
 2. بازنویسی `base.html` و ساخت `_nav.html`، `_page_header.html`، `_empty.html`، `_status.html`.
 3. `templatetags/panel_extras.py`: تگ `icon` و فیلترهای `status_fa`، `slide_status_fa`.
 4. `apps/panel/htmx.py`: تابع `toast()`.
 5. جایگزینی همه‌ی ایموجی و کاراکترهای پیکان‌مانند در قالب‌های موجود با آیکون (جدول پایین).
 6. تست guard.
 
-## کد مرجع
+## فایل‌های پیاده‌سازی
 
-**`base.html`** (خلاصه‌ی ساختار؛ بقیه‌ی بلوک‌ها مثل قبل)
+**`base.html`** — `lang="fa" dir="rtl"`:
+- `htmx-config`: `204` بی‌swap · `[23]..` swap · `409` swap · `[45]..` بی‌swap با `error`.
+- تم **پیش از** رنگ‌آمیزی: `localStorage["theme"]` یا `prefers-color-scheme` → `documentElement.dataset.theme = "slidegen-" + t` (ضد چشمک).
+- CDNهای pin: وزیرمتن `v33.003` · daisyUI `5.8.0` · highlight.js `11.12.0` (`github.min.css` با id `hl-light`، `github-dark.min.css` با id `hl-dark` و `disabled`) · Tailwind browser `4.3.5` · htmx `2.0.11` · marked `18.2.0` · dompurify `3.4.18` · lucide با نسخه‌ی دقیق (با `npm view lucide version`؛ نه قدیمی‌تر از ۱۴ روز) · `panel/panel.css` از static.
+- `@theme` تیلویند فقط `--font-sans` روی وزیرمتن.
+- ساختار: `body` با `bg-base-200 text-base-content` و `hx-headers` حاوی `X-CSRFToken` · `drawer lg:drawer-open` + `input#nav-toggle` · هدر `navbar lg:hidden` با لیبل `menu` · `main` با `max-w-[1440px] p-4 lg:p-8` · `drawer-side z-30` + لیبل overlay + include `_nav.html` · `#modal-slot` · `#toast-slot` (`toast toast-top toast-start z-50`) · `panel.js` · `scripts`.
+- RTL: اگر daisyUI سایدبار را چپ گذاشت، `[dir=rtl] .drawer-side` را در `panel.css` اصلاح کن.
 
-```html
-{% load static panel_extras %}
-<!doctype html>
-<html lang="fa" dir="rtl">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"409","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
-  <title>{% block title %}Slidegen{% endblock %}</title>
-  <script>
-    // تم پیش از اولین رنگ‌آمیزی، تا چشمک نزند
-    (function () {
-      var t = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-      document.documentElement.dataset.theme = "slidegen-" + t;
-    })();
-  </script>
-  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/daisyui@5.8.0/daisyui.css" rel="stylesheet">
-  <link id="hl-light" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/styles/github.min.css" rel="stylesheet">
-  <link id="hl-dark" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/styles/github-dark.min.css" rel="stylesheet" disabled>
-  <link href="{% static 'panel/panel.css' %}" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
-  <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/marked@18.2.0/lib/marked.umd.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.18/dist/purify.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js"></script>
-  <!-- نسخه را با `npm view lucide version` بگیر؛ قدیمی‌تر از ۱۴ روز و دقیقاً pin‌شده. -->
-  <script src="https://cdn.jsdelivr.net/npm/lucide@PINNED_VERSION/dist/umd/lucide.min.js"></script>
-  <style type="text/tailwindcss">@theme { --font-sans: Vazirmatn, ui-sans-serif, system-ui, sans-serif; }</style>
-</head>
-<body class="min-h-screen bg-base-200 text-base-content" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-  <div class="drawer lg:drawer-open">
-    <input id="nav-toggle" type="checkbox" class="drawer-toggle">
-    <div class="drawer-content flex min-w-0 flex-col">
-      <header class="navbar border-b border-base-300 bg-base-100 lg:hidden">
-        <label for="nav-toggle" class="btn btn-ghost btn-square" aria-label="منو">{% icon "menu" "size-5" %}</label>
-        <span class="font-medium">Slidegen</span>
-      </header>
-      <main class="mx-auto w-full max-w-[1440px] p-4 lg:p-8">{% block content %}{% endblock %}</main>
-    </div>
-    <div class="drawer-side z-30">
-      <label for="nav-toggle" class="drawer-overlay"></label>
-      {% include "panel/_nav.html" %}
-    </div>
-  </div>
-  <div id="modal-slot"></div>
-  <div id="toast-slot" class="toast toast-top toast-start z-50"></div>
-  <script src="{% static 'panel/panel.js' %}"></script>
-  {% block scripts %}{% endblock %}
-</body>
-</html>
-```
-در RTL، `drawer-side` باید در سمت راست (start) بنشیند؛ اگر daisyUI آن را چپ گذاشت، `[dir=rtl] .drawer-side` را در `panel.css` اصلاح کن.
-
-**`_nav.html`**
-
-```html
-{% load panel_extras %}
-<aside class="flex h-full w-60 flex-col gap-1 border-e border-base-300 bg-[var(--sidebar)] p-3">
-  <a href="/panel/" class="mb-3 flex items-center gap-2 px-2 py-2 text-base font-medium">{% icon "layers" "size-5" %}Slidegen</a>
-  <p class="nav-label">استودیو</p>
-  <a class="nav-item {% if page == 'home' %}is-active{% endif %}" href="/panel/">{% icon "plus" %}پروژه‌ی جدید</a>
-  <a class="nav-item {% if page == 'runs' %}is-active{% endif %}" href="/panel/runs/">{% icon "folder-kanban" %}پروژه‌ها</a>
-  <p class="nav-label">ابزار</p>
-  <a class="nav-item {% if page == 'lab' %}is-active{% endif %}" href="/panel/lab/">{% icon "flask-conical" %}آزمایشگاه مدل‌ها</a>
-  <a class="nav-item {% if page == 'skills' %}is-active{% endif %}" href="/panel/skills/">{% icon "book-open" %}اسکیل‌ها</a>
-  <p class="nav-label">تنظیمات</p>
-  <a class="nav-item {% if page == 'keys' %}is-active{% endif %}" href="/panel/keys/">{% icon "key-round" %}کلیدها</a>
-  <a class="nav-item {% if page == 'models' %}is-active{% endif %}" href="/panel/models/">{% icon "sliders-horizontal" %}مدل‌ها و پروفایل‌ها</a>
-  <a class="nav-item {% if page == 'usage' %}is-active{% endif %}" href="/panel/usage/">{% icon "gauge" %}مصرف</a>
-  <div class="mt-auto flex items-center justify-between px-2 pt-3 text-xs text-[var(--text-3)]">
-    <a href="/admin/" class="hover:underline">ادمین</a>
-    <button type="button" class="btn btn-ghost btn-xs btn-square" data-theme-toggle aria-label="تغییر تم">{% icon "sun-moon" "size-4" %}</button>
-  </div>
-</aside>
-```
-ردیف ناوبری ۳۶px، فاصله‌ی ۲px، برچسب بخش ۲۴px بالا و ۸px پایین (قاعده‌ی ناوبری در unslop).
+**`_nav.html`** — `aside` با `w-60`، `border-e`، `bg-[var(--sidebar)]`، `p-3`؛ برند «Slidegen» با `layers`؛ سه گروه `nav-label` (استودیو/ابزار/تنظیمات) و آیتم‌ها به شکل آیکون/کلید `page`/مسیر: `plus`/`home`/`/panel/` · `folder-kanban`/`runs`/`/panel/runs/` · `flask-conical`/`lab`/`/panel/lab/` · `book-open`/`skills`/`/panel/skills/` · `key-round`/`keys`/`/panel/keys/` · `sliders-horizontal`/`models`/`/panel/models/` · `gauge`/`usage`/`/panel/usage/`. برابری `page` → کلاس `is-active`؛ ته سایدبار (`mt-auto`): `/admin/` و دکمه‌ی `data-theme-toggle` با `sun-moon`. ردیف ۳۶px، فاصله ۲px، برچسب بخش ۲۴px بالا و ۸px پایین.
 
 **`panel.css`**
+- دو بلوک `:root[data-theme="slidegen-light"]` و `slidegen-dark`: `color-scheme` + همه‌ی `--color-*` (base-100/200/300/content، primary، secondary، accent، neutral، info، success، warning، error و `-content`ها) با مقادیر جدول توکن‌ها + `--raised`، `--text-2`، `--text-3`، `--sidebar`.
+- `:root`: `--radius-selector: .375rem`، `--radius-field: .5rem`، `--radius-box: .875rem`، `--depth: 0`، `--noise: 0`.
+- ابزارها: `.ltr` · `.num` (`direction: ltr`، `unicode-bidi: isolate`، `tabular-nums`) · `.mono` (پشته‌ی سیستم) · `.text-2`/`.text-3` · `.surface` (`base-100` + border یک‌پیکسلی `base-300` + `--radius-box`) · `.raised` · `.card` (سایه صفر + border).
+- ناوبری: `.nav-label` (padding `24px 8px 8px`، `.75rem`، `--text-3`)؛ `.nav-item` (gap ۱۰px، ارتفاع ۳۶px، شعاع ۸px، `--text-2`، transition فقط رنگ ۰٫۱۵s؛ hover و `.is-active` با `--raised` و متن اصلی، active با حلقه‌ی inset `base-300`؛ آیکون ۱۶px و `flex: none`).
+- وضعیت: `.chip` جای بج رنگی، نقطه‌ی `.5rem` از `::before` با `var(--dot, var(--text-3))`؛ `running`→accent + `chip-pulse` ۱٫۶s · `waiting_input`/`needs_attention`→warning · `done`/`ok`/`approved`→success · `failed`/`rejected`→error. `chip-pulse` فقط opacity را در ۵۰٪ به ۰٫۳۵ می‌برد و `prefers-reduced-motion` خاموشش می‌کند.
+- `:where(a, button, input, select, textarea):focus-visible` → outline دوپیکسلی accent با offset ۲px. بلوک `.markdown-body` فاز ۱۲ به همین فایل منتقل می‌شود.
 
-```css
-:root[data-theme="slidegen-light"] {
-  color-scheme: light;
-  --color-base-100: #ffffff; --color-base-200: #fafafa; --color-base-300: #e4e4e7; --color-base-content: #171717;
-  --color-primary: #171717; --color-primary-content: #fafafa;
-  --color-secondary: #f4f4f5; --color-secondary-content: #171717;
-  --color-accent: #2f55d4; --color-accent-content: #ffffff;
-  --color-neutral: #171717; --color-neutral-content: #fafafa;
-  --color-info: #2f55d4; --color-info-content: #ffffff;
-  --color-success: #16a34a; --color-success-content: #ffffff;
-  --color-warning: #b45309; --color-warning-content: #ffffff;
-  --color-error: #dc2626; --color-error-content: #ffffff;
-  --raised: #f4f4f5; --text-2: #525252; --text-3: #737373; --sidebar: #ffffff;
-}
-:root[data-theme="slidegen-dark"] {
-  color-scheme: dark;
-  --color-base-100: #19191b; --color-base-200: #141415; --color-base-300: #2a2a2c; --color-base-content: #ededed;
-  --color-primary: #ededed; --color-primary-content: #141415;
-  --color-secondary: #232325; --color-secondary-content: #ededed;
-  --color-accent: #7b97ff; --color-accent-content: #141415;
-  --color-neutral: #232325; --color-neutral-content: #ededed;
-  --color-info: #7b97ff; --color-info-content: #141415;
-  --color-success: #4cc38a; --color-success-content: #141415;
-  --color-warning: #e0a43a; --color-warning-content: #141415;
-  --color-error: #e5484d; --color-error-content: #ffffff;
-  --raised: #232325; --text-2: #a1a1a6; --text-3: #85858b; --sidebar: #0f0f10;
-}
-:root { --radius-selector: .375rem; --radius-field: .5rem; --radius-box: .875rem; --depth: 0; --noise: 0; }
+**`panel.js`** — `renderMarkdown(root)`: هر `[data-md]:not([data-done])` یک‌بار با `DOMPurify.sanitize(marked.parse(textContent))` پر و `pre code:not([data-hl])` را با `hljs.highlightElement` هایلایت می‌کند؛ `enhance()` همان دو + `lucide.createIcons({ attrs: { "stroke-width": 1.5 } })`؛ `applyTheme(t)` تم را روی `<html>` ست، در `localStorage` ذخیره و `hl-light`/`hl-dark` را سوییچ می‌کند؛ `window.toast(text, kind)` یک `div.alert` با `alert-error`/`alert-success`/`alert-warning` می‌سازد، به `#toast-slot` می‌چسباند، بعد از ۶۰۰۰ms حذف. اتصال‌ها: `DOMContentLoaded`→`applyTheme`+`enhance` · `htmx:afterSettle`→`enhance` · رویداد `toast`→`window.toast` · `htmx:responseError`→«خطا <status>» · `htmx:sendError`→«ارتباط با سرور برقرار نشد» · کلیک روی `[data-theme-toggle]` تم را عوض می‌کند.
 
-.ltr { direction: ltr; text-align: left; }
-.num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.text-2 { color: var(--text-2); } .text-3 { color: var(--text-3); }
-.surface { background: var(--color-base-100); border: 1px solid var(--color-base-300); border-radius: var(--radius-box); }
-.raised { background: var(--raised); }
-.card { box-shadow: none; border: 1px solid var(--color-base-300); }
+**`templatetags/panel_extras.py`** — `STATUS_FA`: `queued`/در صف · `running`/در حال اجرا · `waiting_input`/منتظر تایید شما · `done`/تمام شد · `failed`/ناموفق · `cancelled`/لغو شد · `interrupted`/قطع شد · `ok`/آماده · `needs_attention`/نیاز به بررسی · `draft`/پیش‌نویس · `approved`/تاییدشده · `rejected`/ردشده · `cooldown`/در انتظار · `disabled`/غیرفعال. تگ `icon(name, css="size-4")` با `format_html` → `<i data-lucide="name" class="css" aria-hidden="true">`؛ فیلتر `status_fa` ناشناخته را دست‌نخورده. `_status.html`: `<span class="chip" data-s="{{ s }}">{{ s|status_fa }}</span>`.
 
-.nav-label { padding: 24px 8px 8px; font-size: .75rem; color: var(--text-3); }
-.nav-item { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 8px; border-radius: 8px; color: var(--text-2); transition: background-color .15s, color .15s; }
-.nav-item:hover { background: var(--raised); color: var(--color-base-content); }
-.nav-item.is-active { background: var(--raised); color: var(--color-base-content); box-shadow: inset 0 0 0 1px var(--color-base-300); }
-.nav-item [data-lucide], .nav-item svg { width: 16px; height: 16px; flex: none; }
-
-/* وضعیت: نقطه‌ی ریز + متن، نه بج رنگی */
-.chip { display: inline-flex; align-items: center; gap: .4rem; font-size: .75rem; line-height: 1rem; color: var(--text-2); }
-.chip::before { content: ""; width: .5rem; height: .5rem; border-radius: 999px; background: var(--dot, var(--text-3)); }
-.chip[data-s="running"] { --dot: var(--color-accent); }
-.chip[data-s="running"]::before { animation: chip-pulse 1.6s ease-in-out infinite; }
-.chip[data-s="waiting_input"], .chip[data-s="needs_attention"] { --dot: var(--color-warning); }
-.chip[data-s="done"], .chip[data-s="ok"], .chip[data-s="approved"] { --dot: var(--color-success); }
-.chip[data-s="failed"], .chip[data-s="rejected"] { --dot: var(--color-error); }
-@keyframes chip-pulse { 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .chip[data-s="running"]::before { animation: none; } }
-
-:where(a, button, input, select, textarea):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-
-/* + بلوک .markdown-body فاز ۱۲ اینجا منتقل می‌شود */
-```
-
-**`panel.js`**
-
-```js
-(function () {
-  function renderMarkdown(root) {
-    root.querySelectorAll("[data-md]:not([data-done])").forEach((el) => {
-      el.dataset.done = "1";
-      el.innerHTML = DOMPurify.sanitize(marked.parse(el.textContent));
-    });
-    root.querySelectorAll("pre code:not([data-hl])").forEach((c) => { c.dataset.hl = "1"; hljs.highlightElement(c); });
-  }
-  function enhance(root) {
-    root = root || document;
-    renderMarkdown(root);
-    if (window.lucide) lucide.createIcons({ attrs: { "stroke-width": 1.5 } });
-  }
-  function applyTheme(t) {
-    document.documentElement.dataset.theme = "slidegen-" + t;
-    localStorage.setItem("theme", t);
-    document.getElementById("hl-light").disabled = t === "dark";
-    document.getElementById("hl-dark").disabled = t !== "dark";
-  }
-  window.toast = function (text, kind) {
-    const el = document.createElement("div");
-    el.className = "alert " + ({ error: "alert-error", success: "alert-success", warning: "alert-warning" }[kind] || "");
-    el.textContent = text;
-    document.getElementById("toast-slot").appendChild(el);
-    setTimeout(() => el.remove(), 6000);
-  };
-  document.addEventListener("DOMContentLoaded", () => {
-    applyTheme(document.documentElement.dataset.theme.endsWith("dark") ? "dark" : "light");
-    enhance();
-  });
-  document.body.addEventListener("htmx:afterSettle", () => enhance());
-  document.body.addEventListener("toast", (e) => window.toast(e.detail.text, e.detail.kind));
-  document.body.addEventListener("htmx:responseError", (e) => window.toast("خطا " + e.detail.xhr.status, "error"));
-  document.body.addEventListener("htmx:sendError", () => window.toast("ارتباط با سرور برقرار نشد", "error"));
-  document.addEventListener("click", (e) => {
-    if (e.target.closest("[data-theme-toggle]")) applyTheme(document.documentElement.dataset.theme.endsWith("dark") ? "light" : "dark");
-  });
-})();
-```
-
-**`panel_extras.py`** (اضافه به فایل موجود)
-
-```python
-from django.utils.html import format_html
-
-STATUS_FA = {
-    "queued": "در صف",
-    "running": "در حال اجرا",
-    "waiting_input": "منتظر تایید شما",
-    "done": "تمام شد",
-    "failed": "ناموفق",
-    "cancelled": "لغو شد",
-    "interrupted": "قطع شد",
-    "ok": "آماده",
-    "needs_attention": "نیاز به بررسی",
-    "draft": "پیش‌نویس",
-    "approved": "تاییدشده",
-    "rejected": "ردشده",
-    "cooldown": "در انتظار",
-    "disabled": "غیرفعال",
-}
-
-
-@register.simple_tag
-def icon(name: str, css: str = "size-4") -> str:
-    return format_html('<i data-lucide="{}" class="{}" aria-hidden="true"></i>', name, css)
-
-
-@register.filter
-def status_fa(value):
-    return STATUS_FA.get(value, value)
-```
-`_status.html`: `<span class="chip" data-s="{{ s }}">{{ s|status_fa }}</span>`.
-
-**`apps/panel/htmx.py`**
-
-```python
-import json
-
-
-def toast(resp, text: str, kind: str = "info"):
-    # هدرها latin-1 هستند: ensure_ascii=True یعنی \uXXXX، و htmx با JSON.parse آن را می‌خواند
-    resp["HX-Trigger"] = json.dumps({"toast": {"kind": kind, "text": text}})
-    return resp
-```
-با `ensure_ascii=False` متن فارسی در هدر MIME-encode می‌شود و htmx آن را رمزگشایی نمی‌کند.
+**`apps/panel/htmx.py`** — `toast(resp, text, kind="info")`: هدر `HX-Trigger` را با `json.dumps({"toast": {"kind": kind, "text": text}})` پر می‌کند. هدرها latin-1 هستند: `ensure_ascii=True` (پیش‌فرض) فارسی را `\uXXXX` می‌کند و htmx با `JSON.parse` می‌خواندش؛ با `ensure_ascii=False` متن در هدر MIME-encode می‌شود و htmx رمزگشایی نمی‌کند.
 
 ## جایگزینی ایموجی و پیکان
 
@@ -312,50 +105,11 @@ def toast(resp, text: str, kind: str = "info"):
 
 ## تست‌ها
 
-**`tests/test_panel_shell.py`**
+**`tests/test_panel_shell.py`** — `pytest.mark.django_db`، ریشه‌ی `apps/panel/templates`، الگوی `GLYPHS` روی بازه‌های `\u2190-\u21ff`، `\u2300-\u23ff`، `\u2600-\u27bf`، `\U0001f000-\U0001faff`.
 
-```python
-import re
-from pathlib import Path
-
-import pytest
-from django.contrib.auth import get_user_model
-from django.test import Client
-
-pytestmark = pytest.mark.django_db
-TEMPLATES = Path("apps/panel/templates")
-GLYPHS = re.compile("[\u2190-\u21ff\u2300-\u23ff\u2600-\u27bf\U0001f000-\U0001faff]")
-
-
-def test_no_emoji_or_arrow_glyphs_in_templates():
-    bad = {}
-    for p in TEMPLATES.rglob("*.html"):
-        found = set(GLYPHS.findall(p.read_text(encoding="utf-8")))
-        if found:
-            bad[p.name] = found
-    assert not bad, bad
-
-
-def test_cdn_urls_are_pinned_and_icons_loaded():
-    html = Path(TEMPLATES / "panel/base.html").read_text(encoding="utf-8")
-    assert "@latest" not in html and "github-markdown" not in html
-    assert re.search(r"lucide@\d+\.\d+\.\d+/", html), "pin an exact lucide version"
-
-
-def test_shell_renders_nav_and_theme():
-    u = get_user_model().objects.create_user("a", password="x", is_staff=True)
-    c = Client()
-    c.force_login(u)
-    html = c.get("/panel/keys/").content.decode()
-    for needle in [
-        "panel/panel.css",
-        "panel.js",
-        'data-lucide="key-round"',
-        "toast-slot",
-        "htmx-config",
-    ]:
-        assert needle in html
-```
+- `test_no_emoji_or_arrow_glyphs_in_templates` — هیچ `*.html` بازگشتی زیر قالب‌ها یک گلیف از این بازه‌ها ندارد؛ در خطا نام فایل و گلیف‌ها را می‌دهد.
+- `test_cdn_urls_are_pinned_and_icons_loaded` — در `panel/base.html` نه `@latest` هست نه `github-markdown`، و الگوی `lucide@\d+\.\d+\.\d+/` پیدا می‌شود.
+- `test_shell_renders_nav_and_theme` — با کاربر staff، پاسخ `GET /panel/keys/` شامل `panel/panel.css`، `panel.js`، `data-lucide="key-round"`، `toast-slot` و `htmx-config` است.
 
 ## معیار پذیرش
 - [ ] تست‌های بالا و تست‌های قبلی پنل سبز (آن‌هایی که به متن `badge` یا `/panel/playground/` وابسته‌اند را اصلاح کن).

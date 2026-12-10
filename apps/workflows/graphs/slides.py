@@ -1,9 +1,8 @@
-"""Main graph: research -> scenario -> (human approval) -> image finder (subgraph) -> parallel slide builders -> manifest."""
+"""Main graph: plan -> scenario -> (human approval) -> image finder (subgraph) -> parallel slide builders -> manifest."""
 
 import json
 import operator
 from functools import wraps
-from pathlib import Path
 from typing import Annotated, TypedDict
 
 from django.conf import settings
@@ -12,13 +11,14 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 
 from apps.llm.structured import generate_model
-from apps.workflows import image_finder, prompts, render, runner, skill_runtime
+from apps.workflows import documents, image_finder, prompts, render, runner, skill_runtime
 from apps.workflows.agent_loop import Ctx, run_agent
 from apps.workflows.assets import register_upload
-from apps.workflows.contracts import ResearchBrief, ScenarioPackage
+from apps.workflows.contracts import CANVAS_PRESETS, Canvas, ScenarioPackage, snap_canvas
+from apps.workflows.events import step
 from apps.workflows.models import Asset, Upload
 from apps.workflows.registry import register
-from apps.workflows.tools_fs import FS_TOOLS
+from apps.workflows.tools_inputs import INPUT_TOOLS
 from apps.workflows.tools_media import LOOK_TOOL
 from apps.workflows.tools_slides import (
     SLIDE_TOOLS,
@@ -27,21 +27,21 @@ from apps.workflows.tools_slides import (
     slide_status,
     write_design,
 )
-from apps.workflows.tools_web import WEB_TOOLS
-from apps.workflows.transcript import normalize_text, transcribe_audio
 from apps.workflows.workspace import SCOPES, Workspace
 
 RENDERER = render.render_html  # tests swap this for a fake
+PLAN_PROFILE = "orchestrator"
 
 
 class State(TypedDict, total=False):
     topic: str
     canvas: dict
-    source: dict  # {"kind", "upload"|"path"|"text", "language"}
+    canvas_mode: str  # "auto" | "fixed"
     refs: list[dict]  # [{"upload": uuid, "role": "logo"|"photo", "name": ...}]
-    transcript: dict
+    files: list[dict]  # [{"upload": uuid, "kind": ..., "name": ...}]
+    inputs: list[dict]  # [{"id": str, "kind": str, "name": str, "chars"?: int, "error"?: str}]
     user_assets: list[dict]  # [{asset_id, role, name, aspect}] text only
-    brief: dict
+    notes: str
     scenario: dict
     feedback: str
     needs: list[dict]  # [{key, query, purpose}] -> input of the image_finder subgraph
@@ -83,9 +83,11 @@ def _ctx(config, agent: str, scope: str, **extra) -> Ctx:
 def init(state: State, config):
     rid = _run_id(config)
     root = runner.workspace_root(rid)
-    canvas = state.get("canvas") or {"width": 1080, "height": 1350}
+    mode = "auto" if state.get("canvas_mode") == "auto" or not state.get("canvas") else "fixed"
+    canvas = state.get("canvas") or {"width": 1080, "height": 1350}  # در auto فقط جای‌نگهدار تا تایید
     init_workspace(root, canvas)
-    out: dict = {"canvas": canvas, "user_assets": []}
+    step(rid, "آماده‌سازی ورودی‌ها")
+    out: dict = {"canvas": canvas, "canvas_mode": mode, "user_assets": [], "inputs": []}
     for ref in state.get("refs", []):
         up = Upload.objects.get(pk=ref["upload"])
         a = register_upload(rid, root, up, caption=ref.get("name", ""))
@@ -97,81 +99,84 @@ def init(state: State, config):
                 "aspect": round(a.width / a.height, 3) if a.height else 1.0,
             }
         )
-    src = state.get("source")
-    if src and src["kind"] == "audio":
-        out["source"] = {**src, "path": str(Upload.objects.get(pk=src["upload"]).abspath())}
+
+    inputs_dir = root / "research" / "inputs"
+    inputs_dir.mkdir(parents=True, exist_ok=True)
+    for f in state.get("files", []):
+        up = Upload.objects.get(pk=f["upload"])
+        entry = {"id": str(up.pk), "kind": up.kind, "name": f.get("name") or up.original_name}
+        if up.kind == "document":
+            try:
+                text = documents.extract_text(up)
+                (inputs_dir / f"{up.pk}.txt").write_text(text, encoding="utf-8")
+                entry["chars"] = len(text)
+            except documents.DocumentError as exc:
+                entry["error"] = str(exc)
+        out["inputs"].append(entry)
+    topic = state.get("topic", "")
+    if len(topic.encode()) > 4000:  # پیام بلند مثل سند رفتار می‌کند تا پرامپت را پر نکند
+        (inputs_dir / "message.txt").write_text(topic, encoding="utf-8")
+        out["inputs"].append(
+            {"id": "message", "kind": "document", "name": "پیام کاربر", "chars": len(topic)}
+        )
+        out["topic"] = topic[:600] + " …(ادامه در input با id=message)"
     return out
 
 
-def route_input(state: State) -> str:
-    return "from_source" if state.get("source") else "research"
-
-
-@node
-def from_source(state: State, config):
-    rid, src = _run_id(config), state["source"]
-    if src["kind"] == "audio":
-        doc = transcribe_audio(
-            Path(src["path"]), run_id=rid, language_hint=src.get("language", "fa")
-        )
-    else:
-        doc = normalize_text(src["text"], src.get("language", "fa"))
-    brief = generate_model(
-        "search_agent",
-        [
-            {"role": "system", "content": prompts.BRIEF_FROM_SOURCE},
-            {
-                "role": "user",
-                "content": f"Topic hint: {state.get('topic', '')}\n\nTRANSCRIPT:\n{doc.text[:60_000]}",
-            },
-        ],
-        ResearchBrief,
-        run_id=rid,
-        agent="source",
+def plan_task(state: State) -> str:
+    lines = [f"USER MESSAGE: {state.get('topic') or '(none)'}", "INPUTS:"]
+    for i in state.get("inputs", []):
+        extra = f", {i['chars']} chars" if i.get("chars") else ""
+        err = f" [UNREADABLE: {i['error']}]" if i.get("error") else ""
+        lines.append(f"- id={i['id']} kind={i['kind']} name={i['name']!r}{extra}{err}")
+    if not state.get("inputs"):
+        lines.append("- (no documents or audio)")
+    lines.append("USER IMAGES/LOGOS: " + json.dumps(state.get("user_assets", []), ensure_ascii=False))
+    lines.append(
+        f"CANVAS: {'AUTO (decided later)' if state.get('canvas_mode') == 'auto' else state['canvas']}"
     )
-    return {"brief": brief.model_dump(), "transcript": doc.model_dump()}
+    return "\n".join(lines)
 
 
 @node
-def research(state: State, config):
+def plan(state: State, config):
     rid = _run_id(config)
-    bundle = skill_runtime.for_run(rid, "research")
-    ctx = _ctx(config, "research", "research", skills=bundle.allowed)
+    step(rid, "خواندن ورودی‌ها و برنامه‌ریزی")
+    bundle = skill_runtime.for_run(rid, "orchestrator_plan")
+    inputs = {i["id"]: i["kind"] for i in state.get("inputs", [])}
+    ctx = _ctx(config, "orchestrator:plan", "orchestrator", skills=bundle.allowed, inputs=inputs)
     res = run_agent(
         ctx=ctx,
-        profile="search_agent",
-        system=prompts.RESEARCH + bundle.system,
-        task=f"Topic: {state['topic']}",
-        tools=[*WEB_TOOLS, *FS_TOOLS[:2], *bundle.tools],
-        max_steps=12,
+        profile=PLAN_PROFILE,
+        system=prompts.PLAN + bundle.system,
+        task=plan_task(state),
+        tools=[*INPUT_TOOLS, LOOK_TOOL, *bundle.tools],
+        max_steps=14,
     )
-    brief = generate_model(
-        "search_agent",
-        [
-            {"role": "system", "content": prompts.BRIEF},
-            {"role": "user", "content": f"Topic: {state['topic']}\n\nNOTES:\n{res.text}"},
-        ],
-        ResearchBrief,
-        run_id=ctx.run_id,
-        agent="research",
-    )
-    return {"brief": brief.model_dump()}
+    return {"notes": (res.text or "").strip()[:20000]}
 
 
 @node
 def scenario(state: State, config):
     rid = _run_id(config)
+    step(rid, "نوشتن سناریو")
     bundle = skill_runtime.for_run(rid, "scenario")
     note = (
         f"\n\nREVISION REQUEST FROM THE USER: {state['feedback']}" if state.get("feedback") else ""
     )
     ua = state.get("user_assets", [])
     known = {a["asset_id"] for a in ua}
+    mode = state.get("canvas_mode", "fixed")
+    presets = ", ".join(f"{w}x{h}" for w, h in CANVAS_PRESETS.values())
+    canvas_line = (
+        f"CANVAS: AUTO. Pick exactly ONE of [{presets}] for the content and where it will be posted "
+        "(carousel post 1080x1350, square post 1080x1080, story/reel 1080x1920, presentation 1920x1080)."
+        if mode == "auto"
+        else f"CANVAS (fixed, copy exactly): {state['canvas']}"
+    )
     content = (
-        f"Canvas: {state['canvas']}\n"
-        f"USER ASSETS (already uploaded; reference them in scenes[].asset_ids; "
-        f"logos also in design.logo_asset_ids):\n{json.dumps(ua, ensure_ascii=False)}\n"
-        f"BRIEF:\n{json.dumps(state['brief'], ensure_ascii=False)}{note}"
+        f"{canvas_line}\nUSER ASSETS (reference in scenes[].asset_ids; logos also in design.logo_asset_ids):\n"
+        f"{json.dumps(ua, ensure_ascii=False)}\nNOTES FROM PLANNING (the ONLY factual source):\n{state.get('notes', '')}{note}"
     )
     pkg = generate_model(
         "orchestrator",
@@ -183,6 +188,7 @@ def scenario(state: State, config):
         run_id=rid,
         agent="orchestrator",
     )
+    pkg.canvas = Canvas(**state["canvas"]) if mode != "auto" else snap_canvas(pkg.canvas)
     for s in pkg.scenes:
         s.asset_ids = [a for a in s.asset_ids if a in known]
     pkg.design.logo_asset_ids = [a for a in pkg.design.logo_asset_ids if a in known]
@@ -215,22 +221,25 @@ def approval(state: State):
 
 def prep_assets(state: State, config):
     """ScenarioPackage.asset_needs -> the image_finder input. No agent, no cost."""
+    rid = _run_id(config)
+    step(rid, "پیدا کردن تصاویر")
     pkg = ScenarioPackage.model_validate(state["scenario"])
+    root = runner.workspace_root(rid)
+    canvas = pkg.canvas.model_dump()
+    (root / "canvas.json").write_text(json.dumps(canvas))
     # the approved DesignSpec becomes slide-kit/design.css: one visual contract for every builder
-    write_design(
-        runner.workspace_root(_run_id(config)), pkg.design.model_dump(), pkg.canvas.model_dump()
-    )
+    write_design(root, pkg.design.model_dump(), canvas)
     have = {s.id for s in pkg.scenes if s.asset_ids}
-    return {
-        "needs": [
-            {"key": n.scene_id, "query": n.query, "purpose": n.purpose}
-            for n in pkg.asset_needs
-            if n.scene_id not in have
-        ]
-    }
+    needs = [
+        {"key": n.scene_id, "query": n.query, "purpose": n.purpose}
+        for n in pkg.asset_needs
+        if n.scene_id not in have
+    ]
+    return {"canvas": canvas, "needs": needs}
 
 
-def dispatch(state: State):
+def dispatch(state: State, config):
+    step(_run_id(config), "ساخت اسلایدها")
     return {}
 
 
@@ -324,8 +333,7 @@ def assemble(state: State, config):
 def build(checkpointer):
     g = StateGraph(State)
     g.add_node("init", init)
-    g.add_node("research", research)
-    g.add_node("from_source", from_source)
+    g.add_node("plan", plan)
     g.add_node("scenario", scenario)
     g.add_node("approval", approval, destinations=("scenario", "prep_assets"))
     g.add_node("prep_assets", prep_assets)
@@ -334,9 +342,8 @@ def build(checkpointer):
     g.add_node("build_slide", build_slide)
     g.add_node("assemble", assemble)
     g.add_edge(START, "init")
-    g.add_conditional_edges("init", route_input, ["research", "from_source"])
-    g.add_edge("research", "scenario")
-    g.add_edge("from_source", "scenario")
+    g.add_edge("init", "plan")
+    g.add_edge("plan", "scenario")
     g.add_edge("scenario", "approval")
     g.add_edge("prep_assets", "image_finder")
     g.add_edge("image_finder", "dispatch")

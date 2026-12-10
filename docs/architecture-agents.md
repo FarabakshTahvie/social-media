@@ -195,8 +195,8 @@ sequenceDiagram
 ## ۱۰. امنیت در یک نگاه
 مسیر فقط در Workspace و با scope؛ بدون shell؛ رندر با سیاست شبکه (CDN allow-list با نسخه‌ی pin‌شده، تصویر فقط محلی، آدرس خصوصی همیشه بسته، ریدایرکت بازبینی‌شده)؛ دانلود با SSRF guard؛ کلیدها رمزنگاری‌شده و هرگز در لاگ؛ متن مدل در پنل فقط escape‌شده و با DOMPurify.
 
-## ۱۱. ورودی کاربر (`Upload` ← `Asset`)
-آپلودهای کاربر (تصویر، لوگو SVG پاک‌سازی‌شده، صوت) فقط از `store_upload` وارد می‌شوند، بازکدگذاری/اعتبارسنجی می‌شوند و با `register_upload` به `Asset(found_by="user")` در workspace می‌روند. ورودی متن یا صوت در گراف از مسیر `from_source` بدون پژوهش وب می‌گذرد و `user_assets` در اختیار سناریو و Builder قرار می‌گیرد (فاز ۱۴).
+## ۱۱. ورودی کاربر (`Upload` ← `Asset`) و جریان Orchestrator اول
+آپلودهای کاربر (تصویر، لوگو SVG پاک‌سازی‌شده، صوت و سند `txt/md/pdf/docx`) فقط از `store_upload` وارد می‌شوند؛ تصاویر/لوگوها با `register_upload` به `Asset(found_by="user")` می‌روند و متن اسناد استخراج‌شده در `research/inputs/<id>.txt` ذخیره می‌شود. در گراف اصلی، پس از `init` نود `plan` (پروفایل `orchestrator`) اجرا می‌شود که اسناد را با `read_document` تکه‌تکه می‌خواند، صوت را با `transcribe_audio` به متن تبدیل می‌کند و در صورت نیاز پژوهش وب را با `web_research` (حداکثر ۳ بار) به `search_agent` می‌سپارد؛ سپس `scenario` قرارداد `ScenarioPackage` (و در حالت `canvas_mode="auto"` ابعاد بوم هم‌تراز با `snap_canvas`) را می‌نویسد (فاز ۲۰).
 
 ## ۱۲. اسکیل راهنما (`playbook`)
 `Skill.kind` دو نوع `template` و `playbook` دارد؛ اتصال به هر ایجنت با `SkillBinding` تنظیم می‌شود و هنگام شروع پروژه در `Run.skills` snapshot می‌شود. `skill_runtime.for_run` بسته به ابزاردار بودن نقش (`research`، `builder`، `editor`، `orchestrator_chat`) اسکیل را به‌صورت `index` (با ابزارهای فقط‌خواندنی `skill_list`، `skill_read`، `skill_view_image`) یا برای نقش‌های بدون ابزار (`scenario`، `skill_author`) به‌صورت `inline` تحویل می‌دهد؛ پوشه‌ی `scripts/` هرگز اجرا یا خوانده نمی‌شود (فاز ۱۶).

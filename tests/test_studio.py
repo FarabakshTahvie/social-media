@@ -16,7 +16,7 @@ from PIL import Image
 
 from apps.llm.types import ChatResult, ToolCall, Usage
 from apps.services import clients
-from apps.workflows import image_finder, runner, transcript
+from apps.workflows import image_finder, runner, tools_inputs
 from apps.workflows.graphs import slides as slides_graph
 from apps.workflows.models import Asset, Run, RunEvent, Upload
 from apps.workflows.render import RenderReport
@@ -132,8 +132,6 @@ def e2e(settings, tmp_path, monkeypatch):
                 self.log.append((profile, agent, [m.get("content") for m in messages]))
             last = messages[-1]["content"]
             if tools is None:
-                if "ResearchBrief" in last:
-                    return _reply(json.dumps(BRIEF, ensure_ascii=False))
                 if "ScenarioPackage" in last:
                     sc = (
                         state["scenario_override"](messages)
@@ -146,6 +144,19 @@ def e2e(settings, tmp_path, monkeypatch):
                 if "Pick" in last:
                     return _reply(json.dumps({"best": 1, "reason": "clear"}))
                 raise AssertionError(f"unexpected structured call: {last[:80]}")
+            if agent == "orchestrator:plan":
+                if n == 0:
+                    m = re.search(r"id=([0-9a-f-]+)\s+kind=audio", last)
+                    if m:
+                        return _reply(
+                            calls=[ToolCall("p1", "transcribe_audio", {"id": m.group(1)})]
+                        )
+                    m_doc = re.search(r"id=([0-9a-f-]+)\s+kind=document", last)
+                    if m_doc:
+                        return _reply(
+                            calls=[ToolCall("p1", "read_document", {"id": m_doc.group(1)})]
+                        )
+                return _reply("notes from orchestrator plan")
             if agent == "research":
                 return (
                     _reply(calls=[ToolCall("r1", "web_search", {"query": "برج میلاد"})])
@@ -222,56 +233,89 @@ def e2e(settings, tmp_path, monkeypatch):
 def test_new_run_from_topic_builds_input_and_redirects(c):
     r = c.post(
         "/panel/new/",
-        {"mode": "topic", "topic": "برج میلاد", "canvas": "1:1", "budget": "300k"},
+        {"topic": "برج میلاد", "canvas": "1:1", "budget": "300k"},
         **HX,
     )
     assert r.status_code == 204 and r["HX-Redirect"].startswith("/panel/runs/")
     run = Run.objects.get()
     assert run.workflow == "slides"
-    assert run.input == {"canvas": {"width": 1080, "height": 1080}, "topic": "برج میلاد"}
+    assert run.input == {
+        "topic": "برج میلاد",
+        "files": [],
+        "refs": [],
+        "canvas": {"width": 1080, "height": 1080},
+        "canvas_mode": "fixed",
+    }
     assert run.token_budget == 300_000
+
+
+def test_new_run_rejects_empty_and_supports_auto_canvas_and_mixed_attach(c):
+    bad = c.post("/panel/new/", {"topic": "   ", "canvas": "auto"}, **HX)
+    assert bad.status_code == 200 and "موضوع را بنویس یا فایلی پیوست کن" in bad.content.decode()
+
+    buf = io.BytesIO()
+    Image.new("RGB", (80, 60), "#112233").save(buf, "PNG")
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
+    u_img = c.post(
+        "/panel/uploads/", {"file": SimpleUploadedFile("p.png", buf.getvalue())}, **HX
+    )
+    u_svg = c.post("/panel/uploads/", {"file": SimpleUploadedFile("l.svg", svg)}, **HX)
+    u_aud = c.post("/panel/uploads/", {"file": SimpleUploadedFile("a.mp3", b"ID3x")}, **HX)
+    u_doc = c.post(
+        "/panel/uploads/",
+        {"file": SimpleUploadedFile("d.txt", "متن کامل سند تستی".encode())},
+        **HX,
+    )
+    assert all(x.status_code == 200 for x in (u_img, u_svg, u_aud, u_doc))
+    ids = [str(u.pk) for u in Upload.objects.all()]
+    r = c.post("/panel/new/", {"attach": ids, "canvas": "auto"}, **HX)
+    assert r.status_code == 204
+    run = Run.objects.get()
+    assert run.input["canvas_mode"] == "auto"
+    assert "canvas" not in run.input
+    assert {x["role"] for x in run.input["refs"]} == {"photo", "logo"}
+    assert {x["kind"] for x in run.input["files"]} == {"audio", "document"}
 
 
 def test_audio_upload_then_run_uses_transcript_path(c, e2e, monkeypatch):
     llm, _ = e2e
     monkeypatch.setattr(
-        slides_graph,
+        tools_inputs,
         "transcribe_audio",
         lambda path, *, run_id=None, language_hint="fa": TranscriptDoc(
             language=language_hint, segments=[Segment(text="این متن از فایل صوتی است.")]
         ),
     )
     up = c.post("/panel/uploads/", {"file": SimpleUploadedFile("a.mp3", b"ID3x")}, **HX)
-    assert up.status_code == 200 and b'name="audio"' in up.content
+    assert up.status_code == 200 and b'name="attach"' in up.content
     upload_id = str(Upload.objects.get().pk)
 
     r = c.post(
         "/panel/new/",
-        {"mode": "audio", "audio": upload_id, "topic": "سخنرانی", "canvas": "4:5"},
+        {"attach": [upload_id], "topic": "سخنرانی", "canvas": "4:5"},
         **HX,
     )
     assert r.status_code == 204
     run = Run.objects.get()
-    assert run.input["source"] == {"kind": "audio", "upload": upload_id, "language": "fa"}
-    assert "path" not in run.input["source"]
+    assert run.input["files"] == [{"upload": upload_id, "name": "a.mp3", "kind": "audio"}]
     run.refresh_from_db()
     assert run.status == Run.Status.WAITING
     agents = {a for _, a, _ in llm.log}
-    assert "research" not in agents and "source" in agents
+    assert "research" not in agents and "orchestrator:plan" in agents
 
 
 def test_text_source_uses_transcript_path_without_research(c, e2e):
     llm, _ = e2e
     r = c.post(
         "/panel/new/",
-        {"mode": "text", "text": "پاراگراف اول\n\nپاراگراف دوم", "topic": "یادداشت"},
+        {"topic": "پاراگراف اول\n\nپاراگراف دوم", "canvas": "auto"},
         **HX,
     )
     assert r.status_code == 204
     run = Run.objects.get()
     assert run.status == Run.Status.WAITING
     agents = {a for _, a, _ in llm.log}
-    assert "research" not in agents and "source" in agents
+    assert "research" not in agents and "orchestrator:plan" in agents
 
 
 def test_upload_rejects_fake_image_and_bad_extension(c, tmp_path):
@@ -444,7 +488,7 @@ def test_stage_mapping():
     assert run_stage(r) == 0
     RunEvent.objects.create(run=r, type="node_end", node="init")
     assert run_stage(r) == 1
-    RunEvent.objects.create(run=r, type="node_end", node="from_source")
+    RunEvent.objects.create(run=r, type="node_end", node="plan")
     assert run_stage(r) == 2
     RunEvent.objects.create(run=r, type="node_end", node="scenario")
     assert run_stage(r) == 3
@@ -460,4 +504,3 @@ def test_stage_mapping():
     r.status = "done"
     r.save()
     assert run_stage(r) == 6
-    assert transcript is not None

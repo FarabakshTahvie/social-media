@@ -1,6 +1,6 @@
 # فاز ۹ — QA و سخت‌سازی
 
-**هدف:** اجراها قابل‌کنترل (بودجه، لغو)، قابل‌پاکسازی و قابل‌اتکا باشند؛ هیچ کلیدی نشت نکند؛ و یک مسیر QA بصری به گراف اضافه شود.
+**هدف:** اجراها قابل‌کنترل (بودجه، لغو)، قابل‌پاک‌سازی و قابل‌اتکا باشند؛ هیچ کلیدی نشت نکند؛ و یک مسیر QA بصری به گراف اضافه شود.
 **پیش‌نیاز:** فاز ۸.
 
 ## وظایف
@@ -30,148 +30,33 @@ runner بین chunkها وضعیت `cancelled` را چک می‌کند و می�
 ### ۹.۷ پشتیبان
 `pg_dump` دوره‌ای + نسخه‌ی امن `FIELD_ENCRYPTION_KEY`. بدون کلید، کلیدهای API ذخیره‌شده خوانا نیستند.
 
-## کد مرجع
-**`apps/llm/router.py`** (بخشی از فایل)
+## فایل‌های پیاده‌سازی
+**`apps/llm/router.py`** — تابع `enforce_budget(run_id)`:
+- import مدل `Run` را **lazy** انجام می‌دهد (`apps.llm` نباید به `apps.workflows` وابستگی سخت داشته باشد).
+- اگر `token_budget` خالی باشد، هیچ کاری نمی‌کند: بودجه‌ی تنظیم‌نشده = بی‌نهایت.
+- `used` را با `Sum` روی `input_tokens + output_tokens + reasoning_tokens` همه‌ی `LLMCall`s همان run حساب می‌کند و در صورت `used >= budget` خطای `BudgetExceeded` با پیام «token budget exhausted: {used} of {budget}» می‌دهد. این فراخوانی جایی است که `generate()` **قبل از** تماس آداپتر صدا می‌زند.
 
-```python
-def enforce_budget(run_id) -> None:
-    """Stop BEFORE a call when the run already spent its token budget (input+output+reasoning)."""
-    from apps.workflows.models import Run  # lazy: llm must not hard-depend on workflows
+**`apps/workflows/management/commands/cleanup_runs.py`** — دستور `cleanup_runs`:
+- آرگومان‌ها: `--days` (پیش‌فرض ۳۰) و `--dry-run`.
+- فقط runهایی را می‌گیرد که `created_at` قدیمی‌تر از cutoff دارند **و** وضعیتشان `done`/`failed`/`cancelled` است؛ runهای `running` هرگز دست نمی‌خورند.
+- برای هر run، ریشه‌ی workspace را با `workspace_root(run.id)` می‌سازد، حجم فایل‌ها را جمع می‌زند، مسیر را چاپ می‌کند و در حالت واقعی با `shutil.rmtree` حذف می‌کند (در `--dry-run` فقط می‌گوید «would delete»).
+- در پایان مجموع مگابایت را با برچسب «reclaimable» یا «freed» گزارش می‌کند. ردیف‌های دیتابیس و رویدادها دست‌نخورده می‌مانند — این دستور فقط فایل پاک می‌کند.
 
-    budget = Run.objects.filter(pk=run_id).values_list("token_budget", flat=True).first()
-    if not budget:
-        return
-    used = (
-        LLMCall.objects.filter(run_id=run_id).aggregate(
-            t=Sum("input_tokens") + Sum("output_tokens") + Sum("reasoning_tokens")
-        )["t"]
-        or 0
-    )
-    if used >= budget:
-        raise BudgetExceeded(f"token budget exhausted: {used} of {budget}")
-```
+## تست‌ها
+**`tests/test_hardening.py`** — همه با `pytest.mark.django_db`، `seed_models` در fixture، و آداپتر `gemini` با یک کلاس `Fake` که همیشه `Usage(60, 40)` برمی‌گرداند (جایگزین `router.ADAPTERS["gemini"]` با `monkeypatch`).
 
-**`apps/workflows/management/commands/cleanup_runs.py`**
-
-```python
-import shutil
-from datetime import timedelta
-
-from django.core.management.base import BaseCommand
-from django.utils import timezone
-
-from apps.workflows.models import Run
-from apps.workflows.runner import workspace_root
-
-
-class Command(BaseCommand):
-    help = "Delete workspace files (not DB rows) of finished runs older than N days."
-
-    def add_arguments(self, parser):
-        parser.add_argument("--days", type=int, default=30)
-        parser.add_argument("--dry-run", action="store_true")
-
-    def handle(self, *args, days, dry_run, **opts):
-        cutoff = timezone.now() - timedelta(days=days)
-        runs = Run.objects.filter(created_at__lt=cutoff, status__in=["done", "failed", "cancelled"])
-        freed = 0
-        for run in runs:
-            root = workspace_root(run.id)
-            if not root.exists():
-                continue
-            freed += sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
-            self.stdout.write(f"{'would delete' if dry_run else 'deleting'} {root}")
-            if not dry_run:
-                shutil.rmtree(root)
-        self.stdout.write(
-            self.style.SUCCESS(
-                f"{freed / 1_048_576:.1f} MB {'reclaimable' if dry_run else 'freed'}"
-            )
-        )
-```
-
-### تست‌ها
-**`tests/test_hardening.py`**
-
-```python
-import json
-from datetime import timedelta
-
-import pytest
-from django.core.management import call_command
-from django.utils import timezone
-
-from apps.llm import router
-from apps.llm.errors import BudgetExceeded
-from apps.llm.models import ApiKey, LLMCall, Provider
-from apps.llm.types import ChatResult, Usage
-from apps.workflows import runner
-from apps.workflows.models import Run, RunEvent
-
-pytestmark = pytest.mark.django_db
-
-
-class Fake:
-    def chat(self, **kw):
-        return ChatResult(text="ok", usage=Usage(input_tokens=60, output_tokens=40))
-
-
-@pytest.fixture
-def setup(monkeypatch):
-    call_command("seed_models")
-    monkeypatch.setitem(router.ADAPTERS, "gemini", Fake())
-    ApiKey.objects.create(
-        provider=Provider.objects.get(slug="gemini"), label="g1", secret="AIzaTOPSECRET0001"
-    )
-
-
-def test_token_budget_stops_the_run_before_the_next_call(setup):
-    run = Run.objects.create(workflow="t", token_budget=150)
-    msgs = [{"role": "user", "content": "hi"}]
-    router.generate("chat", msgs, run_id=run.id)  # 100 used
-    router.generate("chat", msgs, run_id=run.id)  # 200 used (the budget is checked before a call)
-    with pytest.raises(BudgetExceeded, match="200 of 150"):
-        router.generate("chat", msgs, run_id=run.id)
-    assert LLMCall.objects.count() == 2  # the third call never reached the provider
-
-
-def test_no_budget_means_unlimited(setup):
-    run = Run.objects.create(workflow="t")
-    for _ in range(3):
-        router.generate("chat", [{"role": "user", "content": "hi"}], run_id=run.id)
-
-
-def test_secret_never_lands_in_logs(setup):
-    router.generate("chat", [{"role": "user", "content": "hi"}], agent="x")
-    blob = json.dumps(list(LLMCall.objects.values()), default=str)
-    blob += json.dumps(list(RunEvent.objects.values()), default=str)
-    assert "TOPSECRET" not in blob
-
-
-def test_cleanup_deletes_only_old_finished_workspaces(settings, tmp_path):
-    settings.MEDIA_ROOT = tmp_path
-    old = Run.objects.create(workflow="t", status="done")
-    new = Run.objects.create(workflow="t", status="done")
-    live = Run.objects.create(workflow="t", status="running")
-    Run.objects.filter(pk__in=[old.pk, live.pk]).update(
-        created_at=timezone.now() - timedelta(days=40)
-    )
-    for r in (old, new, live):
-        (runner.workspace_root(r.id) / "assets").mkdir(parents=True)
-        (runner.workspace_root(r.id) / "assets" / "a.jpg").write_bytes(b"x" * 10)
-    call_command("cleanup_runs", "--days", "30", "--dry-run")
-    assert runner.workspace_root(old.id).exists()
-    call_command("cleanup_runs", "--days", "30")
-    assert not runner.workspace_root(old.id).exists()
-    assert runner.workspace_root(new.id).exists() and runner.workspace_root(live.id).exists()
-    assert Run.objects.count() == 3  # rows (and their events) are kept
-```
+| تست | چه چیزی را اثبات می‌کند |
+| --- | --- |
+| `test_token_budget_stops_the_run_before_the_next_call` | با `token_budget=150`، دو تماس ۱۰۰ توکنی انجام می‌شود و تماس سوم قبل از رسیدن به provider با `BudgetExceeded` («200 of 150») می‌ایستد؛ `LLMCall.objects.count()` روی ۲ می‌ماند. |
+| `test_no_budget_means_unlimited` | Run بدون بودجه سه تماس پشت‌سرهم را بدون خطا رد می‌کند. |
+| `test_secret_never_lands_in_logs` | رشته‌ی کلید (`AIza…`) در هیچ ردیفی از `LLMCall` و `RunEvent` پیدا نمی‌شود (جست‌وجو روی dump کامل هر دو جدول). |
+| `test_cleanup_deletes_only_old_finished_workspaces` | با `MEDIA_ROOT` موقت و سه run (قدیمی‌تمام‌شده، تازه‌تمام‌شده، در حال اجرا): `--dry-run` چیزی را حذف نمی‌کند؛ اجرای واقعی فقط workspace قدیمی را پاک می‌کند و `Run.objects.count()` روی ۳ می‌ماند. |
 
 ## معیار پذیرش
 - [ ] `test_hardening.py` و کل مجموعه‌ی تست سبز روی Postgres.
 - [ ] **روی ماشین خودت:** یک اجرای کامل با سقف توکن کوچک، وسط کار با پیام مشخص `failed` شود؛ سپس با سقف مناسب کامل شود.
-- [ ] `cleanup_runs --dry-run` فقط فایل‌های اجراهای قدیمیِ تمام‌شده را فهرست کند.
-- [ ] بازبینی دستی: `grep -ri "AIza\|sk-" media/ ` و دامپ دیتابیس هیچ کلید خامی ندارند.
+- [ ] `cleanup_runs --dry-run` فقط فایل‌های اجرای قدیمیِ تمام‌شده را فهرست کند.
+- [ ] بازبینی دستی: `grep -ri "AIza\|sk-" media/` و دامپ دیتابیس هیچ کلید خامی ندارند.
 
 ## چک‌لیست نهایی پروژه
 - [ ] هیچ تماس مستقیم به SDK مدل‌ها خارج از آداپترها و `keytest`.

@@ -63,11 +63,14 @@ def profile_order(slug: str) -> int:
     return PROFILE_ORDER.index(slug) if slug in PROFILE_ORDER else len(PROFILE_ORDER)
 
 
+SUFFIX_FA = {"plan": "برنامه‌ریزی", "review": "بازبینی"}
+
+
 def agent_label(agent: str) -> str:
     """'builder:s2' -> 'سازنده · s2'. Unknown agents keep their raw name."""
     base, _, suffix = (agent or "").partition(":")
     name = AGENT_LABELS.get(base, base or "—")
-    return f"{name} · {suffix}" if suffix else name
+    return f"{name} · {SUFFIX_FA.get(suffix, suffix)}" if suffix else name
 
 
 def key_error_fa(kind: str) -> str:

@@ -77,7 +77,6 @@ class FakeLLM:
         last = messages[-1]["content"]
         if tools is None:  # structured-output calls
             for name, body in [
-                ("ResearchBrief", BRIEF),
                 ("ScenarioPackage", SCENARIO),
                 ("QueryPlan", {"queries": ["Milad Tower Tehran", "برج میلاد تهران"]}),
                 ("Pick", {"best": 1, "reason": "clear photo of the tower"}),
@@ -85,6 +84,12 @@ class FakeLLM:
                 if name in last:
                     return reply(json.dumps(body))
             raise AssertionError(f"unexpected structured call: {last[:80]}")
+        if agent == "orchestrator:plan":
+            return (
+                reply(calls=[ToolCall("p1", "web_research", {"goal": "برج میلاد"})])
+                if n == 0
+                else reply("notes: 435m, source http://src")
+            )
         if agent == "research":
             return (
                 reply(calls=[ToolCall("r1", "web_search", {"query": "برج میلاد"})])

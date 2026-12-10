@@ -1,5 +1,6 @@
 """Typed contracts between agents. Small JSON only: images travel as asset_ids."""
 
+import math
 import re
 from typing import Literal
 
@@ -22,6 +23,21 @@ class ResearchBrief(BaseModel):
 class Canvas(BaseModel):
     width: int = Field(1080, ge=320, le=4000)
     height: int = Field(1350, ge=320, le=4000)  # 4:5 carousel by default
+
+
+CANVAS_PRESETS = {
+    "4:5": (1080, 1350),
+    "1:1": (1080, 1080),
+    "9:16": (1080, 1920),
+    "16:9": (1920, 1080),
+}
+
+
+def snap_canvas(c: "Canvas") -> "Canvas":
+    """نزدیک‌ترین پیش‌تنظیم به نسبت ابعاد داده‌شده (مدل ممکن است عدد دلخواه بدهد)."""
+    ratio = c.width / c.height
+    w, h = min(CANVAS_PRESETS.values(), key=lambda wh: abs(math.log(ratio / (wh[0] / wh[1]))))
+    return Canvas(width=w, height=h)
 
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")

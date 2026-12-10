@@ -15,241 +15,67 @@
 
 ## ۱. چک‌لیست راه‌اندازی
 
-**`apps/panel/setup.py`**
+`apps/panel/setup.py` — `REQUIRED`، dataclass `Check` و `setup_status()`.
 
-```python
-from dataclasses import dataclass
-from functools import lru_cache
-from pathlib import Path
-import time
+- `REQUIRED` شش پروفایل حیاتی ساخت اسلاید با برچسب فارسی: `search_agent`، `orchestrator`، `builder`، `web_cleaner`، `image_query`، `vision`.
+- `Check`: `key`، `label`، `ok`، `hint`، `link`، `blocks_run` (پیش‌فرض `True`). `_chromium_ok` با `lru_cache(maxsize=1)` و `int(time.time() // 60)` حداکثر یک بار در دقیقه با `sync_playwright` وجود `Path(p.chromium.executable_path)` را می‌سنجد (هر استثنا ← `False`)؛ `chromium_installed()` همین را صدا می‌زند.
+- `usable_keys(profile)`: برای هر گام فعال، `slug` مدل ← `len(router.usable_keys(step, profile))`.
+- `setup_status()`: بی هیچ `Profile` فقط یک `Check` («مدل‌ها و پروفایل‌ها ساخته نشده‌اند» + `uv run python manage.py seed_models`). وگرنه برای هر `REQUIRED`: `ok` = پروفایل فعال **و** دست‌کم یک کلید قابل‌استفاده، `link` = `/panel/keys/` (یا `/panel/models/` اگر پروفایل نیست). سپس `tavily` و `firecrawl` با `blocks_run=False` (فقط هشدار: بی‌Tavily پژوهش وب و بی‌Firecrawl تصویر نداریم و ورودی «متن یا صوت» بدون پژوهش وب می‌شود)، Chromium (مانع، `uv run playwright install chromium`) و هر `openai_compat` با کلید و `base_url` خالی (مانع، `/admin/llm/provider/`).
+- در `router.py` نام عمومی `usable_keys(step, profile)` که فقط `_candidate_keys` را صدا می‌زند؛ نام خصوصی دست‌نخورده.
 
-from apps.llm import router
-from apps.llm.models import ApiKey, Profile
-from apps.services.keys import candidates
-
-# پروفایل‌هایی که ساخت اسلاید به آن‌ها نیاز دارد
-REQUIRED = {
-    "search_agent": "پژوهش و خلاصه‌ی پژوهش",
-    "orchestrator": "سناریو و گفتگوی Orchestrator",
-    "builder": "ساخت و ویرایش اسلاید",
-    "web_cleaner": "فیلتر محتوای صفحه‌های وب",
-    "image_query": "گسترش جستجوی تصویر",
-    "vision": "انتخاب تصویر",
-}
-
-
-@dataclass
-class Check:
-    key: str
-    label: str
-    ok: bool
-    hint: str = ""
-    link: str = ""
-    blocks_run: bool = True
-
-
-@lru_cache(maxsize=1)
-def _chromium_ok(_bucket: int) -> bool:
-    from playwright.sync_api import sync_playwright
-
-    try:
-        with sync_playwright() as p:
-            return Path(p.chromium.executable_path).exists()
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def chromium_installed() -> bool:
-    return _chromium_ok(int(time.time() // 60))  # حداکثر یک بار در دقیقه
-
-
-def usable_keys(profile) -> dict[str, int]:
-    """slug مدل ← تعداد کلید قابل‌استفاده، برای هر گام فعال."""
-    out = {}
-    for step in profile.steps.select_related("model__provider").filter(model__is_active=True):
-        out[step.model.slug] = len(router.usable_keys(step, profile))
-    return out
-
-
-def setup_status() -> list[Check]:
-    checks: list[Check] = []
-    if not Profile.objects.exists():
-        return [
-            Check(
-                "seed",
-                "مدل‌ها و پروفایل‌ها ساخته نشده‌اند",
-                False,
-                "در ترمینال: uv run python manage.py seed_models",
-            )
-        ]
-    for slug, label in REQUIRED.items():
-        p = Profile.objects.filter(slug=slug, is_active=True).first()
-        ok = bool(p) and any(usable_keys(p).values())
-        checks.append(
-            Check(
-                f"profile-{slug}",
-                f"{label}: دست‌کم یک مدل با کلید فعال",
-                ok,
-                "کلید مدل‌های این پروفایل را اضافه کن یا گام دیگری به آن بده",
-                "/panel/keys/" if p else "/panel/models/",
-            )
-        )
-    for svc, label, needed in [
-        ("tavily", "جستجوی وب (Tavily)", True),
-        ("firecrawl", "تصویر و خواندن صفحه (Firecrawl)", True),
-    ]:
-        checks.append(
-            Check(
-                f"svc-{svc}",
-                f"کلید {label}",
-                bool(candidates(svc)),
-                "بدون آن پژوهش وب و یافتن تصویر کار نمی‌کند؛ ورودی «متن یا صوت» بدون پژوهش وب می‌شود"
-                if svc == "tavily"
-                else "بدون آن تصویری پیدا نمی‌شود و اسلایدها بی‌عکس می‌مانند",
-                "/panel/keys/",
-                blocks_run=False,
-            )
-        )
-    checks.append(
-        Check(
-            "chromium",
-            "Chromium برای رندر اسلاید",
-            chromium_installed(),
-            "در ترمینال: uv run playwright install chromium",
-        )
-    )
-    from apps.llm.models import Provider
-
-    for pr in Provider.objects.filter(
-        kind="openai_compat", is_active=True, keys__isnull=False
-    ).distinct():
-        if not pr.base_url:
-            checks.append(
-                Check(
-                    f"base-{pr.slug}",
-                    f"آدرس API برای {pr.name} خالی است",
-                    False,
-                    "در ادمین ← Provider آدرس را بگذار",
-                    "/admin/llm/provider/",
-                )
-            )
-    return checks
-```
-در `router.py` یک تابع عمومی بساز: `def usable_keys(step, profile): return _candidate_keys(step, profile)` (نام خصوصی دست‌نخورده می‌ماند).
-
-**نمایش:** در `/panel/` (فاز ۱۴) بالای فرم یک کارت «آماده‌ی ساخت؟» اگر مورد ناقصی باشد (بسته به `blocks_run` قرمز یا زرد)؛ وقتی همه‌چیز سبز است فقط یک خط کوچک «همه‌چیز آماده است» و باز نمی‌شود. دکمه‌ی «شروع ساخت» فقط وقتی یک مورد `blocks_run=True` ناقص است غیرفعال می‌شود و دلیلش کنارش نوشته می‌شود؛ مورد `blocks_run=False` فقط هشدار است. `doctor` (فاز ۱۸) همین `setup_status` را در ترمینال هم چاپ می‌کند.
+**نمایش:** بالای فرم `/panel/` (فاز ۱۴) کارت «آماده‌ی ساخت؟» با رنگ قرمز/زرد بسته به `blocks_run`؛ وقتی همه سبز است فقط خط «همه‌چیز آماده است». دکمه‌ی «شروع ساخت» فقط با ناقص‌بودن یک مورد `blocks_run=True` غیرفعال می‌شود و دلیلش کنارش می‌آید؛ `doctor` (فاز ۱۸) همین را چاپ می‌کند.
 
 ## ۲. صفحه‌ی کلیدها
 
-- گروه‌بندی بر اساس provider: کارت هر provider با نام، نوع، `base_url` قابل‌ویرایش درجا (برای `openai_compat` خالی بودنش یک هشدار)، و جدول کلیدهایش.
-- ستون کلید: برچسب، `AIza…23` (`mono`)، `chip` وضعیت (آماده، در انتظار، غیرفعال) با زمان پایان cooldown، آخرین استفاده (نسبی)، آخرین خطا (کوتاه، با tooltip).
-- افزودن کلید داخل همان کارت؛ بعد از ذخیره گزینه‌ی «همین حالا تست کن».
-- **پیام تست فارسی:**
-
-```python
-KEY_ERRORS = {
-    "auth": "کلید نامعتبر یا بدون دسترسی",
-    "rate_limit": "محدودیت سرعت؛ چند ثانیه بعد دوباره تلاش کن",
-    "quota": "سهمیه یا اعتبار تمام شده",
-    "network": "اتصال به سرویس برقرار نشد (شبکه یا آدرس را بررسی کن)",
-    "timeout": "پاسخ نیامد (timeout)",
-    "bad_request": "درخواست رد شد؛ model_id یا base_url را بررسی کن",
-    "content_filter": "فیلتر محتوا پاسخ را مسدود کرد",
-    "overloaded": "سرویس شلوغ است؛ بعداً دوباره",
-}
-```
-هر نتیجه: خط فارسی + `<details>` با پیام خام (که از `scrub` فاز ۱۲ گذشته).
+- کارت هر provider (نام، نوع، `base_url` قابل‌ویرایش درجا — خالی برای `openai_compat` هشدار) با جدول کلیدها و افزودن کلید درجا + «همین حالا تست کن»؛ ستون‌ها: برچسب، `AIza…23` (`mono`)، `chip` وضعیت (آماده/در انتظار/غیرفعال) با پایان cooldown، آخرین استفاده (نسبی)، آخرین خطا (کوتاه، tooltip).
+- **پیام تست فارسی:** `KEY_ERRORS` هر `kind` را به یک خط تبدیل می‌کند — `auth` «کلید نامعتبر یا بدون دسترسی»، `rate_limit` «محدودیت سرعت؛ چند ثانیه بعد دوباره تلاش کن»، `quota` «سهمیه یا اعتبار تمام شده»، `network` «اتصال به سرویس برقرار نشد (شبکه یا آدرس را بررسی کن)»، `timeout` «پاسخ نیامد (timeout)»، `bad_request` «درخواست رد شد؛ model_id یا base_url را بررسی کن»، `content_filter` «فیلتر محتوا پاسخ را مسدود کرد»، `overloaded` «سرویس شلوغ است؛ بعداً دوباره». هر نتیجه: خط فارسی + `<details>` با پیام خام پس از `scrub` فاز ۱۲.
 
 ### تست کلید سرویس‌ها
 
-**`apps/services/keytest.py`**
+`apps/services/keytest.py` — `test_service_key(key)` یک تماس واقعی و ارزان (۱ اعتبار): `tavily` با `TavilyClient(...).search("ping", max_results=1)`، بقیه با `Firecrawl(...).search("ping", limit=1)`.
 
-```python
-from firecrawl import Firecrawl
-from tavily import TavilyClient
-
-from apps.services.clients import _firecrawl_error, _tavily_error
-from apps.services.keys import ServiceError
-
-
-def test_service_key(key) -> dict:
-    """یک تماس واقعی و ارزان با همین کلید. هزینه: ۱ اعتبار."""
-    try:
-        if key.service == "tavily":
-            TavilyClient(api_key=key.secret).search("ping", max_results=1)
-        else:
-            Firecrawl(api_key=key.secret).search("ping", limit=1)
-    except ServiceError as e:
-        return {"ok": False, "kind": e.kind, "error": e.message[:300]}
-    except Exception as exc:  # noqa: BLE001
-        e = (_tavily_error if key.service == "tavily" else _firecrawl_error)(exc)
-        return {"ok": False, "kind": e.kind, "error": e.message.replace(key.secret, "***")[:300]}
-    return {"ok": True, "model": key.service, "tokens": 1}
-```
-در `key_action` برای `kind == "service"` این را صدا بزن (دکمه `hx-confirm="این تست یک اعتبار مصرف می‌کند"`). در `api.py` متد `test` برای `ServiceKeyViewSet` واقعی شود (به‌جای حذف فاز ۱۲)، و خروجی `{"ok", "kind", "error"}` را بدهد.
+- `ServiceError` ← `{"ok": False, "kind": e.kind, "error": e.message[:300]}`؛ استثنای دیگر با `_tavily_error`/`_firecrawl_error` نگاشت می‌شود و رشته‌ی کلید با `***` جایگزین و به ۳۰۰ کاراکتر بریده می‌شود؛ موفق ← `{"ok": True, "model": key.service, "tokens": 1}`.
+- در `key_action` برای `kind == "service"` همین تابع صدا زده می‌شود (دکمه `hx-confirm="این تست یک اعتبار مصرف می‌کند"`). در `api.py` متد `test` روی `ServiceKeyViewSet` واقعی می‌شود و `{ok, kind, error}` می‌دهد.
 
 ## ۳. صفحه‌ی مدل‌ها و پروفایل‌ها
 
-**`apps/panel/labels.py`**
+`apps/panel/labels.py` دو نگاشت دارد: `PROFILE_LABELS` (هر slug ← زوج «نام فارسی، توضیح یک‌خطی») و `PROFILE_ORDER`.
 
-```python
-PROFILE_LABELS = {
-    "chat": ("گفتگوی آزمایشگاه", "برای آزمودن مدل و کلید"),
-    "transcript": ("تبدیل صوت به متن", "فقط مدل‌هایی که صوت را می‌فهمند (Gemini)"),
-    "web_cleaner": ("فیلتر صفحه‌های وب", "ارزان و سریع؛ خلاصه‌ی مرتبط از صفحه"),
-    "search_agent": ("پژوهشگر", "جستجو، خواندن صفحه‌ها و ساخت خلاصه‌ی پژوهش"),
-    "orchestrator": ("Orchestrator", "نوشتن سناریو و گفتگوی پس از ساخت؛ مدل قوی‌تر"),
-    "builder": ("سازنده و ویرایشگر اسلاید", "کد HTML و رفع خطای رندر؛ بیشترین مصرف توکن"),
-    "skill_author": ("سازنده‌ی اسکیل", "تبدیل اسلاید خوب به قالب"),
-    "image_query": ("گسترش جستجوی تصویر", "یک تماس کوچک برای هر تصویر"),
-    "vision": ("انتخاب و بررسی تصویر", "باید vision داشته باشد"),
-}
-PROFILE_ORDER = [
-    "orchestrator",
-    "builder",
-    "search_agent",
-    "vision",
-    "image_query",
-    "web_cleaner",
-    "transcript",
-    "skill_author",
-    "chat",
-]
-```
-چیدمان:
-- ترتیب `PROFILE_ORDER`؛ هر پروفایل یک **آکاردئون** (`collapse`)؛ سرتیتر: نام فارسی، `slug` (mono)، زنجیره‌ی مدل‌ها به‌صورت `Gemini 3.5 Flash-Lite ← DeepSeek V4.1 Flash` و `chip` آمادگی (چند گام کلید دارند).
-- داخل آکاردئون: کارت هر گام مثل قبل، ولی فیلدهای کم‌کاربرد (`on_error`، `timeout`، `max_retries_same`) پشت «تنظیمات پیشرفته» (`<details>`).
-- `effort`: کنار فیلد یک راهنمای یک‌خطی («خالی = پیش‌فرض مدل») و همان هشدارهای فعلی.
-- بالا: خط راهنما + فیلتر «فقط ناآماده‌ها».
-- جدول «همه‌ی مدل‌ها» پایین صفحه، جمع‌شده.
+| slug | نام | توضیح |
+| --- | --- | --- |
+| `chat` | گفتگوی آزمایشگاه | برای آزمودن مدل و کلید |
+| `transcript` | تبدیل صوت به متن | فقط مدل‌هایی که صوت را می‌فهمند (Gemini) |
+| `web_cleaner` | فیلتر صفحه‌های وب | ارزان و سریع؛ خلاصه‌ی مرتبط از صفحه |
+| `search_agent` | پژوهشگر | جستجو، خواندن صفحه‌ها و ساخت خلاصه‌ی پژوهش |
+| `orchestrator` | Orchestrator | نوشتن سناریو و گفتگوی پس از ساخت؛ مدل قوی‌تر |
+| `builder` | سازنده و ویرایشگر اسلاید | کد HTML و رفع خطای رندر؛ بیشترین مصرف توکن |
+| `skill_author` | سازنده‌ی اسکیل | تبدیل اسلاید خوب به قالب |
+| `image_query` | گسترش جستجوی تصویر | یک تماس کوچک برای هر تصویر |
+| `vision` | انتخاب و بررسی تصویر | باید vision داشته باشد |
+
+`PROFILE_ORDER`: `orchestrator`، `builder`، `search_agent`، `vision`، `image_query`، `web_cleaner`، `transcript`، `skill_author`، `chat`.
+
+چیدمان: آکاردئون (`collapse`) برای هر پروفایل به ترتیب بالا؛ سرتیتر با نام فارسی، `slug` (mono)، زنجیره‌ی مدل‌ها (`Gemini 3.5 Flash-Lite ← DeepSeek V4.1 Flash`) و `chip` آمادگی (چند گام کلید دارند). داخل: کارت هر گام، با `on_error`/`timeout`/`max_retries_same` پشت «تنظیمات پیشرفته» و راهنمای «خالی = پیش‌فرض مدل» کنار `effort`. بالای صفحه فیلتر «فقط ناآماده‌ها»؛ پایین، جدول جمع‌شده‌ی «همه‌ی مدل‌ها».
 
 ## ۴. صفحه‌ی مصرف
 
-`summarize` را گسترش بده:
+`summarize` دو کلید می‌گیرد: `by_agent` = `rows("agent")` و `cache_rate = round(total["cached"] / total["input"], 3)` (یا ۰ اگر `input` صفر باشد).
 
-```python
-"by_agent": rows("agent"),
-"cache_rate": round(total["cached"] / total["input"], 3) if total["input"] else 0,
-```
-نمایش: چهار کارت عدد (`num`): فراخوانی، توکن ورودی/خروجی، **نرخ کش** و هزینه؛ سه جدول قبلی + جدول «هر ایجنت»؛ فیلتر بازه (۱، ۷، ۳۰ روز)؛ نام اجرا در ستون به لینک پروژه تبدیل شود (از `LLMCall.run_id` به `Run.title`، و برای گفتگوی آزمایشگاه `ChatThread.title`). ستون `agent` فرمت `builder:s2` را به «سازنده · s2» نمایش بده. روی صفحه‌ی هر پروژه (فاز ۱۴) همین کارت‌ها با `run_id` همان پروژه فیلتر می‌شود.
+نمایش: چهار کارت عدد (`num`) — فراخوانی، توکن ورودی/خروجی، **نرخ کش**، هزینه؛ سه جدول قبلی + «هر ایجنت»؛ فیلتر بازه (۱/۷/۳۰ روز). نام اجرا لینک پروژه است (`LLMCall.run_id` ← `Run.title`، و برای آزمایشگاه `ChatThread.title`)؛ ستون `agent` مقدار `builder:s2` را «سازنده · s2» نشان می‌دهد. روی صفحه‌ی هر پروژه (فاز ۱۴) همین کارت‌ها با `run_id` فیلتر می‌شوند.
 
 ## تست‌ها
 
-**`tests/test_settings_pages.py`** (طرح)
+**`tests/test_settings_pages.py`** — تست‌ها:
 
-```python
-def test_setup_status_flags_missing_seed_keys_and_base_url(): ...
-def test_setup_ready_when_all_required_profiles_have_a_usable_key(): ...
-def test_service_keys_do_not_block_but_warn(): ...
-def test_run_button_is_disabled_only_for_blocking_checks(c): ...
-def test_key_test_result_is_persian_and_scrubbed(
-    c, monkeypatch
-): ...  # error kind → KEY_ERRORS، بدون رشته‌ی کلید
-def test_service_key_test_maps_errors_and_never_leaks_the_secret(monkeypatch): ...
-def test_models_page_orders_profiles_and_shows_chain(c): ...
-def test_usage_by_agent_and_cache_rate(c): ...
-def test_api_service_key_test_route_exists(): ...  # دیگر 404/501 نیست
-```
+- `test_setup_status_flags_missing_seed_keys_and_base_url` — seed نبوده/کلید نیست/`base_url` خالی.
+- `test_setup_ready_when_all_required_profiles_have_a_usable_key` — همه سبز.
+- `test_service_keys_do_not_block_but_warn` — `blocks_run=False`.
+- `test_run_button_is_disabled_only_for_blocking_checks` — فقط مانع‌ها دکمه را می‌بندند.
+- `test_key_test_result_is_persian_and_scrubbed` — `KEY_ERRORS` و بدون رشته‌ی کلید.
+- `test_service_key_test_maps_errors_and_never_leaks_the_secret` — نگاشت خطا + `***`.
+- `test_models_page_orders_profiles_and_shows_chain` — `PROFILE_ORDER` و زنجیره.
+- `test_usage_by_agent_and_cache_rate` — جدول ایجنت و نرخ کش.
+- `test_api_service_key_test_route_exists` — دیگر ۴۰۴/۵۰۱ نیست.
 
 ## معیار پذیرش
 - [ ] تست‌های بالا و کل مجموعه سبز.

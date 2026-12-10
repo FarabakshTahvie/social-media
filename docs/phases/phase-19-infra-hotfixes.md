@@ -97,18 +97,8 @@ class BrowserWorker:
 _worker = BrowserWorker()
 
 
-def render_html(
-    workspace_root,
-    html_rel,
-    out_rel,
-    *,
-    width,
-    height,
-    scale=1.0,
-    mode=None,
-    allowed_hosts=None,
-    cache=None,
-) -> RenderReport:
+def render_html(workspace_root, html_rel, out_rel, *, width, height, scale=1.0,
+                mode=None, allowed_hosts=None, cache=None) -> RenderReport:
     from apps.workflows.render_config import get_policy  # بخش ۴؛ ORM فقط اینجا و در ترد فراخواننده
 
     root = Path(workspace_root).resolve()
@@ -122,9 +112,8 @@ def render_html(
 
     def job(browser):
         # ⚠ اینجا هیچ فراخوانی ORM/جنگو ممنوع است.
-        def guard(
-            route,
-        ): ...  # بدنه‌ی guard قبلی عیناً (decide، cache، route.fetch، بازبینی ریدایرکت)
+        def guard(route):
+            ...  # بدنه‌ی guard قبلی عیناً (decide، cache، route.fetch، بازبینی ریدایرکت)
 
         ctx = browser.new_context(
             viewport={"width": width, "height": height},
@@ -143,21 +132,13 @@ def render_html(
             issues = page.evaluate(CHECK_JS)
             out = root / out_rel
             out.parent.mkdir(parents=True, exist_ok=True)
-            page.screenshot(
-                path=str(out), type="png", clip={"x": 0, "y": 0, "width": width, "height": height}
-            )
+            page.screenshot(path=str(out), type="png",
+                            clip={"x": 0, "y": 0, "width": width, "height": height})
         finally:
             ctx.close()
         data = out.read_bytes()
-        return RenderReport(
-            out_rel,
-            int(width * scale),
-            int(height * scale),
-            len(data),
-            hashlib.sha256(data).hexdigest(),
-            issues,
-            blocked,
-        )
+        return RenderReport(out_rel, int(width * scale), int(height * scale), len(data),
+                            hashlib.sha256(data).hexdigest(), issues, blocked)
 
     return _worker.run(job)
 ```
@@ -187,18 +168,9 @@ from urllib.parse import urlparse
 
 POOL = 16  # چند کاندیدای رتبه‌بندی‌شده برای دانلود در نظر گرفته می‌شود
 BLOCKED_SUFFIXES = (
-    "lookaside.instagram.com",
-    "lookaside.fbsbx.com",
-    "alamy.com",
-    "alamyimages.com",
-    "shutterstock.com",
-    "gettyimages.com",
-    "istockphoto.com",
-    "dreamstime.com",
-    "123rf.com",
-    "depositphotos.com",
-    "adobestock.com",
-    "stock.adobe.com",
+    "lookaside.instagram.com", "lookaside.fbsbx.com", "alamy.com", "alamyimages.com",
+    "shutterstock.com", "gettyimages.com", "istockphoto.com", "dreamstime.com",
+    "123rf.com", "depositphotos.com", "adobestock.com", "stock.adobe.com",
 )
 
 
@@ -229,21 +201,12 @@ def blocked(c) -> bool:
 - در نود `_find_one` یک `try/except Exception` بگذار تا هر خطای پیش‌بینی‌نشده فقط گزارش شود:
 
 ```python
-try:
-    report = find_one(...)
-except Exception as exc:  # noqa: BLE001
-    report = {
-        "key": need.key,
-        "status": "error",
-        "asset_id": None,
-        "alternates": [],
-        "verified": False,
-        "reason": "",
-        "queries": [],
-        "candidates": 0,
-        "downloaded": 0,
-        "problems": [router.scrub(f"{type(exc).__name__}: {exc}"[:200])],
-    }
+    try:
+        report = find_one(...)
+    except Exception as exc:  # noqa: BLE001
+        report = {"key": need.key, "status": "error", "asset_id": None, "alternates": [],
+                  "verified": False, "reason": "", "queries": [], "candidates": 0,
+                  "downloaded": 0, "problems": [router.scrub(f"{type(exc).__name__}: {exc}"[:200])]}
 ```
   (`status="error"` را به `SLIDE`/`status_fa` لازم نیست اضافه کنی؛ `_event.html` مقدار ناشناخته را خام نشان می‌دهد.)
 
@@ -422,10 +385,8 @@ def network_action(request, action):
         RenderSettings.objects.update_or_create(pk=1, defaults={"mode": p["mode"]})
     elif action == "add":
         try:
-            RenderCDN.objects.get_or_create(
-                host=render_config.clean_host(p.get("host", "")),
-                defaults={"note": p.get("note", "")[:200]},
-            )
+            RenderCDN.objects.get_or_create(host=render_config.clean_host(p.get("host", "")),
+                                            defaults={"note": p.get("note", "")[:200]})
         except ValueError as exc:
             error = str(exc)
     elif action == "toggle":

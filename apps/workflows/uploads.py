@@ -14,11 +14,35 @@ from apps.workflows.skills import SkillError, sanitize_svg
 from apps.workflows.transcript import FORMATS, MAX_INLINE_BYTES
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-MAX_IMAGE, MAX_SVG = 15 * 1024 * 1024, 5 * 1024 * 1024
+DOC_EXT = {".txt", ".md", ".pdf", ".docx"}
+MAX_IMAGE, MAX_SVG, MAX_DOC = 15 * 1024 * 1024, 5 * 1024 * 1024, 10 * 1024 * 1024
 
 
 class UploadError(Exception):
     """Message is shown directly to the user."""
+
+
+def decode_text(raw: bytes) -> str:
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
+    for enc in ("utf-8-sig", "cp1256"):  # فایل‌های فارسی ویندوز اغلب cp1256‌اند
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    raise UploadError("رمزگذاری متن پشتیبانی نمی‌شود")
+
+
+def check_document(ext: str, raw: bytes) -> bytes:
+    if ext == ".pdf":
+        if not raw.startswith(b"%PDF"):
+            raise UploadError("فایل PDF معتبر نیست")
+        return raw
+    if ext == ".docx":
+        if not raw.startswith(b"PK"):
+            raise UploadError("فایل docx معتبر نیست")
+        return raw
+    return decode_text(raw).encode("utf-8")  # txt/md همیشه UTF-8 ذخیره می‌شود
 
 
 def store_upload(f) -> Upload:
@@ -45,8 +69,14 @@ def store_upload(f) -> Upload:
         except AssetError as exc:
             raise UploadError(str(exc)) from exc
         kind, out_ext = "image", "." + e
+    elif ext in DOC_EXT:
+        if len(raw) > MAX_DOC:
+            raise UploadError("سند بزرگ‌تر از ۱۰ مگابایت است")
+        kind, data, out_ext = "document", check_document(ext, raw), ext
     else:
-        raise UploadError(f"پسوند {ext or '؟'} پشتیبانی نمی‌شود (تصویر، SVG یا صوت)")
+        raise UploadError(
+            f"پسوند {ext or '؟'} پشتیبانی نمی‌شود (تصویر، SVG، صوت یا سند txt/md/pdf/docx)"
+        )
     uid = uuid.uuid4()
     rel = f"uploads/{timezone.now():%Y%m}/{uid}{out_ext}"
     target = Path(settings.MEDIA_ROOT) / rel

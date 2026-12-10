@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-09 · **فاز جاری:** ۱۹ تمام (ترد اختصاصی رندر، پایداری دانلود تصویر، `base_url` سرویس‌ها و Gemini، مدیریت CDN در پنل) · **آخرین `make test`:** `197 passed, 1 xfailed` (Postgres 18.6 محلی + `doctor` و `ruff` OK)
+**آخرین به‌روزرسانی:** 2026-12-10 · **فاز جاری:** ۲۰ تمام (Orchestrator اول، ورودی‌های آزاد سند/صوت/تصویر، بوم خودکار و پژوهش مشروط) · **آخرین `make test`:** `203 passed, 1 xfailed` (Postgres 18.6 محلی + `doctor` و `ruff` OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -27,6 +27,7 @@
 | ۱۷ | کلیدها و مدل‌ها | ☑ تمام | `apps/panel/setup.py` + `labels.py` + `router.usable_keys`، چک‌لیست در استودیو، گروه‌بندی کلیدها بر اساس provider با ویرایش `base_url` و تست فارسی، `services/keytest.py` (Tavily/Firecrawl) + `/panel/api/service-keys/<id>/test/`، آکاردئون پروفایل‌ها با ترتیب فارسی و زنجیره و تنظیمات پیشرفته، `summarize` با `by_agent`/`by_run`/`cache_rate` و جزئیات مصرف هر پروژه، ۱۰ تست جدید سبز (`test_settings_pages.py`) |
 | ۱۸ | بازیابی و نهایی‌سازی | ☑ تمام | بازیابی اجرا بعد از ری‌استارت (`alive`/`chat_alive`/`is_orphan`/`heal_busy`/`continue_` + بنر `_orphan_banner.html` و `/continue/` و `/fail-orphan/` و `make run-stable`)، `cleanup_uploads` (با `--dry-run` و `--include-finished`)، ادغام `setup_status` در `doctor`، حذف قالب‌های بلااستفاده (`_key_section.html`، `_chat_turn.html`، `playground.html`)، به‌روزرسانی اسناد و `CLAUDE.md`، ۹ تست جدید سبز (`test_recovery.py` و `test_e2e_studio.py`) |
 | ۱۹ | رفع باگ‌های اجرا، gateway و CDN | ☑ تمام | ترد اختصاصی `BrowserWorker` در `render.py`، بسته‌بندی خطای شبکه در `fetch_image_bytes` و فیلتر دامنه‌ها + `POOL=16` و محافظ `except Exception` در `image_finder.py`، throttle در `clients.py` و کاهش cooldown به ۱۵ ثانیه، `ServiceConfig` + `base_url` برای Gemini/Tavily/Firecrawl، `RenderCDN`/`RenderSettings` و صفحه‌ی `/panel/network/`، ۸ تست جدید سبز (و ۱ `xfail` برای حذف پیشوند مسیر در Firecrawl SDK) |
+| ۲۰ | Orchestrator اول و ورودی آزاد | ☑ تمام | آپلود و استخراج سند (`txt/md/pdf/docx`) در `uploads.py`/`documents.py`، ابزارهای `tools_inputs.py` (`read_document`، `transcribe_audio`، `web_research` با سقف ۳)، نود `plan` و بوم `auto` + `snap_canvas` و همگام‌سازی `canvas` در `prep_assets`، رویداد `step`، قرارداد جدید `POST /panel/new/` و انتخاب بوم در کارت تایید، تست‌های `test_documents.py`/`test_plan_inputs.py` و بازنویسی `test_studio.py`/`test_e2e_slides.py`/`test_e2e_studio.py`/`test_playbook_skills.py` همگی سبز |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -46,6 +47,7 @@
 - [ ] **روی ماشین خودت (فاز ۱۷):** دیتابیس تازه (بدون seed) ← استودیو پیام `seed_models` بدهد؛ پس از seed و ثبت کلیدها چک‌لیست سبز شود؛ تست کلید Gemini/DeepSeek/Claude/Tavily/Firecrawl پیام فارسی درست بدهد؛ `base_url` خالی برای `openai_compat` هشدار بدهد؛ صفحه‌ی مدل‌ها با آکاردئون و صفحه‌ی مصرف با نرخ کش بررسی چشمی شود
 - [ ] **روی ماشین خودت (فاز ۱۸):** وسط یک اجرا سرور را بکش و بالا بیاور؛ بنر «اجرا با ری‌استارت سرور قطع شد» می‌آید و «ادامه از آخرین مرحله» اجرا را کامل می‌کند؛ چت پروژه را وسط جواب‌دادن قطع کن و بعد از ری‌استارت دوباره پیام بفرست؛ چک‌لیست QA رابط (عرض ۳۶۰px، تمرکز صفحه‌کلید، `Esc` مودال/lightbox، تم روشن/تیره) را در مرورگر واقعی وارسی کن
 - [ ] **روی ماشین خودت (فاز ۱۹):** اجرای واقعی با ≥۴ اسلاید (بدون `SynchronousOnlyOperation`/`greenlet.error` و ادامه‌ی کار در صورت خطای شبکه/فیلترشکن وسط `image_finder`)؛ بررسی چشمی `base_url` هر سه سرویس در `/panel/keys/` و ۴ CDN پیش‌فرض در `/panel/network/`
+- [ ] **روی ماشین خودت (فاز ۲۰):** PDF فارسی واقعی را آپلود کن و خروجی `research/inputs/<id>.txt` را بخوان (بررسی کیفیت ترتیب/اتصال حروف در `pypdf`)؛ یک PDF/docx فارسی آپلود کن و موضوع نده تا بدون `web_search` و با بوم `auto` (مثلاً `1080x1920` برای محتوای استوری‌مانند) ساخته شود؛ همچنین یک اجرای فقط با موضوع تست کن تا `web_research` صدا زده شود.
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -58,7 +60,12 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-همه‌ی فازهای ۰ تا ۱۹ تکمیل و تست شده‌اند (`197 passed, 1 xfailed` روی Postgres 18.6 محلی + `doctor` و `ruff` OK).
+همه‌ی فازهای ۰ تا ۲۰ تکمیل و تست شده‌اند (`203 passed, 1 xfailed` روی Postgres 18.6 محلی + `doctor` و `ruff` OK).
+
+یافته‌های فاز ۲۰:
+- مقدار `mime` برای فایل‌های `.docx` (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`, ۷۱ کاراکتر) از سقف قبلی `Upload.mime` (`max_length=60`) بزرگ‌تر بود؛ در `0007_alter_upload_mime` به `max_length=100` افزایش یافت.
+- در `decode_text`، کدگذاری `cp1256` حرف عربی `ي` (`U+064A`) دارد نه `ی` فارسی (`U+06CC`)؛ این مورد در `test_documents.py` لحاظ شد و متن ذخیره شده همیشه به UTF-8 تبدیل می‌شود.
+- گراف اصلی به `START -> init -> plan -> scenario -> approval -> prep_assets -> image_finder -> dispatch -> build_slide -> assemble -> END` تغییر یافت و باگ هم‌گام‌سازی بوم در `prep_assets` رفع شد.
 
 تصمیم‌ها و یافته‌های فاز ۱۹:
 - `TavilyClient.__init__` از پارامتر `api_base_url` و `Firecrawl.__init__` از پارامتر `api_url` استفاده می‌کنند (تاییدشده با `inspect.signature`).

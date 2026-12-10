@@ -164,8 +164,6 @@ def fake_llm(monkeypatch):
                 self.calls.append((profile, agent, messages[0]["content"], messages))
             last = messages[-1]["content"]
             if tools is None:
-                if "ResearchBrief" in last:
-                    return _reply(json.dumps(BRIEF, ensure_ascii=False))
                 if "ScenarioPackage" in last:
                     user_msg = messages[-2]["content"]
                     m = re.search(r"img_[0-9a-f]{8}", user_msg)
@@ -180,6 +178,8 @@ def fake_llm(monkeypatch):
                 if "Pick" in last:
                     return _reply(json.dumps({"best": 1, "reason": "clear brick photo"}))
                 raise AssertionError(f"unexpected structured call: {last[:80]}")
+            if agent == "orchestrator:plan":
+                return _reply("معماری مدرن ایران آجر و نور را کنار هم می‌نشاند.")
             if agent == "orchestrator":
                 self.chat_messages.append(messages)
                 return _reply(
@@ -308,16 +308,12 @@ def test_text_source_with_logo_and_playbook_skill_end_to_end(
     skills.set_status(v1, "approved")
     SkillBinding.objects.create(skill=v1.skill, agent="scenario", delivery="inline", enabled=True)
 
-    # 2) POST /panel/new/ with mode=text, ref=<logo>, skill=brand-voice
+    # 2) POST /panel/new/ with topic, attach=<logo>, skill=brand-voice
     new_resp = c.post(
         "/panel/new/",
         {
-            "mode": "text",
-            "topic": "معماری مدرن",
-            "text": "معماری مدرن ایران آجر و نور را کنار هم می‌نشاند.",
-            "ref": [logo_id],
-            f"role-{logo_id}": "logo",
-            f"name-{logo_id}": "BrandLogo",
+            "topic": "معماری مدرن ایران آجر و نور را کنار هم می‌نشاند.",
+            "attach": [logo_id],
             "skill_present": "1",
             "skill": ["brand-voice"],
             "canvas": "4:5",
@@ -331,7 +327,7 @@ def test_text_source_with_logo_and_playbook_skill_end_to_end(
     # 3) Up to interrupt: scenario system prompt has skill text; research never called; USER ASSETS has logo
     assert run.status == Run.Status.WAITING
     agents = {ag for _p, ag, _sys, _msgs in fake_llm.calls}
-    assert "research" not in agents and "source" in agents
+    assert "research" not in agents and "orchestrator:plan" in agents
     orch_call = next(x for x in fake_llm.calls if x[1] == "orchestrator")
     assert "Keep headlines under six words" in orch_call[2]
     assert "USER ASSETS" in orch_call[3][-2]["content"]

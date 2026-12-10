@@ -3,22 +3,14 @@
   <input type="hidden" name="{{ field }}" value="{{ u.pk }}">
   {% if u.kind == "audio" %}
     <span class="raised flex size-10 flex-none items-center justify-center rounded-[6px] border border-base-300">{% icon "file-audio" "size-5 text-2" %}</span>
+  {% elif u.kind == "document" %}
+    <span class="raised flex size-10 flex-none items-center justify-center rounded-[6px] border border-base-300">{% icon "file-text" "size-5 text-2" %}</span>
   {% else %}
     <img src="{% url 'panel-upload-file' u.pk %}" alt="{{ u.original_name }}" class="size-10 flex-none rounded-[6px] border border-base-300 object-cover bg-white">
   {% endif %}
   <div class="min-w-0 flex-1 space-y-1">
     <div class="truncate font-medium ltr">{{ u.original_name }}</div>
-    {% if field == "ref" %}
-    <div class="flex flex-wrap items-center gap-1">
-      <input name="name-{{ u.pk }}" value="{{ u.original_name }}" class="input input-xs input-bordered w-28" placeholder="نام">
-      <select name="role-{{ u.pk }}" class="select select-xs select-bordered">
-        <option value="photo" {% if role == "photo" %}selected{% endif %}>عکس</option>
-        <option value="logo" {% if role == "logo" %}selected{% endif %}>لوگو</option>
-      </select>
-    </div>
-    {% else %}
     <div class="num text-3">{{ u.size_bytes|filesizeformat }}</div>
-    {% endif %}
   </div>
   <button type="button" class="btn btn-ghost btn-xs btn-square" data-remove-chip aria-label="حذف">{% icon "x" "size-4" %}</button>
 </div>

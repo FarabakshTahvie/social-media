@@ -23,490 +23,62 @@
 
 ## قرارداد ورودی `Run` برای `slides`
 
-```json
-{
-  "topic": "برج میلاد",
-  "canvas": {"width": 1080, "height": 1350},
-  "source": {"kind": "audio", "upload": "<uuid>", "language": "fa"},
-  "refs": [{"upload": "<uuid>", "role": "logo", "name": "Acme"}]
-}
-```
-`source.kind` یکی از `audio` یا `text` (برای `text` فیلد `text` به‌جای `upload` می‌آید و تا ۲۰۰KB). اگر `source` نباشد مسیر قبلی (پژوهش وب) اجرا می‌شود.
+`Run.input`: `topic`؛ `canvas` با `width`/`height` (نبودنش ← ۱۰۸۰×۱۳۵۰ در `init`)؛ `source`؛ `refs`. `source.kind` یا `audio` است (`upload` = UUID، `language` پیش‌فرض `fa`) یا `text` (فیلد `text` به‌جای `upload`، تا ۲۰۰KB). `refs` = `{upload, role, name}` با `role` در `photo`/`logo`. نبودن `source` ← پژوهش وب.
 
 ## مدل و ذخیره‌ی آپلود
 
-**`apps/workflows/models.py`** (اضافه؛ `makemigrations workflows`)
+**`apps/workflows/models.py`** — `Upload` (`makemigrations workflows`): `id` UUID کلید اصلی؛ `kind` (`image`/`logo`/`audio`؛ لوگو = SVG پاک‌سازی‌شده)؛ `original_name` ۲۰۰؛ `path` ۳۰۰ **نسبت به `MEDIA_ROOT`**؛ `mime` ۶۰؛ `size_bytes`؛ `width`/`height` تهی‌پذیر؛ `sha256` ۶۴؛ `created_at`؛ `abspath()` = `MEDIA_ROOT / path`.
 
-```python
-class Upload(models.Model):
-    class Kind(models.TextChoices):
-        IMAGE = "image"
-        LOGO = "logo"  # SVG پاک‌سازی‌شده
-        AUDIO = "audio"
+**`apps/workflows/uploads.py`** — `store_upload(f)`، تنها راه ورود بایت کاربر؛ `UploadError` پیام کاربرپسند دارد:
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    kind = models.CharField(max_length=10, choices=Kind.choices)
-    original_name = models.CharField(max_length=200)
-    path = models.CharField(max_length=300)  # نسبت به MEDIA_ROOT
-    mime = models.CharField(max_length=60)
-    size_bytes = models.PositiveIntegerField()
-    width = models.PositiveIntegerField(null=True, blank=True)
-    height = models.PositiveIntegerField(null=True, blank=True)
-    sha256 = models.CharField(max_length=64)
-    created_at = models.DateTimeField(auto_now_add=True)
+- نام `Path(f.name).name` بریده به ۱۲۰ (فالبک `file`)؛ شاخه با پسوند lowercase و **به ترتیب** صوت (`FORMATS`) ← `.svg` ← تصویر ← خطای «پسوند … پشتیبانی نمی‌شود». سقف: صوت `MAX_INLINE_BYTES` («بیش از ۱۸ مگابایت»)، SVG ۵MB، تصویر ۱۵MB؛ `IMAGE_EXT` = png/jpg/jpeg/webp/gif.
+- SVG از `sanitize_svg` (`SkillError`/`UnicodeDecodeError` ← «SVG معتبر نیست: …»)؛ تصویر از `process_image` (بازکدگذاری + چرخش EXIF؛ `AssetError` عیناً).
+- مسیر `uploads/<YYYYMM>/<uuid><ext>`؛ `sha256`/`size_bytes` روی بایت **ذخیره‌شده** (بازکدگذاری اندازه را عوض می‌کند)؛ `mime` از `guess_type` با فالبک `application/octet-stream`.
 
-    def abspath(self):
-        from pathlib import Path
+**`apps/workflows/assets.py`** — `register_upload(run_id, root, upload, *, caption="")`: لوگو ← `ext="svg"`، `image/svg+xml`، `meta={}`، ابعاد ۵۱۲×۵۱۲ مگر regex روی `viewBox` مقدار واقعی بدهد؛ تصویر ← `process_image` دوباره و `mime` png/jpeg. `asset_id = img_<۸ کاراکتر اول sha256>` و ردیف موجود با همان `run_id`+`asset_id` برگردانده می‌شود. فایل در `assets/<asset_id>.<ext>`؛ ردیف با `source_url=https://upload.local/<upload.id>`، `found_by="user"`، `caption` (فالبک `original_name`)؛ `import re` لازم.
 
-        from django.conf import settings
-
-        return Path(settings.MEDIA_ROOT) / self.path
-```
-
-**`apps/workflows/uploads.py`**
-
-```python
-"""ذخیره‌ی امن فایل کاربر. تنها راه ورود بایت کاربر به سیستم."""
-
-import hashlib
-import mimetypes
-import uuid
-from pathlib import Path
-
-from django.conf import settings
-from django.utils import timezone
-
-from apps.workflows.assets import AssetError, process_image
-from apps.workflows.models import Upload
-from apps.workflows.skills import SkillError, sanitize_svg
-from apps.workflows.transcript import FORMATS, MAX_INLINE_BYTES
-
-IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-MAX_IMAGE, MAX_SVG = 15 * 1024 * 1024, 5 * 1024 * 1024
-
-
-class UploadError(Exception):
-    """پیام برای کاربر است."""
-
-
-def store_upload(f) -> Upload:
-    name = Path(f.name).name[:120] or "file"
-    ext = Path(name).suffix.lower()
-    raw = f.read()
-    w = h = None
-    if ext in FORMATS:
-        if len(raw) > MAX_INLINE_BYTES:
-            raise UploadError("فایل صوتی بیش از ۱۸ مگابایت است؛ آن را کوتاه یا فشرده کن")
-        kind, data, out_ext = "audio", raw, ext
-    elif ext == ".svg":
-        if len(raw) > MAX_SVG:
-            raise UploadError("لوگوی SVG بزرگ‌تر از ۵ مگابایت است")
-        try:
-            kind, data, out_ext = "logo", sanitize_svg(raw), ".svg"
-        except (SkillError, UnicodeDecodeError) as exc:
-            raise UploadError(f"SVG معتبر نیست: {exc}") from exc
-    elif ext in IMAGE_EXT:
-        if len(raw) > MAX_IMAGE:
-            raise UploadError("تصویر بزرگ‌تر از ۱۵ مگابایت است")
-        try:
-            data, e, w, h, _ = process_image(raw)  # اعتبارسنجی + بازکدگذاری + چرخش EXIF
-        except AssetError as exc:
-            raise UploadError(str(exc)) from exc
-        kind, out_ext = "image", "." + e
-    else:
-        raise UploadError(f"پسوند {ext or '؟'} پشتیبانی نمی‌شود (تصویر، SVG یا صوت)")
-    uid = uuid.uuid4()
-    rel = f"uploads/{timezone.now():%Y%m}/{uid}{out_ext}"
-    target = Path(settings.MEDIA_ROOT) / rel
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
-    return Upload.objects.create(
-        id=uid,
-        kind=kind,
-        original_name=name,
-        path=rel,
-        size_bytes=len(data),
-        width=w,
-        height=h,
-        mime=mimetypes.guess_type(rel)[0] or "application/octet-stream",
-        sha256=hashlib.sha256(data).hexdigest(),
-    )
-```
-
-**`apps/workflows/assets.py`** (اضافه): تبدیل آپلود به `Asset` در workspace یک اجرا.
-
-```python
-def register_upload(run_id, root: Path, upload, *, caption: str = "") -> Asset:
-    data = upload.abspath().read_bytes()
-    if upload.kind == "logo":
-        ext, w, h, meta, mime = (
-            "svg",
-            upload.width or 512,
-            upload.height or 512,
-            {},
-            "image/svg+xml",
-        )
-        m = re.search(rb'viewBox="[\d.\-]+[ ,]+[\d.\-]+[ ,]+([\d.]+)[ ,]+([\d.]+)"', data)
-        if m:
-            w, h = int(float(m.group(1))), int(float(m.group(2)))
-    else:
-        data, ext, w, h, meta = process_image(data)
-        mime = "image/png" if ext == "png" else "image/jpeg"
-    digest = hashlib.sha256(data).hexdigest()
-    asset_id = f"img_{digest[:8]}"
-    existing = Asset.objects.filter(run_id=run_id, asset_id=asset_id).first()
-    if existing:
-        return existing
-    rel = f"assets/{asset_id}.{ext}"
-    target = Path(root) / rel
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
-    return Asset.objects.create(
-        run_id=run_id,
-        asset_id=asset_id,
-        path=rel,
-        sha256=digest,
-        mime=mime,
-        width=w,
-        height=h,
-        size_bytes=len(data),
-        source_url=f"https://upload.local/{upload.id}",
-        caption=caption or upload.original_name,
-        meta=meta,
-        found_by="user",
-    )
-```
-(`import re` را اضافه کن.) فایل `skill_author._logo_bytes` را عوض کن تا `upload` یک **UUID آپلود** باشد: `Upload.objects.get(pk=logo["upload"]).abspath().read_bytes()`، نه نام فایل.
+`skill_author._logo_bytes`: `upload` حالا UUID است ← `Upload.objects.get(pk=logo["upload"]).abspath().read_bytes()`.
 
 ## تغییر گراف `slides`
 
-**`graphs/slides.py`**
+**`graphs/slides.py`** — `State` + `source` (`{"kind","path"|"text","language"}`)، `transcript`، `user_assets` (`{asset_id, role, name, aspect}`، فقط متن)، `refs`.
 
-```python
-class State(TypedDict, total=False):
-    ...  # قبلی‌ها
-    source: dict  # {"kind", "path"|"text", "language"}
-    transcript: dict
-    user_assets: list[dict]  # [{asset_id, role, name, aspect}] فقط متن
-```
-
-`init` آپلودها را ثبت می‌کند و مسیر صوت را می‌سازد:
-
-```python
-@node
-def init(state: State, config):
-    rid = _run_id(config)
-    root = runner.workspace_root(rid)
-    canvas = state.get("canvas") or {"width": 1080, "height": 1350}
-    init_workspace(root, canvas)
-    out: dict = {"canvas": canvas, "user_assets": []}
-    for ref in state.get("refs", []):
-        up = Upload.objects.get(pk=ref["upload"])
-        a = register_upload(rid, root, up, caption=ref.get("name", ""))
-        out["user_assets"].append(
-            {
-                "asset_id": a.asset_id,
-                "role": ref.get("role", "photo"),
-                "name": ref.get("name") or up.original_name,
-                "aspect": round(a.width / a.height, 3),
-            }
-        )
-    src = state.get("source")
-    if src and src["kind"] == "audio":
-        out["source"] = {**src, "path": str(Upload.objects.get(pk=src["upload"]).abspath())}
-    return out
-```
-`refs` را هم به `State` اضافه کن (`refs: list[dict]`).
-
-نود جدید `from_source` و مسیر شرطی:
-
-```python
-def route_input(state: State) -> str:
-    return "from_source" if state.get("source") else "research"
-
-
-@node
-def from_source(state: State, config):
-    rid, src = _run_id(config), state["source"]
-    if src["kind"] == "audio":
-        doc = transcribe_audio(
-            Path(src["path"]), run_id=rid, language_hint=src.get("language", "fa")
-        )
-    else:
-        doc = normalize_text(src["text"], src.get("language", "fa"))
-    brief = generate_model(
-        "search_agent",
-        [
-            {"role": "system", "content": prompts.BRIEF_FROM_SOURCE},
-            {
-                "role": "user",
-                "content": f"Topic hint: {state.get('topic', '')}\n\nTRANSCRIPT:\n{doc.text[:60_000]}",
-            },
-        ],
-        ResearchBrief,
-        run_id=rid,
-        agent="source",
-    )
-    return {"brief": brief.model_dump(), "transcript": doc.model_dump()}
-```
-```python
-g.add_node("from_source", from_source)
-# به‌جای g.add_edge("init", "research"):
-g.add_conditional_edges("init", route_input, ["research", "from_source"])
-g.add_edge("from_source", "scenario")
-```
-پرامپت جدید در `prompts.py`:
-
-```python
-BRIEF_FROM_SOURCE = """Turn the transcript into a ResearchBrief for a carousel. Use ONLY what the speaker/text
-says; never add outside facts. Keep names, numbers and quotes exact. Write in the transcript's language."""
-```
-
-نود `scenario`: دارایی‌های کاربر را به مدل بده و ارجاع نامعتبر را بیانداز:
-
-```python
-ua = state.get("user_assets", [])
-known = {a["asset_id"] for a in ua}
-content = (
-    f"Canvas: {state['canvas']}\nUSER ASSETS (already uploaded; reference them in scenes[].asset_ids; "
-    f"logos also in design.logo_asset_ids):\n{json.dumps(ua, ensure_ascii=False)}\n"
-    f"BRIEF:\n{json.dumps(state['brief'], ensure_ascii=False)}{note}"
-)
-...
-pkg = generate_model(...)
-for s in pkg.scenes:
-    s.asset_ids = [a for a in s.asset_ids if a in known]
-pkg.design.logo_asset_ids = [a for a in pkg.design.logo_asset_ids if a in known]
-```
-و در `prompts.SCENARIO` جمله‌ی «Never reference asset_ids yet» را عوض کن: «Only reference asset_ids from the USER ASSETS list; never invent ids.»
-
-`prep_assets`: برای صحنه‌هایی که خودشان تصویر کاربر دارند need نساز:
-
-```python
-have = {s.id for s in pkg.scenes if s.asset_ids}
-"needs": [... for n in pkg.asset_needs if n.scene_id not in have]
-```
-
-`fan_out`: ادغام تصویر کاربر و نتیجه‌ی Finder:
-
-```python
-own = list(s.asset_ids)  # از سناریوی تاییدشده
-ids_for = list(dict.fromkeys([*own, *ids.get(s.id, [])]))
-... "asset_ids": ids_for, ...
-```
+- `init`: `rid`/`root`/بوم (پیش‌فرض ۱۰۸۰×۱۳۵۰) + `init_workspace`؛ هر `ref` ← `register_upload` و کارت `{asset_id, role (photo), name (فالبک original_name), aspect=round(w/h,3)}`؛ فقط `audio` مسیر مطلق را در state می‌گذارد.
+- `route_input`: با `source` ← `from_source`، وگرنه `research`؛ `add_conditional_edges("init", …)` و یال `from_source → scenario`.
+- `from_source`: صوت ← `transcribe_audio(Path(path), run_id=rid, language_hint=language)`، متن ← `normalize_text(text, language)`؛ سپس `search_agent`/`agent="source"` یک `ResearchBrief` از `doc.text[:60_000]`؛ خروجی `{"brief","transcript"}`. پرامپت `BRIEF_FROM_SOURCE`: فقط محتوای منبع، بدون واقعیت بیرونی، نام/عدد/نقل‌قول عیناً، به زبان ترنسکریپت.
+- `scenario`: بوم + `USER ASSETS` (JSON؛ ارجاع در `scenes[].asset_ids`، لوگو در `design.logo_asset_ids`) + `BRIEF`؛ بعد `asset_ids` و `logo_asset_ids` به شناسه‌های شناخته‌شده فیلتر می‌شوند. در `prompts.SCENARIO` «Never reference asset_ids yet» ← «Only reference asset_ids from the USER ASSETS list; never invent ids.»
+- `prep_assets`: صحنه‌های دارای `asset_ids` در `needs` نمی‌آیند. `fan_out`: `asset_ids` سناریو + Finder، حذف تکراری با حفظ ترتیب (`dict.fromkeys`).
 
 ## فرم پروژه‌ی جدید
 
 `GET /panel/` (نام `panel-home`، `page="home"`) و `POST /panel/new/`.
 
-**بخش‌های صفحه:**
-1. *منبع* (تب): «موضوع» (textarea ۳ خطی، پیش‌فرض)، «متن یا ترنسکریپت» (textarea بزرگ)، «فایل صوتی» (dropzone؛ `mp3/wav/m4a/aac/ogg/flac` تا ۱۸MB).
-2. *ابعاد:* گزینه‌های `4:5` (۱۰۸۰×۱۳۵۰، پیش‌فرض)، `1:1`، `9:16` (۱۰۸۰×۱۹۲۰)، `16:9` (۱۹۲۰×۱۰۸۰).
-3. *تصاویر و لوگو:* dropzone چندفایلی؛ هر فایل یک چیپ با پیش‌نمایش، نام قابل‌ویرایش و انتخاب «لوگو / عکس».
-4. *اسکیل‌ها:* چک‌لیست اسکیل‌هایی که به ایجنت‌ها وصل‌اند (فاز ۱۶؛ تا آن موقع پنهان).
-5. *سقف هزینه:* `بدون سقف`، `۳۰۰ هزار`، `۱ میلیون`، `۳ میلیون` توکن.
-6. دکمه‌ی «شروع ساخت». زیر آن خلاصه‌ی پیش‌بینی‌شده: «پژوهش وب ← سناریو ← **تایید شما** ← تصاویر ← اسلایدها».
-7. زیر فرم: پروژه‌های اخیر (کارت: عنوان، وضعیت، زمان، تعداد اسلاید، هزینه).
-8. بالای صفحه چک‌لیست راه‌اندازی (فاز ۱۷) اگر مورد ناقصی باشد.
+**بخش‌ها:** ۱) منبع (تب): موضوع (۳ خط، پیش‌فرض)، متن/ترنسکریپت، فایل صوتی (`mp3/wav/m4a/aac/ogg/flac` تا ۱۸MB). ۲) ابعاد: `4:5` (پیش‌فرض)، `1:1`، `9:16`، `16:9`. ۳) تصاویر و لوگو: dropzone چندفایلی؛ چیپ با پیش‌نمایش، نام قابل‌ویرایش و انتخاب «لوگو / عکس». ۴) اسکیل‌ها (فاز ۱۶؛ پنهان). ۵) سقف هزینه: بدون سقف، ۳۰۰ هزار، ۱ میلیون، ۳ میلیون. ۶) «شروع ساخت» + خلاصه‌ی «پژوهش وب ← سناریو ← **تایید شما** ← تصاویر ← اسلایدها». ۷) پروژه‌های اخیر (عنوان، وضعیت، زمان، تعداد اسلاید، هزینه). ۸) چک‌لیست راه‌اندازی فاز ۱۷.
 
-```python
-CANVAS = {"4:5": (1080, 1350), "1:1": (1080, 1080), "9:16": (1080, 1920), "16:9": (1920, 1080)}
-BUDGETS = {"": None, "300k": 300_000, "1m": 1_000_000, "3m": 3_000_000}
+**`run_new`** (`@staff` + `@require_POST`): `CANVAS` (`4:5→(1080,1350)`، `1:1`، `9:16`، `16:9`؛ کلید ناشناخته ← `4:5`) و `BUDGETS` (`""→None`، `300k`، `1m`، `3m`).
 
+- `mode` پیش‌فرض `topic`؛ موضوع خالی ← «موضوع را بنویس»؛ متن > ۲۰۰٬۰۰۰ بایت ← «متن بیشتر از ۲۰۰ کیلوبایت است…» با `kind="text"`/`language="fa"`؛ صوت باید `Upload` موجود با `kind="audio"` باشد وگرنه «فایل صوتی را آپلود کن». `refs` از `getlist("ref")`، فقط uuidهای موجود با `kind` در `image`/`logo`؛ `role` از `role-<uuid>` (پیش‌فرض `photo`)، `name` از `name-<uuid>`.
+- خطا ← `panel/_new_form_error.html` با `HX-Retarget: #new-error` و `HX-Reswap: innerHTML` تا فرم حفظ شود. موفقیت ← `Run(workflow="slides", title=(topic یا نوع منبع یا «پروژه»)[:60], input, token_budget, skills)`، `runner.start`، پاسخ ۲۰۴ با `HX-Redirect` به `panel-run`. `HAS_SKILLS`/`skills=` فاز ۱۶ است؛ حذف بماند.
 
-@staff
-@require_POST
-def run_new(request):
-    p = request.POST
-    mode = p.get("mode", "topic")
-    topic = p.get("topic", "").strip()
-    err = None
-    data: dict = {
-        "canvas": dict(zip(("width", "height"), CANVAS.get(p.get("canvas", "4:5"), CANVAS["4:5"])))
-    }
-    if mode == "topic" and not topic:
-        err = "موضوع را بنویس"
-    elif mode == "text":
-        text = p.get("text", "").strip()
-        if len(text.encode()) > 200_000:
-            err = "متن بیشتر از ۲۰۰ کیلوبایت است؛ فایل صوتی یا بخشی از متن را بده"
-        data["source"] = {"kind": "text", "text": text, "language": "fa"}
-    elif mode == "audio":
-        aid = p.get("audio")
-        if not aid or not Upload.objects.filter(pk=aid, kind="audio").exists():
-            err = "فایل صوتی را آپلود کن"
-        data["source"] = {"kind": "audio", "upload": aid, "language": "fa"}
-    if topic:
-        data["topic"] = topic
-    data["refs"] = [
-        {"upload": u, "role": p.get(f"role-{u}", "photo"), "name": p.get(f"name-{u}", "")}
-        for u in p.getlist("ref")
-        if Upload.objects.filter(pk=u, kind__in=["image", "logo"]).exists()
-    ]
-    if err:
-        resp = render(request, "panel/_new_form_error.html", {"error": err})
-        resp["HX-Retarget"], resp["HX-Reswap"] = "#new-error", "innerHTML"
-        return resp
-    run = Run.objects.create(
-        workflow="slides",
-        title=(topic or data.get("source", {}).get("kind", "پروژه"))[:60],
-        input=data,
-        token_budget=BUDGETS.get(p.get("budget", "")),
-        skills=skill_runtime.snapshot(p.getlist("skill") or None) if HAS_SKILLS else [],
-    )
-    runner.start(run.id)
-    resp = HttpResponse(status=204)
-    resp["HX-Redirect"] = reverse("panel-run", args=[run.pk])
-    return resp
-```
-(`HAS_SKILLS` و `skills=` در فاز ۱۶ فعال می‌شوند؛ تا آن موقع این خط را حذف کن.)
-
-**آپلود:** `POST /panel/uploads/` (`file`) ← `store_upload` ← چیپ `_upload_chip.html`؛ خطا با `toast(resp, str(exc), "error")` و وضعیت 422 (htmx آن را swap نمی‌کند، toast کافی است). `GET /panel/uploads/<uuid>/` فایل را سرو می‌کند (فقط staff، `X-Content-Type-Options: nosniff` و `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` مثل `skill_file`).
+**آپلود:** `POST /panel/uploads/` (`file`) ← `store_upload` ← چیپ `_upload_chip.html`؛ خطا با `toast(..., "error")` و ۴۲۲ (htmx swap نمی‌کند). `GET /panel/uploads/<uuid>/` فقط staff، با `X-Content-Type-Options: nosniff` و CSP `default-src 'none'; style-src 'unsafe-inline'; sandbox` مثل `skill_file`.
 
 ## صفحه‌ی پروژه (`run_detail`)
 
-**چیدمان (دسکتاپ):** هدر پروژه (عنوان، وضعیت، لغو، دانلود)، نوار تله‌متری، مراحل (stepper)، و زیر آن دو ستون: **چپ (۷/۱۲)** گالری اسلایدها یا کارت تایید، **راست (۵/۱۲)** گفتگوی Orchestrator (چسبیده). پایین: «جزئیات اجرا» (تایم‌لاین قبلی) در `<details>`، باز در حین اجرا و بسته بعد از پایان. موبایل: همه زیر هم، چت بعد از گالری.
+**چیدمان:** هدر (عنوان/وضعیت/لغو/دانلود)، نوار تله‌متری، stepper؛ دو ستون: چپ ۷/۱۲ گالری یا کارت تایید، راست ۵/۱۲ چت Orchestrator (چسبیده)؛ پایین «جزئیات اجرا» در `<details>` (باز در حین اجرا). موبایل: زیر هم، چت بعد از گالری. تله‌متری: فراخوانی · توکن ورودی · توکن خروجی · کش‌شده (٪ ورودی) · هزینه‌ی تخمینی؛ `num mono`.
 
-**نوار تله‌متری** (سیگنیچر): `فراخوانی مدل · توکن ورودی · توکن خروجی · کش‌شده (٪ ورودی) · هزینه‌ی تخمینی`؛ کلاس `num mono`.
+**مراحل:** هفت مرحله؛ `run_stage`: `done`←۶، `waiting_input`←۳، وگرنه `node` آخرین `node_end` (نزولی بر `id`) در `ACTIVE_AFTER`: `None→0`، `init→1`، `research`/`from_source→2`، `scenario→3`، `approval`/`prep_assets→4`، `image_finder`/`dispatch`/`build_slide→5`، `assemble→6` (تقریبی؛ `approve_skill` در نگاشت نیست).
 
-**مراحل:** هفت مرحله از روی آخرین `node_end`.
+**گالری** `GET /panel/runs/<id>/gallery/`: شبکه ۲–۴ ستونی به نسبت بوم؛ کارت = `renders/main/<scene>.png?v=<mtime>` + شناسه + عنوان (`run.output.scenario`، فالبک ۴۰ کاراکتر متن) + `chip` از `scene_state(ctx, sid)` با `Ctx(run.id, "panel", Workspace(root, SCOPES["orchestrator"]), {})` + هشدار در tooltip؛ کلیک ← lightbox `<dialog>`. پولینگ هر ۳ ثانیه (poller فاز ۴) وقتی وضعیت `queued`/`running`/`waiting_input` یا `run.busy`؛ صحنه‌ی بی‌رندر ← اسکلت «در صف».
 
-```python
-STAGES = ["آماده‌سازی", "پژوهش یا منبع", "سناریو", "تایید شما", "تصاویر", "ساخت اسلاید", "تمام"]
-ACTIVE_AFTER = {  # آخرین نود تمام‌شده ← مرحله‌ی فعال
-    None: 0,
-    "init": 1,
-    "research": 2,
-    "from_source": 2,
-    "scenario": 3,
-    "approval": 4,
-    "prep_assets": 4,
-    "image_finder": 5,
-    "dispatch": 5,
-    "build_slide": 5,
-    "assemble": 6,
-}
-
-
-def run_stage(run) -> int:
-    if run.status == "done":
-        return 6
-    if run.status == "waiting_input":
-        return 3
-    last = (
-        RunEvent.objects.filter(run=run, type="node_end")
-        .order_by("-id")
-        .values_list("node", flat=True)
-        .first()
-    )
-    return ACTIVE_AFTER.get(last, 0)
-```
-تقریبی است؛ تایید skill (`approve_skill`) در گراف `skill_author` استفاده نمی‌شود.
-
-**گالری** `GET /panel/runs/<id>/gallery/`: شبکه‌ی ۲ تا ۴ ستونی با نسبت بوم؛ هر کارت تصویر `renders/main/<scene>.png?v=<mtime>`، شناسه‌ی صحنه، عنوان (از `run.output.scenario` اگر هست)، `chip` وضعیت (`scene_state`)، و هشدارها در tooltip. کلیک: lightbox (`<dialog>`) با پیکان‌ها. وقتی اجرا تمام نشده خودش را هر ۳ ثانیه تازه می‌کند (الگوی «poller خودجایگزین» فاز ۴). اگر صحنه‌ای رندر ندارد، اسکلت خاکستری با «در صف».
-
-```python
-@staff
-def run_gallery(request, pk):
-    run = get_object_or_404(Run, pk=pk)
-    root = runner.workspace_root(run.id)
-    ctx = Ctx(run.id, "panel", Workspace(root, SCOPES["orchestrator"]), {})
-    titles = {
-        s["id"]: s.get("title") or s["text"][:40]
-        for s in ((run.output or {}).get("scenario") or {}).get("scenes", [])
-    }
-    items = []
-    for png in sorted((root / "renders" / "main").glob("*.png")):
-        sid = png.stem
-        status, problems = orchestrator_chat.scene_state(ctx, sid)
-        items.append(
-            {
-                "id": sid,
-                "title": titles.get(sid, ""),
-                "status": status,
-                "problems": problems,
-                "url": f"/panel/media/{run.pk}/renders/main/{png.name}",
-                "v": png.stat().st_mtime_ns,
-            }
-        )
-    polling = run.status in ("queued", "running", "waiting_input") or run.busy
-    return render(request, "panel/_gallery.html", {"run": run, "items": items, "polling": polling})
-```
-
-**دانلود** `GET /panel/runs/<id>/download/?scenes=s1,s2`:
-
-```python
-@staff
-def run_download(request, pk):
-    root = runner.workspace_root(pk)
-    only = {s for s in request.GET.get("scenes", "").split(",") if s}
-    files = [
-        p for p in sorted((root / "renders" / "main").glob("*.png")) if not only or p.stem in only
-    ]
-    if not files:
-        raise Http404
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:  # PNG از قبل فشرده است
-        for p in files:
-            z.write(p, arcname=p.name)
-        if (root / "manifest.json").exists():
-            z.write(root / "manifest.json", arcname="manifest.json")
-    buf.seek(0)
-    return FileResponse(
-        buf,
-        as_attachment=True,
-        filename=f"slides-{str(pk)[:8]}.zip",
-        content_type="application/zip",
-    )
-```
-امنیت: `only` فقط با نام فایل‌های موجود تطبیق داده می‌شود، پس هیچ مسیر دلخواهی خوانده نمی‌شود.
+**دانلود** `?scenes=s1,s2`: `renders/main/*.png` (با `scenes` فقط همان‌ها، خالی ← ۴۰۴)، zip با `ZIP_STORED` (PNG از قبل فشرده است) + `manifest.json`، نام `slides-<۸ کاراکتر uuid>.zip`؛ تطبیق فقط با `stem` موجود، پس مسیر دلخواه خوانده نمی‌شود.
 
 ## کارت تایید سناریو
 
-به‌جای JSON، `_events_ctx` وقتی `interrupt_kind == "approve_scenario"` است، `scenario` (دیکشنری) را هم به قالب بدهد. کارت:
-- **بالا:** عنوان، زبان، بوم.
-- **قرارداد طراحی:** پالت به‌صورت پنج مربع رنگ + `input[type=color]`‌ی کوچک برای هر کدام (`pal-bg` ، `pal-fg` ...)، فونت و یادداشت هنری. یک نمونه‌ی زنده (یک مستطیل با رنگ زمینه، یک تیتر و یک دکمه) تا اثر پالت دیده شود.
-- **صحنه‌ها:** کارت برای هر صحنه با نقش (hook, body...)، فیلد عنوان (`title-<id>`)، متن (`text-<id>`)، تصویر مورد نیاز (متن query) و چک‌باکس «حذف» (`del-<id>`).
-- **پایین:** textarea «اگر رد می‌کنی، چه تغییری بخواهم؟» (`feedback`)، دکمه‌ی «تایید و ادامه» و «رد و بازنویسی». JSON کامل داخل `<details>` ویرایش پیشرفته (فیلد `scenario`، مثل قبل).
+`_events_ctx` با `interrupt_kind == "approve_scenario"` دیکشنری `scenario` را هم به قالب می‌دهد. کارت: بالا عنوان/زبان/بوم؛ قرارداد طراحی با پنج مربع رنگ + `input[type=color]` (`pal-bg`، `pal-fg`…)، فونت، یادداشت هنری و نمونه‌ی زنده؛ هر صحنه کارت با نقش، `title-<id>`، `text-<id>`، query تصویر و `del-<id>`؛ پایین `feedback`، «تایید و ادامه»/«رد و بازنویسی» و JSON کامل در `<details>` (فیلد `scenario`).
 
-```python
-def scenario_from_form(original: dict, post) -> dict:
-    sc = json.loads(json.dumps(original))
-    keep = []
-    for s in sc["scenes"]:
-        if post.get(f"del-{s['id']}"):
-            continue
-        s["title"] = post.get(f"title-{s['id']}", s.get("title", ""))
-        s["text"] = post.get(f"text-{s['id']}", s["text"])
-        keep.append(s)
-    sc["scenes"] = keep
-    for k in sc["design"]["palette"]:
-        if post.get(f"pal-{k}"):
-            sc["design"]["palette"][k] = post[f"pal-{k}"]
-    ids = {s["id"] for s in keep}
-    sc["asset_needs"] = [n for n in sc.get("asset_needs", []) if n["scene_id"] in ids]
-    return sc
-```
-`run_resume`:
+`scenario_from_form`: کپی عمیق (`json` round-trip)، حذف `del-<id>`، جایگزینی `title-`/`text-`، محدود کردن `asset_needs` به صحنه‌های باقی‌مانده، پالت فقط با `pal-<key>`.
 
-```python
-if post.get("decision") == "approve":
-    value = {"approved": True}
-    raw = post.get("scenario", "").strip()
-    try:
-        edited = json.loads(raw) if raw else scenario_from_form(original, post)
-        ScenarioPackage.model_validate(edited)  # خطا قبل از ادامه‌ی اجرا
-    except (json.JSONDecodeError, ValueError) as exc:
-        return toast(HttpResponse(status=409), f"سناریو نامعتبر است: {str(exc)[:200]}", "error")
-    if edited != original:
-        value["scenario"] = edited
-else:
-    value = {
-        "approved": False,
-        "feedback": post.get("feedback", "").strip() or "کوتاه‌تر و دقیق‌تر بازنویسی کن",
-    }
-```
-`original` از آخرین رویداد `interrupt` همین اجرا خوانده می‌شود (`payload[0]["scenario"]`). پاسخ 409 + `HX-Reswap: none` تا فرم خراب نشود.
+`run_resume`: approve ← `{"approved": True}`؛ `scenario` خام اگر آمده پارس، وگرنه `scenario_from_form`؛ **قبل از ادامه** `ScenarioPackage.model_validate` و خطا ← ۴۰۹ + toast «سناریو نامعتبر است: …» (۲۰۰ کاراکتر)؛ سناریو فقط اگر `edited != original`. reject ← `{"approved": False, "feedback": …}` با فالبک «کوتاه‌تر و دقیق‌تر بازنویسی کن». `original` از `payload[0]["scenario"]` آخرین `interrupt`. ۴۰۹ با `HX-Reswap: none`.
 
 ## وظایف
 1. مدل `Upload`، `uploads.py`، `register_upload`، migrate.
@@ -519,25 +91,17 @@ else:
 
 ## تست‌ها
 
-**`tests/test_studio.py`** (طرح؛ fixture‌های `c`، FakeLLM و `fake_renderer` مثل `test_e2e_slides.py`)
+**`tests/test_studio.py`** (طرح؛ fixtureهای `c`، FakeLLM و `fake_renderer` مثل `test_e2e_slides.py`)
 
-```python
-def test_new_run_from_topic_builds_input_and_redirects(c): ...
-    # POST /panel/new/ → Run.input == {"canvas": {...}, "topic": "..."}، HX-Redirect به صفحه‌ی اجرا
-
-def test_audio_upload_then_run_uses_transcript_path(c, tmp_media, monkeypatch):
-    up = c.post("/panel/uploads/", {"file": SimpleUploadedFile("a.mp3", b"ID3x")}, **HX)
-    assert up.status_code == 200 and b'name="upload"' in up.content
-    # اجرا: transcribe_audio جعلی؛ بررسی کن agent «research» هیچ‌وقت صدا نخورده و brief از ترنسکریپت آمده
-
-def test_upload_rejects_fake_image_and_bad_extension(c): ...        # 422 + toast، فایلی روی دیسک نیست
-def test_user_logo_is_referenced_not_searched(e2e):  # صحنه‌ای با asset کاربر ← هیچ need برای Finder
-def test_unknown_asset_ids_from_the_model_are_dropped(e2e): ...
-def test_reject_sends_feedback_to_scenario(c): ...               # کلید feedback در resume و پرامپت سناریو
-def test_scenario_form_edit_is_merged_and_validated(c): ...      # حذف صحنه، تغییر پالت؛ hex نامعتبر → 409 و اجرا ادامه نمی‌یابد
-def test_gallery_and_zip_download_only_contain_renders(c): ...   # ?scenes=../../etc/passwd → فقط نام‌های موجود
-def test_stage_mapping(): ...                                    # run_stage برای چند ترکیب وضعیت و آخرین نود
-```
+- `test_new_run_from_topic_builds_input_and_redirects` — `Run.input` با `canvas`/`topic` و `HX-Redirect` به اجرا.
+- `test_audio_upload_then_run_uses_transcript_path` — آپلود ۲۰۰ با `name="upload"`؛ با `transcribe_audio` جعلی، `research` صدا نمی‌خورد و `brief` از ترنسکریپت می‌آید.
+- `test_upload_rejects_fake_image_and_bad_extension` — ۴۲۲ + toast، بدون فایل روی دیسک.
+- `test_user_logo_is_referenced_not_searched` — صحنه با `asset` کاربر هیچ `need`ی برای Finder ندارد.
+- `test_unknown_asset_ids_from_the_model_are_dropped` — شناسه‌ی اختراعی از صحنه‌ها و `logo_asset_ids` حذف می‌شود.
+- `test_reject_sends_feedback_to_scenario` — `feedback` در resume و پرامپت سناریو.
+- `test_scenario_form_edit_is_merged_and_validated` — حذف صحنه/تغییر پالت merge؛ hex نامعتبر ← ۴۰۹ و توقف.
+- `test_gallery_and_zip_download_only_contain_renders` — `?scenes=../../etc/passwd` فقط نام‌های موجود.
+- `test_stage_mapping` — `run_stage` برای ترکیب وضعیت و آخرین نود.
 
 ## معیار پذیرش
 - [ ] تست‌های بالا و کل مجموعه سبز.

@@ -18,6 +18,7 @@ class Role:
 
 
 ROLES = {
+    "orchestrator_plan": Role("Orchestrator (برنامه‌ریزی)", True),
     "research": Role("پژوهشگر", True),
     "scenario": Role("نویسنده‌ی سناریو و DesignSpec", False),
     "builder": Role("سازنده‌ی اسلاید", True),
