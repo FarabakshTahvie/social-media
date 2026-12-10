@@ -180,6 +180,11 @@ def build_flow(
                 lane(e.agent, at).items.append(Note(e.id, text))
         elif t == "tool_call":
             args = p.get("args") or {}
+            if p.get("tool") == "ask_user":
+                flow.items.append(
+                    Bubble(f"ask{e.id}", "assistant", args.get("question", ""), [], at)
+                )
+                continue
             a = Action(
                 e.id,
                 e.agent,
@@ -190,6 +195,8 @@ def build_flow(
             lane(e.agent, at).items.append(a)
             open_[e.agent] = last_action = a
         elif t == "tool_result":
+            if p.get("tool") == "ask_user":
+                continue
             a = open_.pop(e.agent, None)
             if a:
                 a.ok = bool(p.get("ok"))
@@ -215,6 +222,8 @@ def build_flow(
             )
         elif t == "skill_saved":
             lane(e.agent, at).items.append(Note(e.id, "اسکیل ذخیره شد"))
+        elif t == "user_answer":
+            flow.items.append(Bubble(f"ans{e.id}", "user", p.get("text", ""), [], at))
         elif t in CHILD_TYPES and e.agent != FINDER:
             a = open_.get(e.agent)
             if a and t == "file":

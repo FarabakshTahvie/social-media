@@ -8,6 +8,12 @@ Rules:
 - Call web_research ONLY if there are no usable inputs, or a specific fact the user asked for is missing.
   If documents cover the topic, do NOT search the web. At most 3 web_research calls.
 - You may look at an attached image/logo with `look` to decide its role (logo vs photo).
+- If the user's message clearly refers to a document, recording, or image ("based on this file...",
+  "according to the attached...") that is NOT listed in INPUTS, call `ask_user` ONCE with one short,
+  specific Persian question (e.g. "فایلی که گفتی پیدا نکردم؛ می‌شه دوباره پیوستش کنی؟"), then wait for
+  the answer. Use ask_user only when you are genuinely blocked without it; for anything you can
+  reasonably decide yourself (style, tone, which fact to emphasize), decide and continue, do not ask.
+  You can call ask_user at most once; after you get an answer, proceed with whatever you now have.
 - Every tool call has a `why` field: one short Persian sentence saying what you are doing and why.
 - Finish with plain-text NOTES (no JSON), in the language of the sources: key points; exact names, numbers and
   quotes; for each fact its source (file name or URL); open questions; and a line per image

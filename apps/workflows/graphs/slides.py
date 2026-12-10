@@ -13,14 +13,14 @@ from langgraph.types import Command, Send, interrupt
 from apps.llm.errors import AllAttemptsFailed, LLMError
 from apps.llm.structured import StructuredOutputError, generate_model
 from apps.workflows import documents, image_finder, prompts, qa, render, runner, skill_runtime
-from apps.workflows.agent_loop import Ctx, ToolSpec, run_agent
+from apps.workflows.agent_loop import ASK_USER_TOOL, Ctx, ToolSpec, run_agent
 from apps.workflows.assets import register_upload
 from apps.workflows.contracts import CANVAS_PRESETS, Canvas, ScenarioPackage, snap_canvas
 from apps.workflows.events import emit, step
 from apps.workflows.models import Asset, RunMessage, Upload
 from apps.workflows.orchestrator_chat import CHAT_TOOLS, scene_state
 from apps.workflows.registry import register
-from apps.workflows.tools_inputs import INPUT_TOOLS
+from apps.workflows.tools_inputs import INPUT_TOOLS, inputs_dir
 from apps.workflows.tools_media import LOOK_TOOL
 from apps.workflows.tools_slides import (
     SLIDE_TOOLS,
@@ -159,15 +159,57 @@ def plan(state: State, config):
     bundle = skill_runtime.for_run(rid, "orchestrator_plan")
     inputs = {i["id"]: i["kind"] for i in state.get("inputs", [])}
     ctx = _ctx(config, "orchestrator:plan", "orchestrator", skills=bundle.allowed, inputs=inputs)
+    base_tools = [*INPUT_TOOLS, LOOK_TOOL, *bundle.tools]
+    finalize_msg = "Stop calling tools. Write the final NOTES now from what you already read. Plain text, no JSON."
     res = run_agent(
         ctx=ctx,
         profile=PLAN_PROFILE,
         system=prompts.PLAN + bundle.system,
         task=plan_task(state),
-        tools=[*INPUT_TOOLS, LOOK_TOOL, *bundle.tools],
-        max_steps=24,  # سند بزرگ چند خواندن می‌خواهد
-        finalize="Stop calling tools. Write the final NOTES now from what you already read. Plain text, no JSON.",
+        tools=[ASK_USER_TOOL, *base_tools],
+        max_steps=24,
+        finalize=finalize_msg,
     )
+    if res.stopped == "ask_user":
+        answer = interrupt({"kind": "ask_user", "question": res.question})
+        if not isinstance(answer, dict):
+            answer = {"text": str(answer or ""), "uploads": []}
+        lines = [f"The user answered: {answer.get('text') or '(no text, only attachments)'}"]
+        for uid in answer.get("uploads", []):
+            up = Upload.objects.filter(pk=uid).first()
+            if not up:
+                continue
+            if up.kind == Upload.Kind.DOCUMENT:
+                try:
+                    text = documents.extract_text(up)
+                except documents.DocumentError as exc:
+                    lines.append(f"Attached document {up.original_name!r} could not be read: {exc}")
+                    continue
+                d = inputs_dir(rid)
+                d.mkdir(parents=True, exist_ok=True)
+                (d / f"{up.pk}.txt").write_text(text, encoding="utf-8")
+                ctx.extra["inputs"][str(up.pk)] = "document"
+                lines.append(
+                    f"New input: id={up.pk} kind=document name={up.original_name!r} (use read_document)"
+                )
+            elif up.kind == Upload.Kind.AUDIO:
+                ctx.extra["inputs"][str(up.pk)] = "audio"
+                lines.append(
+                    f"New input: id={up.pk} kind=audio name={up.original_name!r} (use transcribe_audio first)"
+                )
+        res = run_agent(
+            ctx=ctx,
+            profile=PLAN_PROFILE,
+            system=prompts.PLAN + bundle.system,
+            task=plan_task(state),
+            history=[
+                {"role": "assistant", "content": res.question},
+                {"role": "user", "content": "\n".join(lines)},
+            ],
+            tools=base_tools,  # no ASK_USER_TOOL here: it must proceed now, not ask again
+            max_steps=24,
+            finalize=finalize_msg,
+        )
     notes = (res.text or "").strip()[:20000]
     return {
         "notes": notes
@@ -197,16 +239,22 @@ def scenario(state: State, config):
         f"{canvas_line}\nUSER ASSETS (reference in scenes[].asset_ids; logos also in design.logo_asset_ids):\n"
         f"{json.dumps(ua, ensure_ascii=False)}\nNOTES FROM PLANNING (the ONLY factual source):\n{state.get('notes', '')}{note}"
     )
-    pkg = generate_model(
-        "orchestrator",
-        [
-            {"role": "system", "content": prompts.SCENARIO + bundle.system},
-            {"role": "user", "content": content},
-        ],
-        ScenarioPackage,
-        run_id=rid,
-        agent="orchestrator",
-    )
+    try:
+        pkg = generate_model(
+            "orchestrator",
+            [
+                {"role": "system", "content": prompts.SCENARIO + bundle.system},
+                {"role": "user", "content": content},
+            ],
+            ScenarioPackage,
+            run_id=rid,
+            agent="orchestrator",
+        )
+    except StructuredOutputError as exc:
+        raise RuntimeError(
+            "ساخت سناریو با خروجی JSON طولانی مواجه شد و حتی بعد از افزایش سقف توکن کامل نشد؛ "
+            "لطفاً موضوع یا ورودی را کوتاه‌تر کن و دوباره تلاش کن."
+        ) from exc
     pkg.canvas = Canvas(**state["canvas"]) if mode != "auto" else snap_canvas(pkg.canvas)
     for s in pkg.scenes:
         s.asset_ids = [a for a in s.asset_ids if a in known]

@@ -139,6 +139,11 @@
           <input type="file" class="hidden" accept=".png,.jpg,.jpeg,.webp,.gif,.svg,.mp3,.wav,.m4a,.aac,.ogg,.flac" multiple
                  data-chat-upload="{% url 'panel-upload' %}" data-target="#lab-chips" data-field="upload" data-form="lab-form">
         </label>
+        <button type="button" class="btn btn-ghost btn-square btn-sm" data-rec
+                title="ضبط صدا (برای تست مدل‌های رونویسی مثل Whisper)" aria-label="ضبط صدا">
+          {% icon "mic" "rec-mic size-4" %}{% icon "square" "rec-stop size-4" %}
+        </button>
+        <span data-rec-time class="num text-xs text-error self-center" hidden>0:00</span>
         <textarea id="lab-message" name="message" class="textarea textarea-bordered flex-1" rows="2" placeholder="پیام... (Enter ارسال، Shift+Enter خط تازه)">{{ draft }}</textarea>
         <button type="submit" class="btn btn-primary">ارسال <span id="spin" class="loading loading-spinner loading-sm htmx-indicator"></span></button>
       </form>

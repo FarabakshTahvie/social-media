@@ -112,6 +112,7 @@ TOOL_FA = {
     "skill_view_image": "دیدن تصویر اسکیل",
     "image_search": "جست‌وجوی تصویر",
     "asset_download": "دانلود تصویر",
+    "ask_user": "پرسش از کاربر",
 }
 HINT_KEYS = ("path", "scene", "id", "query", "url", "goal", "target", "slug")
 

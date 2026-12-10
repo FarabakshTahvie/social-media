@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from apps.llm import router
 from apps.workflows.assets import image_data_url
@@ -47,6 +47,7 @@ class ToolSpec:
     description: str
     args: type[BaseModel]
     fn: Callable
+    pauses: bool = False  # True: run_agent stops right after this tool succeeds, mid-turn
 
     def schema(self) -> dict:
         params = copy.deepcopy(self.args.model_json_schema())
@@ -68,8 +69,9 @@ class ToolSpec:
 class AgentResult:
     text: str
     steps: int
-    stopped: str  # 'final' | 'max_steps'
+    stopped: str  # 'final' | 'max_steps' | 'ask_user'
     tokens: dict[str, int] = field(default_factory=dict)
+    question: str = ""  # only set when stopped == 'ask_user': the pausing tool's own output text
 
 
 def _strip_old_images(messages: list[dict]) -> list[dict]:
@@ -182,6 +184,7 @@ def run_agent(
         if not res.tool_calls:
             return AgentResult(text=last_text, steps=step, stopped="final", tokens=totals)
 
+        paused_question = None
         for tc in res.tool_calls:
             raw = dict(tc.arguments or {})
             why = str(raw.pop("why", "") or "").strip()[:300]
@@ -192,7 +195,7 @@ def run_agent(
                 ok = False
             else:
                 try:
-                    parsed = spec.args.model_validate(raw)  # raw بدون why
+                    parsed = spec.args.model_validate(raw)
                     result = spec.fn(ctx, parsed)
                     if not isinstance(result, ToolOutput):
                         result = ToolOutput(str(result))
@@ -223,6 +226,17 @@ def run_agent(
                     "content": out_text,
                 }
             )
+            if ok and spec is not None and spec.pauses:
+                paused_question = out_text
+
+        if paused_question is not None:
+            return AgentResult(
+                text=paused_question,
+                steps=step,
+                stopped="ask_user",
+                tokens=totals,
+                question=paused_question,
+            )
 
     if finalize:  # سقف قدم‌ها تمام شد: یک نوبت بدون ابزار برای نوشتن جواب نهایی
         res = generate(
@@ -248,3 +262,22 @@ def run_agent(
             tool_calls=[],
         )
     return AgentResult(text=last_text, steps=max_steps, stopped="max_steps", tokens=totals)
+
+
+class AskUserArgs(BaseModel):
+    question: str = Field(description="One short, specific question for the user, in Persian.")
+
+
+def _ask_user(ctx: Ctx, a: AskUserArgs) -> ToolOutput:
+    return ToolOutput(a.question)
+
+
+ASK_USER_TOOL = ToolSpec(
+    "ask_user",
+    "Ask the user ONE short, specific question when you cannot proceed without information only "
+    "they have (e.g. a file they mentioned but did not attach). Stops your turn until they answer. "
+    "Use it rarely and only when genuinely blocked; decide smaller things yourself instead of asking.",
+    AskUserArgs,
+    _ask_user,
+    pauses=True,
+)

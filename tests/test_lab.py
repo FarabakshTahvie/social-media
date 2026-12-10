@@ -396,3 +396,10 @@ def test_project_chat_attachment_becomes_asset_and_history_stays_text(c, tmp_pat
 def test_playground_redirects_to_lab(c):
     r = c.get("/panel/playground/")
     assert r.status_code == 302 and r["Location"] == "/panel/lab/"
+
+
+def test_lab_page_has_a_mic_button(c):
+    thread = ChatThread.objects.create(profile="transcript")
+    body = c.get(f"/panel/lab/{thread.pk}/").content.decode()
+    assert "data-rec" in body
+    assert 'data-lucide="mic"' in body
