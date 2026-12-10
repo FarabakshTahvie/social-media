@@ -1,0 +1,50 @@
+{% load panel_extras %}
+<dialog class="modal modal-open" id="preview-modal" aria-label="{{ title }}">
+  <div class="modal-box flex max-h-[90vh] w-11/12 max-w-5xl flex-col gap-3 p-4">
+    <div class="flex items-center gap-1">
+      <span class="ltr mono min-w-0 flex-1 truncate text-sm">{{ title }}</span>
+      {% if prev %}<button type="button" class="btn btn-ghost btn-xs btn-square" data-preview="{{ prev }}" data-nav="prev" aria-label="قبلی">{% icon "chevron-right" %}</button>{% endif %}
+      {% if next %}<button type="button" class="btn btn-ghost btn-xs btn-square" data-preview="{{ next }}" data-nav="next" aria-label="بعدی">{% icon "chevron-left" %}</button>{% endif %}
+      {% if download %}<a class="btn btn-ghost btn-xs btn-square" href="{{ download }}" download title="دانلود" aria-label="دانلود">{% icon "download" %}</a>{% endif %}
+      {% if source %}<a class="btn btn-ghost btn-xs btn-square" href="{{ source }}" target="_blank" rel="noopener noreferrer" title="منبع" aria-label="منبع">{% icon "external-link" %}</a>{% endif %}
+      <button type="button" class="btn btn-ghost btn-xs btn-square" data-preview-close aria-label="بستن">{% icon "x" %}</button>
+    </div>
+    {% if meta %}
+    <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-3">
+      {% for k, v in meta %}{% if v %}<span>{{ k }}: <span class="ltr">{{ v }}</span></span>{% endif %}{% endfor %}
+    </div>
+    {% endif %}
+    <div class="min-h-0 flex-1 overflow-auto">
+      {% if render %}
+      <div role="tablist" class="tabs tabs-lift">
+        <input type="radio" name="pv" class="tab" aria-label="رندر" checked>
+        <div class="tab-content bg-base-100 p-3"><img src="{{ render }}" alt="{{ title }}" class="mx-auto max-h-[68vh] rounded border border-base-300"></div>
+        <input type="radio" name="pv" class="tab" aria-label="کد">
+        <div class="tab-content bg-base-100 p-3"><pre class="ltr text-xs"><code class="language-html">{{ text }}</code></pre></div>
+        {% if revisions %}
+        <input type="radio" name="pv" class="tab" aria-label="تغییرات">
+        <div class="tab-content space-y-3 bg-base-100 p-3">
+          {% for r in revisions %}
+          <div>
+            <div class="text-xs text-3">{{ r.agent|agent_fa }} · <span class="num">{{ r.created_at|date:"H:i:s" }}</span></div>
+            <pre class="ltr mt-1 text-xs"><code class="language-diff">{{ r.diff|truncatechars:8000 }}</code></pre>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% elif image %}
+      <img src="{{ image }}" alt="{{ title }}" class="mx-auto max-h-[70vh] rounded border border-base-300 bg-white">
+      {% else %}
+        {% if audio %}<audio controls preload="metadata" src="{{ audio }}" class="mb-3 w-full"></audio>{% endif %}
+        {% if text %}
+          {% if markdown %}<div class="markdown-body text-sm" data-md>{{ text }}</div>
+          {% else %}<pre class="ltr text-xs"><code{% if text|length > 60000 %} data-hl="1"{% endif %}>{{ text }}</code></pre>{% endif %}
+        {% elif audio %}
+          <p class="text-xs text-3">هنوز متنی از این صوت ساخته نشده است.</p>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+  <div class="modal-backdrop" data-preview-close></div>
+</dialog>

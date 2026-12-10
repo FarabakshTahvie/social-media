@@ -1,0 +1,41 @@
+{% load panel_extras %}
+<div id="tree" class="tree" data-tv="{{ tv }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div class="tree-head">
+    <span class="text-sm font-medium">فایل‌ها</span>
+    <span class="flex-1"></span>
+    {% if tree.has_slides %}
+    <a class="btn btn-ghost btn-xs btn-square" href="{% url 'panel-run-download' run.pk %}" title="دانلود اسلایدها (ZIP)" aria-label="دانلود اسلایدها">{% icon "download" %}</a>
+    {% endif %}
+    {% if tree.has_media %}
+    <a class="btn btn-ghost btn-xs btn-square" href="{% url 'panel-run-download' run.pk %}?what=media" title="دانلود رسانه‌ها (ZIP)" aria-label="دانلود رسانه‌ها">{% icon "folder-down" %}</a>
+    {% endif %}
+    <button type="button" class="btn btn-ghost btn-xs btn-square xl:hidden" data-tree-toggle aria-label="بستن">{% icon "x" %}</button>
+  </div>
+  {% for g in tree.groups %}
+  <details class="tree-group" id="tg-{{ g.key }}" data-keep{% if g.open %} open{% endif %}>
+    <summary>{% icon g.icon "size-4 text-3" %}<span>{{ g.label }}</span><span class="num text-3">{{ g.items|length }}</span></summary>
+    {% if g.grid %}
+    <div class="tree-grid">
+      {% for it in g.items %}
+      <button type="button" class="tree-tile" data-preview="{{ it.ref }}" title="{{ it.label }}">
+        <span class="tree-tile-img">
+          {% if it.thumb %}<img src="{{ it.thumb }}" alt="{{ it.label }}" loading="lazy">
+          {% else %}<span class="flex h-full items-center justify-center">{% icon "loader" "size-4 text-3" %}</span>{% endif %}
+          {% if it.status %}<span class="chip" data-s="{{ it.status }}"></span>{% endif %}
+        </span>
+        <span class="tree-tile-label">{{ it.label }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% else %}
+    <ul>
+      {% for it in g.items %}
+      <li><button type="button" class="tree-item" data-preview="{{ it.ref }}" title="{{ it.label }}">{% icon it.icon "size-4 text-3" %}<span class="truncate">{{ it.label }}</span></button></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </details>
+  {% empty %}
+  <p class="p-4 text-xs text-3">هنوز فایلی ساخته یا پیوست نشده است.</p>
+  {% endfor %}
+</div>

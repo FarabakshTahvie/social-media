@@ -1,0 +1,39 @@
+{% load panel_extras %}
+<div id="strip" class="strip surface" data-state="{{ state }}" role="status" aria-live="polite"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if state == "running" %}
+    <span class="loading loading-spinner loading-sm shrink-0 text-[var(--color-accent)]"></span>
+    <div class="min-w-0 flex-1">
+      <div class="text-sm font-medium">{{ flow.phase_label|default:"در صف اجرا" }}</div>
+      {% if flow.goal %}<div class="mt-1 truncate text-xs text-2">{{ flow.goal }}</div>{% endif %}
+    </div>
+    {% if cancellable %}
+    <button type="button" class="btn btn-ghost btn-sm" hx-post="{% url 'panel-run-cancel' run.pk %}" hx-confirm="اجرا لغو شود؟" hx-swap="none">لغو</button>
+    {% endif %}
+  {% elif state == "waiting" %}
+    {% icon "pause" "size-5 shrink-0 text-warning" %}
+    <div class="min-w-0 flex-1">
+      <div class="text-sm font-medium">منتظر تایید شما</div>
+      <div class="mt-1 text-xs text-2">سناریو و قرارداد طراحی آماده است؛ بررسی، ویرایش و تایید کن.</div>
+    </div>
+    <button type="button" class="btn btn-sm" data-scroll-to="#approval-card">رفتن به کارت تایید</button>
+  {% elif state == "orphan" %}
+    {% icon "triangle-alert" "size-5 shrink-0 text-warning" %}
+    <div class="min-w-0 flex-1 text-sm">اجرا با ری‌استارت سرور قطع شد؛ می‌توانی از آخرین چک‌پوینت ادامه دهی.</div>
+    <button type="button" class="btn btn-sm btn-primary" hx-post="{% url 'panel-run-continue' run.pk %}" hx-swap="none" hx-disabled-elt="this">{% icon "rotate-ccw" %}ادامه</button>
+    <button type="button" class="btn btn-sm btn-ghost text-error" hx-post="{% url 'panel-run-fail-orphan' run.pk %}" hx-swap="none" hx-disabled-elt="this">پایان با خطا</button>
+  {% elif state == "failed" %}
+    {% icon "circle-x" "size-5 shrink-0 text-error" %}
+    <div class="min-w-0 flex-1">
+      <div class="text-sm font-medium">اجرا ناموفق بود</div>
+      {% if run.error %}<div class="ltr mt-1 line-clamp-2 text-xs text-2" title="{{ run.error }}">{{ run.error }}</div>{% endif %}
+    </div>
+    <a class="btn btn-sm" href="{% url 'panel-home' %}">پروژه‌ی جدید</a>
+  {% elif state == "cancelled" %}
+    {% icon "circle-slash" "size-5 shrink-0 text-3" %}
+    <div class="min-w-0 flex-1 text-sm">این اجرا لغو شد.</div>
+    <a class="btn btn-sm" href="{% url 'panel-home' %}">پروژه‌ی جدید</a>
+  {% elif state == "closed" %}
+    {% icon "circle-check" "size-5 shrink-0 text-3" %}
+    <div class="min-w-0 flex-1 text-sm">این اجرا تمام شد و گفتگو ندارد.</div>
+  {% endif %}
+</div>

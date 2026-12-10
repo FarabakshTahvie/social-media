@@ -5,10 +5,11 @@ from pydantic import BaseModel, Field
 
 from apps.workflows import prompts, runner, skill_runtime
 from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec, run_agent
-from apps.workflows.models import Upload
+from apps.workflows.models import Run, Upload
 from apps.workflows.tools_fs import FS_TOOLS
 from apps.workflows.tools_web import WEB_TOOLS
 from apps.workflows.transcript import transcribe_audio
+from apps.workflows.uploads import UUID_RE
 from apps.workflows.workspace import SCOPES, Workspace
 
 MAX_WEB_RESEARCH = 3
@@ -16,6 +17,22 @@ MAX_WEB_RESEARCH = 3
 
 def inputs_dir(run_id):
     return runner.workspace_root(run_id) / "research" / "inputs"
+
+
+def run_inputs(run_id) -> dict[str, str]:
+    """id -> kind برای سند/صوت‌های پروژه (ورودی اولیه + پیوست‌های چت)؛ ctx.extra['inputs']."""
+    run = Run.objects.get(pk=run_id)
+    ids = [str(i["upload"]) for i in (run.input or {}).get("files", []) if i.get("upload")]
+    for att in run.messages.values_list("attachments", flat=True):
+        ids += [str(x) for x in (att or []) if UUID_RE.match(str(x))]
+    out = {
+        str(u.pk): u.kind
+        for u in Upload.objects.filter(pk__in=ids)
+        if u.kind in ("audio", "document")
+    }
+    if (inputs_dir(run_id) / "message.txt").exists():
+        out["message"] = "document"
+    return out
 
 
 class ReadDocArgs(BaseModel):

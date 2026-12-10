@@ -35,7 +35,7 @@
         <label for="nav-toggle" class="btn btn-ghost btn-square" aria-label="منو">{% icon "menu" "size-5" %}</label>
         <span class="font-medium">Slidegen</span>
       </header>
-      <main class="mx-auto w-full max-w-[1440px] p-4 lg:p-8">{% block content %}{% endblock %}</main>
+      <main class="{% block main_class %}mx-auto w-full max-w-[1440px] p-4 lg:p-8{% endblock %}">{% block content %}{% endblock %}</main>
     </div>
     <div class="drawer-side z-30">
       <label for="nav-toggle" class="drawer-overlay"></label>

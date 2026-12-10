@@ -76,3 +76,47 @@ def agent_label(agent: str) -> str:
 
 def key_error_fa(kind: str) -> str:
     return KEY_ERRORS.get(kind or "", KEY_ERRORS["unknown"])
+
+
+TOOL_FA = {
+    "fs_list": "مرور فایل‌ها",
+    "fs_read": "خواندن فایل",
+    "fs_write": "نوشتن فایل",
+    "fs_edit": "ویرایش فایل",
+    "render_slide": "رندر اسلاید",
+    "contact_sheet": "نمای کلی اسلایدها",
+    "look": "نگاه به تصویر",
+    "view_image": "دیدن تصویر",
+    "web_search": "جست‌وجوی وب",
+    "read_page": "خواندن صفحه‌ی وب",
+    "web_research": "پژوهش وب",
+    "read_document": "خواندن سند",
+    "transcribe_audio": "تبدیل صوت به متن",
+    "list_slides": "فهرست اسلایدها",
+    "slide_card": "بررسی اسلاید",
+    "read_slide": "خواندن کد اسلاید",
+    "view_slide": "دیدن اسلاید",
+    "look_slide": "پرسش از مدل بینایی",
+    "find_image": "یافتن تصویر",
+    "delegate_edit": "سپردن ویرایش به ویرایشگر",
+    "list_skills": "فهرست اسکیل‌ها",
+    "read_skill": "خواندن اسکیل",
+    "use_template": "ساخت از قالب",
+    "create_skill": "ساخت اسکیل",
+    "propose_skill_upgrade": "پیشنهاد ارتقای اسکیل",
+    "skill_list": "فهرست فایل‌های اسکیل",
+    "skill_read": "خواندن اسکیل",
+    "skill_view_image": "دیدن تصویر اسکیل",
+    "image_search": "جست‌وجوی تصویر",
+    "asset_download": "دانلود تصویر",
+}
+HINT_KEYS = ("path", "scene", "id", "query", "url", "goal", "target", "slug")
+
+
+def action_title(tool: str, args: dict, why: str) -> str:
+    """هدفی که مدل نوشته؛ اگر ننوشته بود، نام فارسی ابزار + یک نشانه از ورودی."""
+    if why:
+        return why
+    base = TOOL_FA.get(tool, tool)
+    hint = next((str(args[k]) for k in HINT_KEYS if args.get(k)), "")
+    return f"{base}: {hint}"[:140] if hint else base

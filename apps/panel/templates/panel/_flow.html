@@ -1,0 +1,26 @@
+{% load panel_extras %}
+<div id="flow" class="flow" data-v="{{ v }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% for it in flow.items %}
+    {% if it.kind == "bubble" %}
+      {% if it.text or it.chips %}
+      <div class="chat {% if it.role == 'user' %}chat-end{% else %}chat-start{% endif %}">
+        <div class="chat-bubble max-w-[85%] {% if it.role != 'user' %}border border-base-300 bg-base-100 text-base-content{% endif %}">
+          {% if it.chips %}
+          <div class="mb-1 flex flex-wrap gap-1">
+            {% for c in it.chips %}<span class="badge badge-sm badge-ghost ltr gap-1">{% icon "paperclip" "size-3" %}{{ c|truncatechars:40 }}</span>{% endfor %}
+          </div>
+          {% endif %}
+          {% if it.role == "user" %}<span class="whitespace-pre-wrap text-sm">{{ it.text|truncatechars:1500 }}</span>
+          {% else %}<div class="markdown-body text-sm" data-md>{{ it.text }}</div>{% endif %}
+        </div>
+      </div>
+      {% endif %}
+    {% elif it.kind == "phase" %}
+      {% include "panel/_flow_phase.html" with phase=it %}
+    {% elif it.kind == "error" %}
+      <div class="alert alert-error ltr text-xs">{{ it.text|truncatechars:600 }}</div>
+    {% endif %}
+  {% empty %}
+    <div class="flex items-center gap-2 text-sm text-3"><span class="loading loading-dots loading-sm"></span>در صف اجرا</div>
+  {% endfor %}
+</div>

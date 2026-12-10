@@ -1,5 +1,4 @@
 import json
-from types import SimpleNamespace
 
 import pytest
 from PIL import Image
@@ -39,25 +38,24 @@ def test_extract_json_and_repair_loop():
 def test_firecrawl_image_search_rotates_keys(monkeypatch):
     ServiceKey.objects.create(service="firecrawl", label="a", secret="sa", priority=1)
     ServiceKey.objects.create(service="firecrawl", label="b", secret="sb", priority=2)
-    from firecrawl.v2.utils import error_handler as fe
+    from apps.services.keys import ServiceError
 
-    class FakeFC:
-        def __init__(self, api_key, api_url=None):
-            self.key = api_key
+    def fake_post(secret, path, payload, **kw):
+        if secret == "sa":
+            raise ServiceError("quota", "no credits")
+        return {
+            "images": [
+                {
+                    "title": "Tower",
+                    "imageUrl": "http://i/x.jpg",
+                    "imageWidth": 1920,
+                    "imageHeight": 1080,
+                    "url": "http://page",
+                }
+            ]
+        }
 
-        def search(self, query, sources=None, limit=None):
-            if self.key == "sa":
-                raise fe.PaymentRequiredError("no credits", 402)
-            img = SimpleNamespace(
-                title="Tower",
-                image_url="http://i/x.jpg",
-                image_width=1920,
-                image_height=1080,
-                url="http://page",
-            )
-            return SimpleNamespace(images=[img], web=None)
-
-    monkeypatch.setattr(clients, "Firecrawl", FakeFC)
+    monkeypatch.setattr(clients, "firecrawl_post", fake_post)
     c = clients.firecrawl_image_search("milad tower", limit=3)
     assert c[0].image_url == "http://i/x.jpg" and c[0].width == 1920
     assert ServiceKey.objects.get(label="a").status == "cooldown"

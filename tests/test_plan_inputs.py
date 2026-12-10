@@ -188,6 +188,7 @@ def test_plan_reads_document_without_web_research_snaps_canvas_and_emits_steps(
         "نوشتن سناریو",
         "پیدا کردن تصاویر",
         "ساخت اسلایدها",
+        "جمع‌بندی و گزارش",
     ]
 
 

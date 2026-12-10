@@ -5,10 +5,12 @@ import re
 import shutil
 import uuid
 import zipfile
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
 from django.db import transaction
+from django.db.models import Count, Max
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -27,6 +29,8 @@ from apps.llm.models import (
     StepKey,
 )
 from apps.panel import chat, labels, setup
+from apps.panel import flow as flow_mod
+from apps.panel import tree as tree_mod
 from apps.panel.forms import ApiKeyForm, ServiceKeyForm, StepForm
 from apps.panel.htmx import toast
 from apps.panel.models import ChatMessage, ChatThread
@@ -35,10 +39,20 @@ from apps.services import seed as services_seed
 from apps.services.keytest import test_service_key
 from apps.services.models import ServiceConfig, ServiceKey
 from apps.workflows import assets as workflow_assets
-from apps.workflows import orchestrator_chat, render_config, runner, skill_runtime, skills, uploads
-from apps.workflows.agent_loop import Ctx
+from apps.workflows import (
+    documents,
+    render_config,
+    runner,
+    skill_runtime,
+    skills,
+    tools_inputs,
+    uploads,
+)
+from apps.workflows.assets import AssetError
 from apps.workflows.contracts import CANVAS_PRESETS, ScenarioPackage
 from apps.workflows.models import (
+    Asset,
+    FileRevision,
     RenderCDN,
     RenderSettings,
     Run,
@@ -49,7 +63,6 @@ from apps.workflows.models import (
     SkillVersion,
     Upload,
 )
-from apps.workflows.workspace import SCOPES, Workspace
 
 
 def staff(view):
@@ -551,44 +564,6 @@ def usage_table(request):
 # ----------------------------------------------------------------------- studio & runs
 BUDGETS = {"": None, "300k": 300_000, "1m": 1_000_000, "3m": 3_000_000}
 
-STAGES = [
-    "آماده‌سازی",
-    "پژوهش یا منبع",
-    "سناریو",
-    "تایید شما",
-    "تصاویر",
-    "ساخت اسلاید",
-    "تمام",
-]
-ACTIVE_AFTER = {
-    None: 0,
-    "init": 1,
-    "plan": 2,
-    "research": 2,
-    "from_source": 2,
-    "scenario": 3,
-    "approval": 4,
-    "prep_assets": 4,
-    "image_finder": 5,
-    "dispatch": 5,
-    "build_slide": 5,
-    "assemble": 6,
-}
-
-
-def run_stage(run) -> int:
-    if run.status == Run.Status.DONE:
-        return 6
-    if run.status == Run.Status.WAITING:
-        return 3
-    last = (
-        RunEvent.objects.filter(run=run, type="node_end")
-        .order_by("-id")
-        .values_list("node", flat=True)
-        .first()
-    )
-    return ACTIVE_AFTER.get(last, 0)
-
 
 def _recent_runs(qs):
     rows = []
@@ -644,6 +619,7 @@ def studio(request):
             "page": "home",
             "recent": _recent_runs(recent),
             "playbooks": _studio_playbooks(),
+            "canvas_presets": CANVAS_PRESETS,
             "checks": checks,
             "blockers": blockers,
             "warnings": warns,
@@ -772,200 +748,6 @@ def _telemetry_ctx(run) -> dict:
     return {"usage": u, "cached_pct": cached_pct}
 
 
-def _stepper_ctx(run) -> dict:
-    return {"stages": STAGES, "active_stage": run_stage(run), "run": run}
-
-
-def _gallery_ctx(run) -> dict:
-    root = runner.workspace_root(run.id)
-    ctx = Ctx(run.id, "panel", Workspace(root, SCOPES["orchestrator"]), {})
-    sc = (run.output or {}).get("scenario") or {}
-    if not sc:
-        ev = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
-        if ev:
-            sc = ((ev.payload.get("payload") or [{}])[0]).get("scenario") or {}
-    # Show queued skeleton cards once scenario is approved (not while still waiting for approval).
-    approved_stage = run_stage(run) >= 4
-    scenes_meta = sc.get("scenes", []) if (approved_stage or run.status == Run.Status.DONE) else []
-    titles = {s["id"]: s.get("title") or (s.get("text") or "")[:40] for s in sc.get("scenes", [])}
-    renders_dir = root / "renders" / "main"
-    pngs = {p.stem: p for p in sorted(renders_dir.glob("*.png"))} if renders_dir.exists() else {}
-    ordered_ids = [s["id"] for s in scenes_meta] + [
-        sid for sid in sorted(pngs) if sid not in {s["id"] for s in scenes_meta}
-    ]
-    items = []
-    for sid in ordered_ids:
-        png = pngs.get(sid)
-        if png is not None:
-            status, problems = orchestrator_chat.scene_state(ctx, sid)
-            items.append(
-                {
-                    "id": sid,
-                    "title": titles.get(sid, ""),
-                    "status": status,
-                    "problems": problems,
-                    "url": f"/panel/media/{run.pk}/renders/main/{png.name}",
-                    "v": png.stat().st_mtime_ns,
-                    "ready": True,
-                }
-            )
-        else:
-            items.append(
-                {
-                    "id": sid,
-                    "title": titles.get(sid, ""),
-                    "status": "pending",
-                    "problems": [],
-                    "url": "",
-                    "v": 0,
-                    "ready": False,
-                }
-            )
-    canvas = (run.input or {}).get("canvas") or sc.get("canvas") or {"width": 1080, "height": 1350}
-    orphan = runner.is_orphan(run)
-    polling = (not orphan and run.status in (Run.Status.QUEUED, Run.Status.RUNNING)) or (
-        run.busy and runner.chat_alive(run.id)
-    )
-    has_renders = any(i["ready"] for i in items)
-    return {
-        "run": run,
-        "items": items,
-        "polling": polling,
-        "canvas": canvas,
-        "has_renders": has_renders,
-    }
-
-
-@staff
-def run_detail(request, pk):
-    run = get_object_or_404(Run, pk=pk)
-    runner.heal_busy(run)
-    orphan = runner.is_orphan(run)
-    return render(
-        request,
-        "panel/run_detail.html",
-        {
-            "page": "runs",
-            "run": run,
-            "orphan": orphan,
-            **_telemetry_ctx(run),
-            **_stepper_ctx(run),
-            **_gallery_ctx(run),
-            "messages": run.messages.all(),
-            "can_chat": run.status == Run.Status.DONE and "scenario" in (run.output or {}),
-        },
-    )
-
-
-@staff
-def run_usage(request, pk):
-    run = get_object_or_404(Run, pk=pk)
-    return render(request, "panel/_usage.html", {"u": summarize(run_id=run.pk)})
-
-
-@staff
-def run_gallery(request, pk):
-    run = get_object_or_404(Run, pk=pk)
-    return render(request, "panel/_gallery.html", _gallery_ctx(run))
-
-
-@staff
-def run_download(request, pk):
-    run = get_object_or_404(Run, pk=pk)
-    root = runner.workspace_root(run.id)
-    only = {s for s in request.GET.get("scenes", "").split(",") if s}
-    renders_dir = root / "renders" / "main"
-    files = (
-        [p for p in sorted(renders_dir.glob("*.png")) if not only or p.stem in only]
-        if renders_dir.exists()
-        else []
-    )
-    if not files:
-        raise Http404
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
-        for p in files:
-            z.write(p, arcname=p.name)
-        if (root / "manifest.json").exists():
-            z.write(root / "manifest.json", arcname="manifest.json")
-    buf.seek(0)
-    return FileResponse(
-        buf,
-        as_attachment=True,
-        filename=f"slides-{str(pk)[:8]}.zip",
-        content_type="application/zip",
-    )
-
-
-def _events_ctx(run, after: int):
-    run.refresh_from_db()
-    runner.heal_busy(run)
-    orphan = runner.is_orphan(run)
-    events = list(RunEvent.objects.filter(run=run, id__gt=after)[:300])
-    calls = {
-        c.pk: c
-        for c in LLMCall.objects.filter(
-            pk__in=[e.llm_call_id for e in events if e.llm_call_id]
-        ).select_related("model", "key")
-    }
-    for e in events:
-        e.llm = calls.get(e.llm_call_id)
-    interrupt, interrupt_json, interrupt_kind, interrupt_images, scenario, canvas_key = (
-        None,
-        "",
-        "",
-        [],
-        None,
-        "4:5",
-    )
-    if run.status == Run.Status.WAITING:
-        interrupt = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
-        payload = ((interrupt.payload.get("payload") or [{}])[0]) if interrupt else {}
-        interrupt_kind = payload.get("kind", "")
-        interrupt_images = payload.get("images", [])
-        scenario = payload.get("scenario") if interrupt_kind == "approve_scenario" else None
-        if scenario and isinstance(scenario, dict) and "design" in scenario:
-            needs_by_scene = {n["scene_id"]: n for n in scenario.get("asset_needs", [])}
-            for s in scenario.get("scenes", []):
-                s["need"] = needs_by_scene.get(s["id"])
-            c = scenario.get("canvas") or {}
-            cur_wh = (c.get("width"), c.get("height"))
-            canvas_key = next((k for k, wh in CANVAS_PRESETS.items() if wh == cur_wh), "4:5")
-        else:
-            scenario = None
-            canvas_key = "4:5"
-        shown = {
-            k: v for k, v in payload.items() if k != "images"
-        }  # pictures are shown as pictures
-        interrupt_json = json.dumps(shown, ensure_ascii=False, indent=1)
-    polling = (not orphan and run.status in (Run.Status.QUEUED, Run.Status.RUNNING)) or run.busy
-    return {
-        "run": run,
-        "orphan": orphan,
-        "events": events,
-        "after": events[-1].id if events else after,
-        "interrupt": interrupt,
-        "interrupt_json": interrupt_json,
-        "interrupt_kind": interrupt_kind,
-        "interrupt_images": interrupt_images,
-        "scenario": scenario,
-        "canvas_presets": CANVAS_PRESETS,
-        "canvas_key": canvas_key,
-        "messages": run.messages.all(),
-        "can_chat": run.status == Run.Status.DONE and "scenario" in (run.output or {}),
-        **_telemetry_ctx(run),
-        **_stepper_ctx(run),
-        **_gallery_ctx(run),
-        "polling": polling,
-    }
-
-
-@staff
-def run_events(request, pk):
-    run = get_object_or_404(Run, pk=pk)
-    return render(request, "panel/_events.html", _events_ctx(run, int(request.GET.get("after", 0))))
-
-
 def scenario_from_form(original: dict, post) -> dict:
     sc = json.loads(json.dumps(original))
     keep = []
@@ -989,11 +771,205 @@ def scenario_from_form(original: dict, post) -> dict:
 
 
 @staff
+def run_usage(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    return render(request, "panel/_usage.html", {"u": summarize(run_id=run.pk)})
+
+
+# ------------------------------------------------------------- project workspace
+def flow_version(run, orphan: bool) -> str:
+    ev = RunEvent.objects.filter(run_id=run.pk).aggregate(m=Max("id"))["m"] or 0
+    ms = RunMessage.objects.filter(run_id=run.pk).aggregate(m=Max("id"))["m"] or 0
+    lc = LLMCall.objects.filter(run_id=run.pk).aggregate(m=Max("id"))["m"] or 0
+    return f"{ev}.{ms}.{lc}.{run.status}.{int(run.busy)}.{int(orphan)}"
+
+
+def tree_version(run) -> str:
+    renders = runner.workspace_root(run.id) / "renders"
+    pngs = sum(1 for _ in renders.rglob("*.png")) if renders.exists() else 0
+    a = Asset.objects.filter(run_id=run.pk).aggregate(n=Count("id"), m=Max("id"))
+    rev = FileRevision.objects.filter(run_id=run.pk).aggregate(m=Max("id"))["m"] or 0
+    rnd = RunEvent.objects.filter(run_id=run.pk, type="render").aggregate(m=Max("id"))["m"] or 0
+    return f"{a['n']}.{a['m'] or 0}.{rev}.{rnd}.{pngs}.{len(uploads.run_upload_ids(run))}"
+
+
+def _approval_ctx(run) -> dict:
+    if run.status != Run.Status.WAITING:
+        return {}
+    ev = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
+    payload = ((ev.payload.get("payload") or [{}])[0]) if ev else {}
+    kind = payload.get("kind", "")
+    scenario = payload.get("scenario") if kind == "approve_scenario" else None
+    canvas_key = "4:5"
+    if isinstance(scenario, dict) and "design" in scenario:
+        needs = {n["scene_id"]: n for n in scenario.get("asset_needs", [])}
+        for s in scenario.get("scenes", []):
+            s["need"] = needs.get(s["id"])
+        c = scenario.get("canvas") or {}
+        canvas_key = next(
+            (k for k, wh in CANVAS_PRESETS.items() if wh == (c.get("width"), c.get("height"))),
+            "4:5",
+        )
+    else:
+        scenario = None
+    shown = {k: v for k, v in payload.items() if k != "images"}
+    return {
+        "approval": True,
+        "interrupt_kind": kind,
+        "interrupt_images": payload.get("images", []),
+        "scenario": scenario,
+        "canvas_presets": CANVAS_PRESETS,
+        "canvas_key": canvas_key,
+        "interrupt_json": json.dumps(shown, ensure_ascii=False, indent=1),
+    }
+
+
+def _flow_for(run):
+    assets = list(Asset.objects.filter(run_id=run.pk))
+    ups = {
+        str(u.pk): u.original_name
+        for u in Upload.objects.filter(pk__in=uploads.run_upload_ids(run))
+    }
+    names = {**{a.asset_id: (a.caption or a.asset_id) for a in assets}, **ups}
+    return flow_mod.build_flow(run, assets={a.asset_id: a.path for a in assets}, names=names)
+
+
+def _workspace_ctx(run, *, orphan: bool, v: str, tv: str, tree: bool = True) -> dict:
+    state = flow_mod.composer_state(run, orphan=orphan)
+    ctx = {
+        "run": run,
+        "orphan": orphan,
+        "flow": _flow_for(run),
+        "state": state,
+        "v": v,
+        "tv": tv,
+        "active": state == "running",
+        "cancellable": run.status in (Run.Status.QUEUED, Run.Status.RUNNING) and not orphan,
+        "has_composer": run.workflow == "slides"
+        and run.status not in (Run.Status.FAILED, Run.Status.CANCELLED),
+        "status_key": "interrupted" if orphan else run.status,
+        **_telemetry_ctx(run),
+        **_approval_ctx(run),
+    }
+    if tree:
+        ctx["tree"] = tree_mod.build_tree(run)
+    return ctx
+
+
+def _flow_response(request, run, *, force: bool = False):
+    run.refresh_from_db()
+    runner.heal_busy(run)
+    orphan = runner.is_orphan(run)
+    v, tv = flow_version(run, orphan), tree_version(run)
+    q = request.GET
+    if not force and q.get("v") == v and q.get("tv") == tv:
+        return HttpResponse(status=204)  # چیزی عوض نشده: htmx هیچ swapی نمی‌کند
+    ctx = _workspace_ctx(run, orphan=orphan, v=v, tv=tv, tree=force or q.get("tv") != tv)
+    ctx["oob"] = True
+    # کارت تایید فقط هنگام ورود/خروج از حالت waiting عوض می‌شود تا ویرایش کاربر پاک نشود
+    ctx["with_approval"] = force or (q.get("ap") == "1") != bool(ctx.get("approval"))
+    return render(request, "panel/_flow_oob.html", ctx)
+
+
+@staff
+def run_detail(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    runner.heal_busy(run)
+    orphan = runner.is_orphan(run)
+    ctx = _workspace_ctx(run, orphan=orphan, v=flow_version(run, orphan), tv=tree_version(run))
+    return render(request, "panel/run_detail.html", {"page": "runs", **ctx})
+
+
+@staff
+def run_flow(request, pk):
+    return _flow_response(request, get_object_or_404(Run, pk=pk))
+
+
+@staff
+def run_phase(request, pk, phase_id):
+    run = get_object_or_404(Run, pk=pk)
+    phase = next((p for p in _flow_for(run).phases if p.id == phase_id), None)
+    if phase is None:
+        raise Http404
+    return render(request, "panel/_flow_lanes.html", {"run": run, "phase": phase, "active": False})
+
+
+@staff
+def run_action(request, pk, eid):
+    run = get_object_or_404(Run, pk=pk)
+    ev = get_object_or_404(RunEvent, pk=eid, run=run, type__in=["tool_call", "find"])
+    return render(
+        request, "panel/_flow_action_body.html", {"run": run, **flow_mod.action_detail(run, ev)}
+    )
+
+
+@staff
+def run_preview(request, pk):
+    run = get_object_or_404(Run, pk=pk)
+    try:
+        ctx = tree_mod.preview_ctx(run, request.GET.get("ref", ""))
+    except tree_mod.PreviewError as exc:
+        raise Http404(str(exc)) from exc
+    return render(request, "panel/_preview.html", {"run": run, **ctx})
+
+
+def _unique(name: str, seen: set[str]) -> str:
+    p, n, cand = Path(name), 1, name
+    while cand in seen:
+        n += 1
+        cand = f"{p.stem}-{n}{p.suffix}"
+    seen.add(cand)
+    return cand
+
+
+@staff
+def run_download(request, pk):
+    """?what=slides (پیش‌فرض، با ?scenes=s1,s2 اختیاری) | media (ورودی‌های کاربر + تصاویر یافت‌شده)"""
+    run = get_object_or_404(Run, pk=pk)
+    root = runner.workspace_root(run.id)
+    files: list[tuple[str, Path]] = []
+    if request.GET.get("what") == "media":
+        seen: set[str] = set()
+        for uid in uploads.run_upload_ids(run):
+            u = Upload.objects.filter(pk=uid).first()
+            if u and u.abspath().is_file():
+                files.append((f"inputs/{_unique(u.original_name, seen)}", u.abspath()))
+        for a in Asset.objects.filter(run_id=run.pk).exclude(found_by__in=["user", "skill"]):
+            if (root / a.path).is_file():
+                files.append((f"found/{Path(a.path).name}", root / a.path))
+        stem = "media"
+    else:
+        only = {s for s in request.GET.get("scenes", "").split(",") if s}
+        renders_dir = root / "renders" / "main"
+        files = (
+            [(p.name, p) for p in sorted(renders_dir.glob("*.png")) if not only or p.stem in only]
+            if renders_dir.exists()
+            else []
+        )
+        if files and (root / "manifest.json").exists():
+            files.append(("manifest.json", root / "manifest.json"))
+        stem = "slides"
+    if not files:
+        raise Http404
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for arc, path in files:
+            z.write(path, arcname=arc)
+    buf.seek(0)
+    return FileResponse(
+        buf,
+        as_attachment=True,
+        filename=f"{stem}-{str(pk)[:8]}.zip",
+        content_type="application/zip",
+    )
+
+
+@staff
 @require_POST
 def run_resume(request, pk):
     run = get_object_or_404(Run, pk=pk)
     if run.status != Run.Status.WAITING:
-        return HttpResponse('<div id="slot"></div>', status=409)
+        return toast(HttpResponse(status=409), "این اجرا منتظر تایید نیست", "warning")
     post = request.POST
     interrupt = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
     payload = ((interrupt.payload.get("payload") or [{}])[0]) if interrupt else {}
@@ -1024,12 +1000,9 @@ def run_resume(request, pk):
             "approved": False,
             "feedback": post.get("feedback", "").strip() or "کوتاه‌تر و دقیق‌تر بازنویسی کن",
         }
+    Run.objects.filter(pk=run.pk, status=Run.Status.WAITING).update(status=Run.Status.RUNNING)
     runner.start(run.id, resume=value)
-    return render(
-        request,
-        "panel/_events.html",
-        {**_events_ctx(run, int(post.get("after", 0))), "polling": True},
-    )
+    return _flow_response(request, run, force=True)
 
 
 @staff
@@ -1046,8 +1019,7 @@ def run_continue(request, pk):
     if not runner.is_orphan(run):
         return toast(HttpResponse(status=409), "این اجرا نیاز به ادامه ندارد", "warning")
     runner.start(run.id, continue_=True)
-    ctx = _events_ctx(run, _last_event_id(run))
-    return render(request, "panel/_events.html", ctx)
+    return _flow_response(request, run, force=True)
 
 
 @staff
@@ -1058,23 +1030,12 @@ def run_fail_orphan(request, pk):
     run = get_object_or_404(Run, pk=pk)
     if not runner.is_orphan(run):
         return toast(HttpResponse(status=409), "این اجرا در حال اجرا نیست", "warning")
-    msg = "اجرا با ری‌استارت سرور قطع شد و توسط کاربر پایان داده شد."
     Run.objects.filter(pk=run.pk).update(
         status=Run.Status.FAILED,
-        error=msg,
         finished_at=timezone.now(),
+        error="اجرا با ری‌استارت سرور قطع شد و توسط کاربر پایان داده شد.",
     )
-    return render(
-        request,
-        "panel/_events.html",
-        {**_events_ctx(run, _last_event_id(run)), "polling": False},
-    )
-
-
-def _last_event_id(run) -> int:
-    return (
-        RunEvent.objects.filter(run=run).order_by("-id").values_list("id", flat=True).first() or 0
-    )
+    return _flow_response(request, run, force=True)
 
 
 @staff
@@ -1083,22 +1044,13 @@ def run_chat(request, pk):
     run = get_object_or_404(Run, pk=pk)
     runner.heal_busy(run)
     text = request.POST.get("message", "").strip()
-    ids = [i for i in request.POST.getlist("upload") if i]
+    ids = [u for u in (_uuid_or_none(x) for x in request.POST.getlist("upload")) if u]
     if not text and not ids:
         return HttpResponse(status=204)
     if run.busy or run.status != Run.Status.DONE:
-        return HttpResponse(
-            '<div id="chat-slot" class="alert alert-warning">اجرا هنوز مشغول است.</div>', status=409
-        )
+        return toast(HttpResponse(status=409), "اجرا هنوز مشغول است", "warning")
     order = {i: n for n, i in enumerate(ids)}
-    uploads_qs = Upload.objects.filter(pk__in=ids) if ids else Upload.objects.none()
-    uploads_list = sorted(uploads_qs, key=lambda u: order[str(u.pk)])
-    if any(u.kind == "audio" for u in uploads_list):
-        return toast(
-            HttpResponse(status=422),
-            "در چت پروژه فقط تصویر و لوگو قابل پیوست است؛ برای صوت از آزمایشگاه مدل‌ها استفاده کن",
-            "error",
-        )
+    ups = sorted(Upload.objects.filter(pk__in=ids), key=lambda u: order[str(u.pk)])
     if not request.POST.get("confirm_stale"):
         st = chat.cache_state(run.pk, agent="orchestrator")
         if st and st["stale"]:
@@ -1108,41 +1060,35 @@ def run_chat(request, pk):
                 {
                     "st": st,
                     "post_url": request.path,
-                    "target": "#chat-slot",
-                    "swap": "outerHTML",
+                    "target": "#composer-slot",
+                    "swap": "none",
                     "fields": {"message": text, "upload": ids, "confirm_stale": "1"},
                 },
             )
             resp["HX-Retarget"], resp["HX-Reswap"] = "#modal-slot", "innerHTML"
             return resp
-    root = runner.workspace_root(run.id)
-    asset_ids = [
-        workflow_assets.register_upload(run.id, root, u, caption=u.original_name).asset_id
-        for u in uploads_list
-    ]
-    msg = RunMessage.objects.create(run=run, role="user", content=text, attachments=asset_ids)
-    Run.objects.filter(pk=pk).update(busy=True)  # set before the thread starts: no double submit
+    root, attachments = runner.workspace_root(run.id), []
+    try:
+        for u in ups:
+            if u.kind in (Upload.Kind.IMAGE, Upload.Kind.LOGO):
+                attachments.append(
+                    workflow_assets.register_upload(
+                        run.id, root, u, caption=u.original_name
+                    ).asset_id
+                )
+            elif u.kind == Upload.Kind.DOCUMENT:
+                d = tools_inputs.inputs_dir(run.id)
+                d.mkdir(parents=True, exist_ok=True)
+                (d / f"{u.pk}.txt").write_text(documents.extract_text(u), encoding="utf-8")
+                attachments.append(str(u.pk))
+            else:  # audio: خود Orchestrator با ابزار transcribe_audio می‌خواند
+                attachments.append(str(u.pk))
+    except (documents.DocumentError, AssetError) as exc:
+        return toast(HttpResponse(status=422), str(exc), "error")
+    msg = RunMessage.objects.create(run=run, role="user", content=text, attachments=attachments)
+    Run.objects.filter(pk=pk).update(busy=True)  # قبل از شروع ترد: ارسال دوباره‌ی همزمان ممکن نیست
     runner.start_chat(run.id, text, user_message_id=msg.pk)
-    return render(
-        request,
-        "panel/_chat_post.html",
-        {"run": run, "m": msg, "event_after": _last_event_id(run)},
-    )
-
-
-@staff
-def run_chat_poll(request, pk):
-    run = get_object_or_404(Run, pk=pk)
-    runner.heal_busy(run)
-    after = int(request.GET.get("after", 0))
-    new = list(run.messages.filter(id__gt=after))
-    last = new[-1].id if new else after
-    pending = run.busy and runner.chat_alive(run.id)
-    return render(
-        request,
-        "panel/_chat_poll.html",
-        {"run": run, "new": new, "after": last, "pending": pending},
-    )
+    return _flow_response(request, run, force=True)
 
 
 # ---------------------------------------------------------------------- skills

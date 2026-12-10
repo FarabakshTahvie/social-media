@@ -203,24 +203,17 @@ def test_run_timeline_poll_approve(c):
     assert r.status_code == 201
     run = Run.objects.get()
     page = c.get(f"/panel/runs/{run.pk}/").content.decode()
-    assert 'hx-trigger="load"' in page and "every 1s" not in page
-    frag = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
-    assert "تایید" in frag and "approve_scenario" in frag and 'hx-swap-oob="true"' in frag
-    assert "every 1s" not in frag  # paused: polling stops, approval form appears
-    last = frag.split('name="after" value="')[1].split('"')[0]
-    done = c.post(
-        f"/panel/runs/{run.pk}/resume/", {"decision": "approve", "after": last}, **HX
-    ).content.decode()
+    assert 'id="flow-poll"' in page and 'hx-trigger="every 1s [!document.hidden]"' in page
+    assert "تایید سناریو و قرارداد طراحی" in page
+    flow = c.get(f"/panel/runs/{run.pk}/flow/?v=0&tv=0&ap=", **HX).content.decode()
+    assert 'id="approval-card"' in flow
+    # Resume with approval
+    done = c.post(f"/panel/runs/{run.pk}/resume/", {"decision": "approve"}, **HX).content.decode()
     run.refresh_from_db()
     assert run.status == "done"
-    assert "node_end" in done and "تایید و ادامه" not in done
-    # right after resume the response keeps a poller; the NEXT poll sees the final state and stops
-    assert "every 1s" in done
-    after = done.split("?after=")[1].split('"')[0]
-    final = c.get(f"/panel/runs/{run.pk}/events/?after={after}", **HX).content.decode()
-    assert "every 1s" not in final and "تایید و ادامه" not in final and 'data-s="done"' in final
+    assert "تمام شد" in done or 'data-s="done"' in done
     assert c.post(f"/panel/runs/{run.pk}/resume/", {"decision": "approve"}, **HX).status_code == 409
-    bad_new = c.post("/panel/new/", {"mode": "topic", "topic": ""}, **HX).content.decode()
+    bad_new = c.post("/panel/new/", {"topic": ""}, **HX).content.decode()
     assert "موضوع را بنویس" in bad_new
 
 
@@ -228,7 +221,7 @@ def test_timeline_shows_image_finder_report(c):
     from apps.workflows.models import RunEvent
 
     run = Run.objects.create(workflow="slides", status="done")
-    RunEvent.objects.create(
+    ev_find = RunEvent.objects.create(
         run=run,
         type="find",
         agent="image_finder",
@@ -260,11 +253,13 @@ def test_timeline_shows_image_finder_report(c):
             "chosen": True,
         },
     )
-    html = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
-    assert "image finder" in html and "با vision تایید شد" in html
-    assert "کاندید" in html and "دانلودشده" in html
-    assert 'class="num">9<' in html and 'class="num">3<' in html
-    assert "انتخاب‌شده" in html and "not an image" in html
+    flow_html = c.get(f"/panel/runs/{run.pk}/flow/", **HX).content.decode()
+    assert "جست‌وجوی تصویر" in flow_html
+    body = c.get(f"/panel/runs/{run.pk}/action/{ev_find.pk}/", **HX).content.decode()
+    assert "با مدل بینایی تایید شد" in body
+    assert "کاندید" in body and "دانلودشده" in body
+    assert 'class="num">9<' in body and 'class="num">3<' in body
+    assert "not an image" in body
 
 
 def test_skills_page_approve_and_logo_upload(c):

@@ -1,0 +1,7 @@
+{% load panel_extras %}
+{% include "panel/_flow.html" %}
+{% include "panel/_strip.html" %}
+{% include "panel/_run_stats.html" %}
+<span id="run-status" hx-swap-oob="true">{% include "panel/_status.html" with s=status_key %}</span>
+{% if tree %}{% include "panel/_tree.html" %}{% endif %}
+{% if with_approval %}<div id="approval-slot" class="mt-4" hx-swap-oob="true">{% if approval %}{% include "panel/_approval.html" %}{% endif %}</div>{% endif %}

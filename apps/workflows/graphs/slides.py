@@ -165,9 +165,14 @@ def plan(state: State, config):
         system=prompts.PLAN + bundle.system,
         task=plan_task(state),
         tools=[*INPUT_TOOLS, LOOK_TOOL, *bundle.tools],
-        max_steps=14,
+        max_steps=24,  # سند بزرگ چند خواندن می‌خواهد
+        finalize="Stop calling tools. Write the final NOTES now from what you already read. Plain text, no JSON.",
     )
-    return {"notes": (res.text or "").strip()[:20000]}
+    notes = (res.text or "").strip()[:20000]
+    return {
+        "notes": notes
+        or "(no notes were produced: write only from the USER MESSAGE and do not invent facts)"
+    }
 
 
 @node
@@ -466,6 +471,7 @@ def route_after_review(state: State) -> str:
 @node
 def assemble(state: State, config):
     rid = _run_id(config)
+    step(rid, "جمع‌بندی و گزارش")
     root = runner.workspace_root(rid)
     manifest = build_manifest(rid, root)
     reports = sorted(state.get("reports", []), key=lambda r: r["scene"])

@@ -201,6 +201,9 @@ sequenceDiagram
 ## ۱۱.۵ بازبینی بصری کور (`visual_qa`) و حلقه‌ی اصلاح (`review`)
 پس از ساخت همه‌ی اسلایدها (وقتی `QA_ENABLED=True`)، نود کور `visual_qa` (پروفایل `vision`، عامل `qa`) بدون دریافت متن یا موضوع اسلایدها و فقط با `DesignSpec`، ابعاد بوم و جفت‌های برچسب‌دار `(scene_id + layout, PNG)` گزارش `QAReport` می‌سازد و همراه خطاهای خودکار `scene_state` بررسی می‌کند. در صورت وجود `blocker`، نود `review` (عامل `orchestrator:review`) با ابزارهای خواندن/دیدن و `delegate_edit` اسلایدهای مشکل‌دار را از طریق ویرایشگر اصلاح می‌کند (حداکثر `QA_MAX_ROUNDS` دور). در `assemble`، گزارش کوتاه فارسی (`final_report`) ساخته و یک بار به‌عنوان `RunMessage(role="assistant")` ثبت می‌شود (فاز ۲۱).
 
+## ۱۱.۶ روند کار، تزریق `why` و فضای کار پروژه
+تمام ابزارهای ایجنت‌ها فیلد `why` را به‌صورت متمرکز از طریق `ToolSpec.schema()` دریافت می‌کنند و `run_agent` قبل از اعتبارسنجی مدل آرگومان‌ها آن را جدا کرده و در رویداد `tool_call` ثبت می‌کند؛ همچنین در صورت اتمام گام‌ها (`max_steps`) نوبت جمع‌بندی `finalize` با تاریخچه‌ی تخت‌شده بدون ابزار اجرا می‌شود تا سناریوی بدون منبع تولید نشود. رابط کاربری پروژه سه‌ستونه است و روند کار را از ماژول `apps.panel.flow` و درخت فایل را از `apps.panel.tree` با یک پولر سبک واحد (`/flow/`) می‌خواند. تماس‌های Firecrawl نیز مستقیماً از طریق کلاینت REST پیاده‌سازی شده تا پیشوند مسیر در gateway حفظ شود (فاز ۲۲).
+
 ## ۱۲. اسکیل راهنما (`playbook`)
 `Skill.kind` دو نوع `template` و `playbook` دارد؛ اتصال به هر ایجنت با `SkillBinding` تنظیم می‌شود و هنگام شروع پروژه در `Run.skills` snapshot می‌شود. `skill_runtime.for_run` بسته به ابزاردار بودن نقش (`research`، `builder`، `editor`، `orchestrator_chat`) اسکیل را به‌صورت `index` (با ابزارهای فقط‌خواندنی `skill_list`، `skill_read`، `skill_view_image`) یا برای نقش‌های بدون ابزار (`scenario`، `skill_author`) به‌صورت `inline` تحویل می‌دهد؛ پوشه‌ی `scripts/` هرگز اجرا یا خوانده نمی‌شود (فاز ۱۶).
 

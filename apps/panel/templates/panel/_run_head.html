@@ -1,0 +1,16 @@
+{% load panel_extras %}
+<header class="ws-head">
+  <div class="ws-col">
+    <h1 class="min-w-0 truncate text-sm font-medium">{{ run.title|default:run.workflow }}</h1>
+    <span id="run-status">{% include "panel/_status.html" with s=status_key %}</span>
+    <span class="flex-1"></span>
+    <details class="head-usage" id="head-usage">
+      <summary aria-label="جزئیات مصرف این پروژه">{% include "panel/_run_stats.html" %}{% icon "chevron-down" "size-4 text-3" %}</summary>
+      <div class="head-usage-panel surface" hx-get="{% url 'panel-run-usage' run.pk %}"
+           hx-trigger="toggle[target.open] from:closest details" hx-swap="innerHTML">
+        <span class="loading loading-dots loading-sm"></span>
+      </div>
+    </details>
+    <button type="button" class="btn btn-ghost btn-sm btn-square xl:hidden" data-tree-toggle aria-label="فایل‌ها" title="فایل‌ها">{% icon "folder-tree" %}</button>
+  </div>
+</header>

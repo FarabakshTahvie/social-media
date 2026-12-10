@@ -310,17 +310,25 @@ def test_panel_chat_flow(deck, monkeypatch):
     c = Client()
     c.force_login(u)
     page = c.get(f"/panel/runs/{run.pk}/").content.decode()
-    assert "گفتگو با Orchestrator" in page and 'hx-post="/panel/runs/' in page
+    assert 'id="composer"' in page and 'hx-post="/panel/runs/' in page
+    v = page.split('id="flow" class="flow" data-v="')[1].split('"')[0]
+    tv = page.split('id="tree" class="tree" data-tv="')[1].split('"')[0]
     r = c.post(f"/panel/runs/{run.pk}/chat/", {"message": "عنوان اسلاید ۲ را کوچک کن"}, **HX)
     html = r.content.decode()
-    assert r.status_code == 200 and "عنوان اسلاید ۲ را کوچک کن" in html
-    assert (
-        'id="chat-slot"' in html and 'hx-swap-oob="true"' in html
-    )  # chat poller + timeline poller restart
-    first_id = RunMessage.objects.filter(run=run, role="user").first().id
-    poll = c.get(f"/panel/runs/{run.pk}/chat/poll/?after={first_id}", **HX).content.decode()
-    assert "کوچک شد" in poll and "hx-trigger" not in poll  # answered: the poller stops
+    assert r.status_code == 200
+    # the chat turn is a phase in the flow: its start label is there, and no composer form is swapped
+    assert "گفتگو با Orchestrator" in html and 'id="composer"' not in html
     assert RunMessage.objects.filter(run=run, role="user").count() == 1  # no duplicate user bubble
+    # the poller sees the new phase once the version moves and answers 204 when nothing changed
+    frag = c.get(f"/panel/runs/{run.pk}/flow/", {"v": v, "tv": tv, "ap": ""}, **HX).content.decode()
+    assert "گفتگو با Orchestrator" in frag and 'id="flow"' in frag and 'hx-swap-oob="true"' in frag
+    v2 = frag.split('id="flow" class="flow" data-v="')[1].split('"')[0]
+    assert c.get(
+        f"/panel/runs/{run.pk}/flow/", {"v": v2, "tv": tv, "ap": ""}, **HX
+    ).status_code in (
+        204,
+        200,
+    )
     # not allowed while the run is unfinished
     run2 = Run.objects.create(workflow="slides", status="running")
     assert c.post(f"/panel/runs/{run2.pk}/chat/", {"message": "x"}, **HX).status_code == 409

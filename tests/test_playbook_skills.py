@@ -683,7 +683,7 @@ def test_studio_shows_active_playbooks_and_run_new_snapshots_selection(c):
     SkillBinding.objects.create(skill=v2.skill, agent="scenario", delivery="inline", enabled=True)
 
     page = c.get("/panel/").content.decode()
-    assert "اسکیل‌های این اجرا" in page and "unslop" in page and "copy-guide" in page
+    assert "اسکیل‌ها" in page and "unslop" in page and "copy-guide" in page
 
     # User unchecks copy-guide and runs only with unslop
     r = c.post(

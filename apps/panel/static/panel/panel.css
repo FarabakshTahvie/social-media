@@ -275,3 +275,70 @@ pre code {
   text-align: left;
   unicode-bidi: plaintext;
 }
+
+/* ----------------------------------------------------------- project workspace */
+.ws { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; min-height: 0; }
+.ws-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ws-col { width: 100%; max-width: 880px; margin-inline: auto; }
+.ws-head { flex: none; height: 56px; padding: 0 24px; border-bottom: 1px solid var(--color-base-300); background: var(--color-base-100); }
+.ws-head > .ws-col { position: relative; display: flex; align-items: center; gap: 12px; height: 100%; }
+.head-usage > summary { list-style: none; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 8px; cursor: pointer; transition: background-color .15s; }
+.head-usage > summary::-webkit-details-marker { display: none; }
+.head-usage > summary:hover, .head-usage[open] > summary { background: var(--raised); }
+.head-usage-panel { position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 20; max-height: 70vh; overflow-y: auto; padding: 16px; }
+.ws-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; }
+.ws-composer { flex: none; padding: 12px 24px 16px; }
+.ws-tree { display: none; flex-direction: column; min-height: 0; overflow-y: auto; background: var(--color-base-100); border-inline-start: 1px solid var(--color-base-300); }
+.ws.tree-open .ws-tree { display: flex; position: fixed; inset-block: 0; inset-inline-end: 0; width: min(340px, 90vw); z-index: 40; }
+@media (min-width: 1280px) {
+  .ws { grid-template-columns: minmax(0, 1fr) 320px; }
+  .ws-tree, .ws.tree-open .ws-tree { display: flex; position: static; width: auto; }
+}
+
+/* flow */
+.flow { display: flex; flex-direction: column; gap: 16px; }
+.flow details > summary, .tree details > summary { list-style: none; cursor: pointer; }
+.flow details > summary::-webkit-details-marker, .tree details > summary::-webkit-details-marker { display: none; }
+.phase-head { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: .875rem; }
+.phase-caret { margin-inline-start: auto; color: var(--text-3); transition: transform .15s; }
+.phase[open] .phase-caret { transform: rotate(180deg); }
+.lanes { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding-inline-start: 12px; border-inline-start: 1px solid var(--color-base-300); }
+.lane-head { display: flex; align-items: center; gap: 8px; height: 28px; font-size: .75rem; color: var(--text-3); }
+.act-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border-radius: 8px; font-size: .8125rem; color: var(--text-2); transition: background-color .15s, color .15s; }
+.act-row:hover, .act[open] > .act-row { background: var(--raised); color: var(--color-base-content); }
+.act-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act[open] .act-title { white-space: normal; }
+.act-thumb { width: 24px; height: 24px; flex: none; border-radius: 4px; object-fit: cover; border: 1px solid var(--color-base-300); }
+.act-body { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; padding: 12px; border-radius: 8px; background: var(--raised); font-size: .8125rem; }
+.act-body pre { max-height: 320px; overflow: auto; font-size: .75rem; }
+.note { padding: 4px 8px; font-size: .8125rem; color: var(--text-2); }
+
+/* current step + composer: the same box, never both */
+.strip { display: flex; align-items: center; gap: 12px; min-height: 112px; padding: 16px; }
+.strip[data-state="idle"] { display: none; }
+.composer { display: flex; flex-direction: column; gap: 8px; min-height: 112px; padding: 12px; transition: border-color .15s; }
+.composer:focus-within { border-color: color-mix(in oklab, var(--color-accent) 50%, var(--color-base-300)); }
+.ws-composer .composer { display: none; }
+.ws-composer:has(#strip[data-state="idle"]) .composer { display: flex; }
+.composer-input { width: 100%; resize: none; border: 0; background: transparent; padding: 4px; font-size: .9375rem; line-height: 1.75; min-height: 1.75em; max-height: calc(1.75em * 5 + 8px); overflow-y: auto; }
+.composer-input:focus-visible { outline: 0; }
+.composer-bar { display: flex; align-items: center; gap: 4px; margin-top: auto; }
+.composer-chips { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.composer-chips:empty { display: none; }
+[data-rec] .rec-stop, [data-rec][data-recording] .rec-mic { display: none; }
+[data-rec][data-recording] .rec-stop { display: inline-block; }
+[data-rec][data-recording] { color: var(--color-error); }
+
+/* work tree */
+.tree-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 12px; border-bottom: 1px solid var(--color-base-300); background: var(--color-base-100); }
+.tree-group { padding: 4px 8px; }
+.tree-group > summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px; font-size: .8125rem; color: var(--text-2); }
+.tree-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border-radius: 8px; font-size: .8125rem; color: var(--text-2); text-align: start; transition: background-color .15s, color .15s; }
+.tree-item:hover { background: var(--raised); color: var(--color-base-content); }
+.tree-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 4px; }
+.tree-tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: start; }
+.tree-tile-img { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 6px; border: 1px solid var(--color-base-300); background: var(--raised); transition: border-color .15s; }
+.tree-tile-img img { width: 100%; height: 100%; object-fit: contain; }
+.tree-tile:hover .tree-tile-img { border-color: var(--text-3); }
+.tree-tile-img .chip { position: absolute; top: 4px; inset-inline-start: 4px; }
+.tree-tile-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .6875rem; color: var(--text-3); }

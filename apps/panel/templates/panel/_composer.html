@@ -1,0 +1,59 @@
+{% load panel_extras %}
+<form id="composer" class="composer surface" data-mode="{{ mode }}"
+      {% if mode == "new" %}hx-post="{% url 'panel-run-create' %}" hx-target="#new-error" hx-swap="innerHTML"{% else %}hx-post="{% url 'panel-run-chat' run.pk %}" hx-swap="none"{% endif %}
+      hx-disabled-elt="find button[type=submit]">
+  <div id="composer-chips" class="composer-chips"></div>
+  <textarea name="{% if mode == 'new' %}topic{% else %}message{% endif %}" rows="1" data-autogrow class="composer-input"
+            aria-label="{% if mode == 'new' %}موضوع یا متن{% else %}پیام به Orchestrator{% endif %}"
+            placeholder="{% if mode == 'new' %}موضوع را بنویس یا متن آماده را بچسبان؛ سند، صوت و تصویر را پیوست کن{% else %}مثلاً: عنوان اسلاید ۲ را کوتاه‌تر کن{% endif %}"></textarea>
+  {% if mode == "new" %}
+  <div class="flex flex-wrap items-center gap-2 text-xs">
+    <label class="flex items-center gap-1 text-2">{% icon "ratio" "size-4 text-3" %}
+      <select name="canvas" class="select select-ghost select-xs" aria-label="ابعاد بوم">
+        <option value="auto" selected>بوم خودکار</option>
+        {% for key, wh in canvas_presets.items %}<option value="{{ key }}">{{ key }} · {{ wh.0 }}×{{ wh.1 }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="flex items-center gap-1 text-2">{% icon "gauge" "size-4 text-3" %}
+      <select name="budget" class="select select-ghost select-xs" aria-label="سقف هزینه">
+        <option value="" selected>بدون سقف هزینه</option>
+        <option value="300k">سقف ۳۰۰ هزار توکن</option>
+        <option value="1m">سقف ۱ میلیون توکن</option>
+        <option value="3m">سقف ۳ میلیون توکن</option>
+      </select>
+    </label>
+    {% if playbooks %}
+    <input type="hidden" name="skill_present" value="1">
+    <details class="dropdown">
+      <summary class="btn btn-ghost btn-xs">{% icon "book-open" "size-4" %}اسکیل‌ها <span class="num text-3">{{ playbooks|length }}</span></summary>
+      <div class="dropdown-content surface z-20 mt-1 w-72 space-y-1 p-2">
+        {% for pb in playbooks %}
+        <label class="flex cursor-pointer items-start gap-2 rounded-[6px] p-1.5 hover:bg-[var(--raised)]">
+          <input type="checkbox" name="skill" value="{{ pb.sk.slug }}" class="checkbox checkbox-xs mt-0.5" checked>
+          <span><b class="block">{{ pb.sk.name }} <span class="ltr mono text-3">v{{ pb.version.number }}</span></b><span class="text-3">{{ pb.agents|join:"، " }}</span></span>
+        </label>
+        {% endfor %}
+        <a href="{% url 'panel-skills' %}?tab=matrix" class="block px-1.5 pt-1 text-3 hover:underline">تنظیم اتصال‌ها</a>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}
+  <div class="composer-bar">
+    <label class="btn btn-ghost btn-sm btn-square" title="پیوست (سند، صوت، تصویر، SVG)" aria-label="پیوست">
+      {% icon "paperclip" %}
+      <input type="file" class="hidden" multiple
+             accept=".png,.jpg,.jpeg,.webp,.gif,.svg,.mp3,.wav,.m4a,.aac,.ogg,.flac,.txt,.md,.pdf,.docx"
+             data-chat-upload="{% url 'panel-upload' %}" data-target="#composer-chips" data-field="{{ field }}" data-form="composer">
+    </label>
+    <button type="button" class="btn btn-ghost btn-sm btn-square" data-rec title="ضبط صدا" aria-label="ضبط صدا">
+      {% icon "mic" "rec-mic size-4" %}{% icon "square" "rec-stop size-4" %}
+    </button>
+    <span data-rec-time class="num text-xs text-error" hidden>0:00</span>
+    <span class="flex-1"></span>
+    {% if mode == "new" and blockers %}<span class="text-xs text-error">{{ blockers.0.label }}</span>{% endif %}
+    <button type="submit" class="btn btn-primary btn-sm"{% if mode == "new" and blockers %} disabled{% endif %}>
+      {% if mode == "new" %}{% icon "play" %}شروع ساخت{% else %}{% icon "send" %}ارسال{% endif %}
+    </button>
+  </div>
+</form>

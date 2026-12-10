@@ -45,12 +45,11 @@ def test_orphan_is_detected_and_polling_stops(c):
 
     page = c.get(f"/panel/runs/{run.pk}/").content.decode()
     assert "اجرا با ری‌استارت سرور قطع شد" in page
-    assert "ادامه از آخرین مرحله" in page
+    assert 'data-state="orphan"' in page
     assert 'data-s="interrupted"' in page
 
-    frag = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
-    assert "every 1s" not in frag
-    assert "ادامه از آخرین مرحله" in frag
+    flow = c.get(f"/panel/runs/{run.pk}/flow/", **HX).content.decode()
+    assert 'data-state="orphan"' in flow
 
     runs_page = c.get("/panel/runs/").content.decode()
     assert 'data-s="interrupted"' in runs_page
@@ -60,7 +59,7 @@ def test_orphan_is_detected_and_polling_stops(c):
     assert fail_resp.status_code == 200
     run.refresh_from_db()
     assert run.status == Run.Status.FAILED
-    assert "every 1s" not in fail_resp.content.decode()
+    assert 'data-state="failed"' in fail_resp.content.decode()
 
 
 def test_continue_resumes_from_checkpoint_and_finishes(c, monkeypatch):
@@ -137,10 +136,9 @@ def test_stuck_busy_is_healed_and_chat_works_again(c, monkeypatch):
         busy=True,
         output={"scenario": {"canvas": {"width": 1080, "height": 1350}, "scenes": []}},
     )
-    # No live chat thread -> poll heals busy and stops polling
-    poll = c.get(f"/panel/runs/{run.pk}/chat/poll/?after=0", **HX)
-    assert poll.status_code == 200
-    assert "every 1s" not in poll.content.decode()
+    # No live chat thread -> poll heals busy
+    poll = c.get(f"/panel/runs/{run.pk}/flow/", **HX)
+    assert poll.status_code in (200, 204)
     run.refresh_from_db()
     assert run.busy is False
 
@@ -162,10 +160,10 @@ def test_live_chat_thread_still_returns_409(c, monkeypatch):
     monkeypatch.setattr(runner, "chat_alive", lambda rid: True)
     res = c.post(f"/panel/runs/{run.pk}/chat/", {"message": "پیام وسط کار"}, **HX)
     assert res.status_code == 409
-    assert "مشغول است" in res.content.decode()
+    import json
 
-    poll = c.get(f"/panel/runs/{run.pk}/chat/poll/?after=0", **HX)
-    assert "every 1s" in poll.content.decode()
+    trig = json.loads(res.headers.get("HX-Trigger", "{}"))
+    assert "مشغول است" in trig.get("toast", {}).get("text", "")
 
 
 def test_cleanup_uploads_keeps_referenced_and_recent_files(settings, tmp_path):

@@ -1,0 +1,17 @@
+{% load panel_extras %}
+<details class="phase" id="ph-{{ phase.id }}" data-keep{% if phase.id == flow.last_phase_id %} open{% endif %}>
+  <summary class="phase-head">
+    {% if phase.running and active %}<span class="loading loading-spinner loading-xs text-[var(--color-accent)]"></span>
+    {% else %}{% icon "circle-check" "size-4 text-3" %}{% endif %}
+    <span class="font-medium">{{ phase.label|default:"مرحله" }}</span>
+    <span class="text-xs text-3"><span class="num">{{ phase.n_actions }}</span> اقدام{% if phase.seconds %} · <span class="num">{{ phase.seconds }}</span> ثانیه{% endif %}</span>
+    {% icon "chevron-down" "phase-caret size-4" %}
+  </summary>
+  {% if phase.id == flow.last_phase_id %}
+    {% include "panel/_flow_lanes.html" %}
+  {% else %}
+    <div class="py-2" hx-get="{% url 'panel-run-phase' run.pk phase.id %}" hx-trigger="toggle[target.open] once from:closest details" hx-swap="outerHTML">
+      <span class="loading loading-dots loading-xs"></span>
+    </div>
+  {% endif %}
+</details>

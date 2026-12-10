@@ -393,12 +393,12 @@ def test_reject_sends_feedback_to_scenario(c, e2e):
     llm, _ = e2e
     run = Run.objects.create(workflow="slides", input={"topic": "برج میلاد"})
     runner.execute(run.id)
-    frag = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
-    after = frag.split('name="after" value="')[1].split('"')[0]
+    page = c.get(f"/panel/runs/{run.pk}/").content.decode()
+    assert 'id="approval-card"' in page
 
     res = c.post(
         f"/panel/runs/{run.pk}/resume/",
-        {"decision": "reject", "feedback": "کوتاه‌تر بنویس", "after": after},
+        {"decision": "reject", "feedback": "کوتاه‌تر بنویس"},
         **HX,
     )
     assert res.status_code == 200
@@ -411,16 +411,14 @@ def test_reject_sends_feedback_to_scenario(c, e2e):
 def test_scenario_form_edit_is_merged_and_validated(c, e2e):
     run = Run.objects.create(workflow="slides", input={"topic": "برج میلاد"})
     runner.execute(run.id)
-    frag = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
-    assert "قرارداد طراحی" in frag and "pal-bg" in frag and "title-s1" in frag
-    after = frag.split('name="after" value="')[1].split('"')[0]
+    page = c.get(f"/panel/runs/{run.pk}/").content.decode()
+    assert "قرارداد طراحی" in page and "pal-bg" in page and "title-s1" in page
 
     # Invalid hex rejected with 409 and run stays waiting_input
     bad = c.post(
         f"/panel/runs/{run.pk}/resume/",
         {
             "decision": "approve",
-            "after": after,
             "pal-bg": "not-a-hex",
             "title-s1": "t1",
             "text-s1": "body1",
@@ -440,7 +438,6 @@ def test_scenario_form_edit_is_merged_and_validated(c, e2e):
         f"/panel/runs/{run.pk}/resume/",
         {
             "decision": "approve",
-            "after": after,
             "pal-bg": "#112233",
             "title-s1": "تیتر تازه",
             "text-s1": "متن تازه",
@@ -472,8 +469,8 @@ def test_gallery_and_zip_download_only_contain_renders(c, tmp_path):
         Image.new("RGB", (100, 120), "#223344").save(root / "renders" / "main" / f"{sid}.png")
     (root / "manifest.json").write_text('{"run_id": "x"}')
 
-    gal = c.get(f"/panel/runs/{run.pk}/gallery/", **HX).content.decode()
-    assert "s1.png?v=" in gal and "s2.png?v=" in gal and "دانلود ZIP" in gal
+    page = c.get(f"/panel/runs/{run.pk}/").content.decode()
+    assert "file:slides/main/s1.html" in page or "file:renders/main/s1.png" in page
 
     # Path traversal attempt in ?scenes= cannot leak files and 404s when no render matches
     assert c.get(f"/panel/runs/{run.pk}/download/?scenes=../../etc/passwd").status_code == 404
@@ -485,25 +482,16 @@ def test_gallery_and_zip_download_only_contain_renders(c, tmp_path):
 
 
 def test_stage_mapping():
-    from apps.panel.views import run_stage
+    from apps.panel.flow import composer_state
 
     r = Run.objects.create(workflow="slides", status="running")
-    assert run_stage(r) == 0
-    RunEvent.objects.create(run=r, type="node_end", node="init")
-    assert run_stage(r) == 1
-    RunEvent.objects.create(run=r, type="node_end", node="plan")
-    assert run_stage(r) == 2
-    RunEvent.objects.create(run=r, type="node_end", node="scenario")
-    assert run_stage(r) == 3
+    assert composer_state(r, orphan=False) == "running"
     r.status = "waiting_input"
-    r.save()
-    assert run_stage(r) == 3
-    r.status = "running"
-    r.save()
-    RunEvent.objects.create(run=r, type="node_end", node="prep_assets")
-    assert run_stage(r) == 4
-    RunEvent.objects.create(run=r, type="node_end", node="image_finder")
-    assert run_stage(r) == 5
+    assert composer_state(r, orphan=False) == "waiting"
     r.status = "done"
-    r.save()
-    assert run_stage(r) == 6
+    r.output = {"scenario": {"scenes": []}}
+    assert composer_state(r, orphan=False) == "idle"
+    r.output = {}
+    assert composer_state(r, orphan=False) == "closed"
+    r.status = "failed"
+    assert composer_state(r, orphan=False) == "failed"

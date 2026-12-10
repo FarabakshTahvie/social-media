@@ -135,9 +135,7 @@ def test_service_key_test_route_is_replaced(staff_client, monkeypatch):
     from apps.services import keytest
     from apps.services.models import ServiceKey
 
-    monkeypatch.setattr(
-        keytest, "Firecrawl", lambda **kw: SimpleNamespace(search=lambda *a, **k: None)
-    )
+    monkeypatch.setattr(keytest, "firecrawl_post", lambda *a, **k: {})
     sk = ServiceKey.objects.create(service="firecrawl", label="f1", secret="fc-123456789")
     r = staff_client.post(f"/panel/api/service-keys/{sk.pk}/test/")
     assert r.status_code == 200 and r.json()["ok"] is True

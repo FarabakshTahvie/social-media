@@ -67,3 +67,21 @@ def pct(value):
         return round(float(value) * 100, 1)
     except (TypeError, ValueError):
         return 0
+
+
+@register.filter
+def compact(value):
+    """12345 -> 12.3k ، 1200000 -> 1.2m"""
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return value
+    for unit, div in (("m", 1e6), ("k", 1e3)):
+        if abs(n) >= div:
+            return f"{n / div:.1f}".rstrip("0").rstrip(".") + unit
+    return str(int(n))
+
+
+@register.filter
+def basename(value):
+    return str(value).rsplit("/", 1)[-1]

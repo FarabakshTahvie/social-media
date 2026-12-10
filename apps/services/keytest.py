@@ -1,10 +1,9 @@
-"""Real (but cheap) test calls for service keys: Tavily and Firecrawl."""
+"""Real (but cheap) test calls for service keys: Tavily (SDK) and Firecrawl (REST)."""
 
-from firecrawl import Firecrawl
 from tavily import TavilyClient
 
 from apps.services import config
-from apps.services.clients import _firecrawl_error, _tavily_error
+from apps.services.clients import _tavily_error, firecrawl_post
 from apps.services.keys import ServiceError
 
 
@@ -16,12 +15,14 @@ def test_service_key(key) -> dict:
                 "ping", max_results=1
             )
         else:
-            Firecrawl(api_key=key.secret, api_url=config.base_url("firecrawl")).search(
-                "ping", limit=1
-            )
+            firecrawl_post(key.secret, "/v2/search", {"query": "ping", "limit": 1}, timeout=30)
     except ServiceError as e:
         return {"ok": False, "kind": e.kind, "error": e.message.replace(key.secret, "***")[:300]}
-    except Exception as exc:  # noqa: BLE001 - every SDK error becomes a normalized ServiceError
-        e = (_tavily_error if key.service == "tavily" else _firecrawl_error)(exc)
+    except Exception as exc:  # noqa: BLE001
+        e = (
+            _tavily_error(exc)
+            if key.service == "tavily"
+            else ServiceError("unknown", type(exc).__name__)
+        )
         return {"ok": False, "kind": e.kind, "error": e.message.replace(key.secret, "***")[:300]}
     return {"ok": True, "model": key.service, "tokens": 1}

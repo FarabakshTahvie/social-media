@@ -1,0 +1,45 @@
+{% load panel_extras %}
+{% if find %}
+  <div class="ltr text-xs text-2">queries: {{ find.queries|join:" | " }}</div>
+  <div class="text-xs text-2">
+    کاندید <span class="num">{{ find.candidates }}</span> · دانلودشده <span class="num">{{ find.downloaded }}</span>
+    {% if find.asset_id %} · <span class="ltr mono">{{ find.asset_id }}</span>{% endif %}
+    {% if find.verified %} · با مدل بینایی تایید شد{% endif %}
+  </div>
+  {% if find.reason %}<div class="text-xs text-3">{{ find.reason }}</div>{% endif %}
+  {% for pr in find.problems %}<div class="ltr text-xs text-warning">{{ pr }}</div>{% endfor %}
+{% else %}
+  {% if say %}<div class="markdown-body text-sm" data-md>{{ say|truncatechars:3000 }}</div>{% endif %}
+  <div class="text-xs text-3">ورودی</div>
+  <pre class="ltr"><code class="language-json">{{ args|pretty }}</code></pre>
+  {% if result %}
+    <div class="flex items-center gap-2 text-xs text-3">نتیجه{% if not result.ok %} <span class="chip" data-s="failed">خطا</span>{% endif %}</div>
+    <pre class="ltr whitespace-pre-wrap">{{ result.text }}</pre>
+  {% else %}
+    <div class="text-xs text-3">هنوز نتیجه‌ای نیامده</div>
+  {% endif %}
+  {% for c in children %}
+    {% if c.type == "file" %}
+      <div class="ltr mono text-xs text-3">{{ c.payload.kind }} {{ c.payload.path }} · <span class="num">{{ c.payload.bytes }}</span> B</div>
+      <pre class="ltr"><code class="language-diff">{{ c.payload.diff }}</code></pre>
+    {% elif c.type == "render" %}
+      <img class="max-h-80 self-start rounded border border-base-300" src="/panel/media/{{ run.pk }}/{{ c.payload.path }}?e={{ c.id }}" alt="{{ c.payload.path }}" loading="lazy">
+      {% for i in c.payload.issues %}<div class="ltr flex items-center gap-1 text-xs text-warning">{% icon "triangle-alert" "size-3" %}{{ i }}</div>{% endfor %}
+    {% elif c.type == "page" %}
+      <div class="text-xs text-2">صفحه‌ی خوانده‌شده:
+        {% if c.payload.url|slice:":4" == "http" %}<a class="link ltr" href="{{ c.payload.url }}" target="_blank" rel="noopener noreferrer">{{ c.payload.url|truncatechars:80 }}</a>
+        {% else %}<span class="ltr">{{ c.payload.url|truncatechars:80 }}</span>{% endif %}
+        {% if not c.payload.relevant %} · نامرتبط{% endif %}
+      </div>
+    {% endif %}
+  {% endfor %}
+  {% if call %}
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-base-300 pt-2 text-xs text-3">
+    <span class="mono">{{ call.model.display_name }}</span>
+    <span>کلید <span class="ltr">{{ call.key.label }}</span></span>
+    <span>ورودی <span class="num">{{ call.input_tokens }}</span> · خروجی <span class="num">{{ call.output_tokens }}</span> · کش <span class="num">{{ call.cached_tokens }}</span></span>
+    <span class="num">{{ call.latency_ms }}ms</span>
+    <button type="button" class="btn btn-ghost btn-xs" hx-get="{% url 'panel-call' call.pk %}" hx-target="#modal-slot">جزئیات تماس</button>
+  </div>
+  {% endif %}
+{% endif %}

@@ -12,8 +12,10 @@ from pydantic import BaseModel, Field
 
 from apps.workflows import image_finder, prompts, runner, skill_runtime, skills
 from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec, run_agent
-from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage, Skill
+from apps.workflows.events import step
+from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage, Skill, Upload
 from apps.workflows.skill_author import SkillInterview
+from apps.workflows.tools_inputs import INPUT_TOOLS, run_inputs
 from apps.workflows.tools_media import LOOK_TOOL, VIEW_TOOL
 from apps.workflows.tools_slides import SLIDE_TOOLS, contact_sheet, slide_status
 from apps.workflows.workspace import SCOPES, Workspace, WorkspaceError
@@ -417,6 +419,7 @@ def propose_skill_upgrade(ctx: Ctx, a: UpgradeArgs) -> ToolOutput:
     )
 
 
+CHAT_INPUT_TOOLS = [t for t in INPUT_TOOLS if t.name != "web_research"]
 CHAT_TOOLS = [
     ToolSpec(
         "list_slides",
@@ -481,6 +484,7 @@ CHAT_TOOLS = [
         UpgradeArgs,
         propose_skill_upgrade,
     ),
+    *CHAT_INPUT_TOOLS,
     LOOK_TOOL,
     VIEW_TOOL,
 ]
@@ -490,15 +494,24 @@ def _format_user_message(content: str, attachments: list[str], run_id) -> str:
     if not attachments:
         return content
     by_id = {a.asset_id: a for a in Asset.objects.filter(run_id=run_id, asset_id__in=attachments)}
+    ups = {
+        str(u.pk): u
+        for u in Upload.objects.filter(
+            pk__in=[x for x in attachments if re.fullmatch(r"[0-9a-f-]{36}", x)]
+        )
+    }
     lines = [content] if content else []
     for aid in attachments:
-        a = by_id.get(aid)
-        if not a:
-            continue
-        role = "logo" if a.mime == "image/svg+xml" else "image"
-        lines.append(
-            f'ATTACHED: {a.asset_id} ({role}, "{a.caption or a.path}", {a.width}x{a.height})'
-        )
+        if a := by_id.get(aid):
+            role = "logo" if a.mime == "image/svg+xml" else "image"
+            lines.append(
+                f'ATTACHED: {a.asset_id} ({role}, "{a.caption or a.path}", {a.width}x{a.height})'
+            )
+        elif u := ups.get(aid):
+            tool = "read_document" if u.kind == "document" else "transcribe_audio"
+            lines.append(
+                f'ATTACHED INPUT: id={aid} kind={u.kind} name="{u.original_name}" (use {tool})'
+            )
     return "\n".join(lines)
 
 
@@ -530,6 +543,7 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
     ]
     task_text = _format_user_message(user_msg.content or user_text, user_msg.attachments, run_id)
     Run.objects.filter(pk=run_id).update(busy=True)
+    step(run_id, "گفتگو با Orchestrator")
     try:
         bundle = skill_runtime.for_run(run_id, "orchestrator_chat")
         ctx = Ctx(
@@ -540,7 +554,12 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
                 SCOPES["orchestrator"],
                 settings.WORKSPACE_MAX_TEXT_BYTES,
             ),
-            {"renderer": renderer, "generate": generate, "skills": bundle.allowed},
+            {
+                "renderer": renderer,
+                "generate": generate,
+                "skills": bundle.allowed,
+                "inputs": run_inputs(run_id),
+            },
         )
         res = run_agent(
             ctx=ctx,

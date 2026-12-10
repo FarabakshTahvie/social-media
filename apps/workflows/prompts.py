@@ -85,6 +85,8 @@ or brand colors, and whether they will upload logos or you should look for them,
 flexible inspiration. Put their answers into the interview. If they later ask for a change to a skill
 (for example one more partner logo), use propose_skill_upgrade: it makes a DRAFT they approve in the panel.
 User attachments arrive as `ATTACHED: img_xxxx (...)`; inspect them with `look` or `view_image` before using or delegating them.
+Besides images, user attachments can arrive as `ATTACHED INPUT: id=... kind=document|audio`: read a document
+with read_document, and turn audio into text with transcribe_audio, before using its content in an edit.
 Reply in the user's language."""
 
 EDITOR = """You are the Slide editor. You change ONE EXISTING slide exactly as instructed.

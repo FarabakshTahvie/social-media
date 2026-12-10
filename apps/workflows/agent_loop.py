@@ -8,6 +8,7 @@ Supports:
   * RunEvent logging (llm, tool_call, tool_result)
 """
 
+import copy
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,6 +19,12 @@ from apps.llm import router
 from apps.workflows.assets import image_data_url
 from apps.workflows.events import emit
 from apps.workflows.workspace import Workspace, WorkspaceError
+
+WHY_DESC = "One short Persian sentence for the user: what you are doing now and why."
+WHY_RULE = (
+    "\n\nEvery tool call must include `why`: one short Persian sentence (under 15 words) "
+    "telling the user what you are doing and why."
+)
 
 
 @dataclass
@@ -42,12 +49,17 @@ class ToolSpec:
     fn: Callable
 
     def schema(self) -> dict:
+        params = copy.deepcopy(self.args.model_json_schema())
+        props = params.get("properties") or {}
+        params["type"] = "object"
+        params["properties"] = {"why": {"type": "string", "description": WHY_DESC}, **props}
+        params["required"] = ["why", *[r for r in params.get("required", []) if r != "why"]]
         return {
             "type": "function",
             "function": {
                 "name": self.name,
                 "description": self.description,
-                "parameters": self.args.model_json_schema(),
+                "parameters": params,
             },
         }
 
@@ -80,6 +92,25 @@ def _strip_old_images(messages: list[dict]) -> list[dict]:
     return out
 
 
+def _flatten_tools(messages: list[dict]) -> list[dict]:
+    """History without tool_calls / tool messages, so a tools=None call is valid on every provider."""
+    out: list[dict] = []
+    for m in messages:
+        if m["role"] == "tool":
+            out.append(
+                {"role": "user", "content": f"[result of {m.get('name', 'tool')}]\n{m['content']}"}
+            )
+        elif m["role"] == "assistant":
+            text = m.get("content") or ""
+            if m.get("tool_calls"):
+                names = ", ".join(tc["function"]["name"] for tc in m["tool_calls"])
+                text = (text + "\n" if text else "") + f"[called: {names}]"
+            out.append({"role": "assistant", "content": text})  # provider_data هم حذف می‌شود
+        else:
+            out.append(m)
+    return out
+
+
 def run_agent(
     *,
     ctx: Ctx,
@@ -91,11 +122,12 @@ def run_agent(
     max_steps: int = 12,
     generate=None,
     effort: str = "",
+    finalize: str = "",
 ) -> AgentResult:
     generate = generate or ctx.extra.get("generate") or router.generate
     tool_map = {t.name: t for t in tools}
     tool_schemas = [t.schema() for t in tools] or None
-    messages: list[dict] = [{"role": "system", "content": system}]
+    messages: list[dict] = [{"role": "system", "content": system + (WHY_RULE if tools else "")}]
     if history:
         messages.extend(history)
     messages.append({"role": "user", "content": task})
@@ -151,14 +183,16 @@ def run_agent(
             return AgentResult(text=last_text, steps=step, stopped="final", tokens=totals)
 
         for tc in res.tool_calls:
-            emit(ctx.run_id, "tool_call", agent=ctx.agent, tool=tc.name, args=tc.arguments)
+            raw = dict(tc.arguments or {})
+            why = str(raw.pop("why", "") or "").strip()[:300]
+            emit(ctx.run_id, "tool_call", agent=ctx.agent, tool=tc.name, why=why, args=raw)
             spec = tool_map.get(tc.name)
             if spec is None:
                 out_text = f"ERROR: unknown tool {tc.name}"
                 ok = False
             else:
                 try:
-                    parsed = spec.args.model_validate(tc.arguments)
+                    parsed = spec.args.model_validate(raw)  # raw بدون why
                     result = spec.fn(ctx, parsed)
                     if not isinstance(result, ToolOutput):
                         result = ToolOutput(str(result))
@@ -190,4 +224,27 @@ def run_agent(
                 }
             )
 
+    if finalize:  # سقف قدم‌ها تمام شد: یک نوبت بدون ابزار برای نوشتن جواب نهایی
+        res = generate(
+            profile,
+            [*_flatten_tools(messages), {"role": "user", "content": finalize}],
+            tools=None,
+            run_id=ctx.run_id,
+            agent=ctx.agent,
+            effort=effort,
+        )
+        u = res.usage
+        totals["input"] += u.input_tokens
+        totals["output"] += u.output_tokens
+        totals["reasoning"] += u.reasoning_tokens
+        totals["cached"] += u.cached_tokens
+        last_text = res.text or last_text
+        emit(
+            ctx.run_id,
+            "llm",
+            agent=ctx.agent,
+            llm_call_id=res.call_id,
+            text=last_text[:4000],
+            tool_calls=[],
+        )
     return AgentResult(text=last_text, steps=max_steps, stopped="max_steps", tokens=totals)

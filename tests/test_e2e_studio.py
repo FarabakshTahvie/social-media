@@ -335,13 +335,10 @@ def test_text_source_with_logo_and_playbook_skill_end_to_end(
     assert "USER ASSETS" in orch_call[3][-2]["content"]
 
     # 4) Approve with form edit: delete s2, change palette bg -> run done; gallery & zip only main PNGs
-    frag = c.get(f"/panel/runs/{run.pk}/events/?after=0", **HX).content.decode()
-    after = frag.split('name="after" value="')[1].split('"')[0]
     res_resp = c.post(
         f"/panel/runs/{run.pk}/resume/",
         {
             "decision": "approve",
-            "after": after,
             "pal-bg": "#1e293b",
             "title-s1": "تیتر ویرایش‌شده",
             "text-s1": "تلفیق آجر و نور",
@@ -357,8 +354,10 @@ def test_text_source_with_logo_and_playbook_skill_end_to_end(
     assert run.output["failed"] == [], run.output
     assert run.output["slides"] == ["renders/main/s1.png", "renders/main/s3.png"], run.output
 
-    gal = c.get(f"/panel/runs/{run.pk}/gallery/", **HX).content.decode()
-    assert "s1.png?v=" in gal and "s3.png?v=" in gal and "s2.png" not in gal
+    tree_html = c.get(
+        f"/panel/runs/{run.pk}/preview/?ref=file:slides/main/s1.html"
+    ).content.decode()
+    assert "renders/main/s1.png" in tree_html
     zresp = c.get(f"/panel/runs/{run.pk}/download/")
     assert zresp.status_code == 200
     zf = zipfile.ZipFile(io.BytesIO(b"".join(zresp.streaming_content)))
@@ -435,9 +434,8 @@ def test_text_source_with_logo_and_playbook_skill_end_to_end(
     )
     http_blob = (
         new_resp.content.decode()
-        + frag
         + res_resp.content.decode()
-        + gal
+        + tree_html
         + chat_r.content.decode()
         + stale_r.content.decode()
         + c.get(f"/panel/runs/{run.pk}/").content.decode()

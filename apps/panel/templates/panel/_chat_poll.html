@@ -1,2 +1,0 @@
-{% for m in new %}{% include "panel/_chat_msg.html" %}{% endfor %}
-{% if pending %}<div id="chat-slot" hx-get="{% url 'panel-run-chat-poll' run.pk %}?after={{ after }}" hx-trigger="every 1s" hx-swap="outerHTML"><span class="loading loading-dots"></span></div>{% else %}<div id="chat-slot"></div>{% endif %}

@@ -52,7 +52,6 @@ def test_tavily_base_url_prefix_preserved(path_recorder):
     assert paths and paths[0].startswith("/gw/tavily")
 
 
-@pytest.mark.xfail(reason="firecrawl SDK strips path prefix from api_url and requests /v2/search")
 def test_firecrawl_base_url_prefix_preserved(path_recorder):
     port, paths = path_recorder
     ServiceConfig.objects.create(

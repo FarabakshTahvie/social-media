@@ -132,15 +132,8 @@ def test_service_key_test_maps_errors_and_never_leaks_the_secret(monkeypatch):
     assert res["ok"] is False and res["kind"] == "auth"
     assert secret not in res["error"] and "***" in res["error"]
 
-    class OkFirecrawl:
-        def __init__(self, api_key, api_url=None):
-            pass
-
-        def search(self, *a, **kw):
-            return SimpleNamespace(web=[])
-
     fc = ServiceKey.objects.create(service="firecrawl", label="f1", secret="fc-SECRET-123456")
-    monkeypatch.setattr(keytest, "Firecrawl", OkFirecrawl)
+    monkeypatch.setattr(keytest, "firecrawl_post", lambda *a, **kw: {})
     ok_res = keytest.test_service_key(fc)
     assert ok_res == {"ok": True, "model": "firecrawl", "tokens": 1}
 

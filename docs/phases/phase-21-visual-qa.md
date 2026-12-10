@@ -77,20 +77,36 @@ def blockers(report: QAReport, auto: list[QAFinding]) -> list[QAFinding]:
 
 def build_messages(design: dict, canvas: dict, slides: list[dict]) -> list[dict]:
     """slides: [{id, layout, png: Path}] -> one multimodal user message; ids come BEFORE their images."""
-    parts: list[dict] = [{
-        "type": "text",
-        "text": "DESIGN CONTRACT (json):\n" + json.dumps(design, ensure_ascii=False)
-        + f"\nCanvas: {canvas['width']}x{canvas['height']}\nEach slide image is preceded by its id and layout class.",
-    }]
+    parts: list[dict] = [
+        {
+            "type": "text",
+            "text": "DESIGN CONTRACT (json):\n"
+            + json.dumps(design, ensure_ascii=False)
+            + f"\nCanvas: {canvas['width']}x{canvas['height']}\nEach slide image is preceded by its id and layout class.",
+        }
+    ]
     for s in slides:
         parts.append({"type": "text", "text": f"scene_id: {s['id']} | layout: {s['layout']}"})
-        parts.append({"type": "image_url",
-                      "image_url": {"url": image_data_url(s["png"], max_side=settings.QA_IMAGE_SIDE)}})
+        parts.append(
+            {
+                "type": "image_url",
+                "image_url": {"url": image_data_url(s["png"], max_side=settings.QA_IMAGE_SIDE)},
+            }
+        )
     return [{"role": "system", "content": QA_PROMPT}, {"role": "user", "content": parts}]
 
 
-def final_report(*, n_slides: int, qa_rounds: int, first_clean: bool, edited: list[str],
-                 unresolved: list[str], attention: list[str], no_image: int, review_note: str = "") -> str:
+def final_report(
+    *,
+    n_slides: int,
+    qa_rounds: int,
+    first_clean: bool,
+    edited: list[str],
+    unresolved: list[str],
+    attention: list[str],
+    no_image: int,
+    review_note: str = "",
+) -> str:
     """Short, non-technical Persian report for the user (≤ 4 sentences)."""
     out = [f"{n_slides} اسلاید ساخته شد."]
     if qa_rounds:
@@ -128,9 +144,14 @@ def _auto_findings(rid, scene_ids) -> list[qa.QAFinding]:
     for sid in scene_ids:
         status, problems = scene_state(ctx, sid)
         if status != "ok":
-            out.append(qa.QAFinding(scene_id=sid, severity="blocker",
-                                    issue=f"automatic: {status}: {'; '.join(problems)[:300]}",
-                                    fix="fix the listed render problems, keep the shared design"))
+            out.append(
+                qa.QAFinding(
+                    scene_id=sid,
+                    severity="blocker",
+                    issue=f"automatic: {status}: {'; '.join(problems)[:300]}",
+                    fix="fix the listed render problems, keep the shared design",
+                )
+            )
     return out
 
 
@@ -144,7 +165,11 @@ def visual_qa(state: State, config):
     ids = [s.id for s in pkg.scenes]
     auto = _auto_findings(rid, ids)
     slides = [
-        {"id": s.id, "layout": f"layout-{pkg.design.layout_for(s.role)}", "png": root / "renders" / "main" / f"{s.id}.png"}
+        {
+            "id": s.id,
+            "layout": f"layout-{pkg.design.layout_for(s.role)}",
+            "png": root / "renders" / "main" / f"{s.id}.png",
+        }
         for s in pkg.scenes
         if (root / "renders" / "main" / f"{s.id}.png").exists()
     ]
@@ -152,16 +177,32 @@ def visual_qa(state: State, config):
     if slides:
         try:
             report = generate_model(
-                "vision", qa.build_messages(pkg.design.model_dump(), state["canvas"], slides),
-                qa.QAReport, run_id=rid, agent="qa",
+                "vision",
+                qa.build_messages(pkg.design.model_dump(), state["canvas"], slides),
+                qa.QAReport,
+                run_id=rid,
+                agent="qa",
             )
         except (AllAttemptsFailed, LLMError, StructuredOutputError):
             pass
     need = qa.blockers(report, auto)
-    emit(rid, "qa", agent="qa", round=rnd, consistent=not need, summary=report.summary,
-         findings=[f.model_dump() for f in [*report.findings, *auto]][:20])
-    out = {"qa_round": rnd,
-           "qa": {"report": report.model_dump(), "auto": [a.model_dump() for a in auto], "need": [n.model_dump() for n in need]}}
+    emit(
+        rid,
+        "qa",
+        agent="qa",
+        round=rnd,
+        consistent=not need,
+        summary=report.summary,
+        findings=[f.model_dump() for f in [*report.findings, *auto]][:20],
+    )
+    out = {
+        "qa_round": rnd,
+        "qa": {
+            "report": report.model_dump(),
+            "auto": [a.model_dump() for a in auto],
+            "need": [n.model_dump() for n in need],
+        },
+    }
     if rnd == 1:
         out["first_clean"] = not need
     return out
@@ -177,6 +218,7 @@ def _recording(spec: ToolSpec, edited: list[str]) -> ToolSpec:
         if a.scene not in edited:
             edited.append(a.scene)
         return out
+
     return ToolSpec(spec.name, spec.description, spec.args, fn)
 
 
@@ -187,18 +229,32 @@ def review(state: State, config):
     bundle = skill_runtime.for_run(rid, "orchestrator_chat")
     edited: list[str] = []
     ctx = Ctx(
-        rid, "orchestrator:review",
-        Workspace(runner.workspace_root(rid), SCOPES["orchestrator"], settings.WORKSPACE_MAX_TEXT_BYTES),
+        rid,
+        "orchestrator:review",
+        Workspace(
+            runner.workspace_root(rid), SCOPES["orchestrator"], settings.WORKSPACE_MAX_TEXT_BYTES
+        ),
         {"renderer": RENDERER, "skills": bundle.allowed},
     )
-    tools = [(_recording(t, edited) if t.name == "delegate_edit" else t) for t in CHAT_TOOLS if t.name in REVIEW_TOOLS]
+    tools = [
+        (_recording(t, edited) if t.name == "delegate_edit" else t)
+        for t in CHAT_TOOLS
+        if t.name in REVIEW_TOOLS
+    ]
     task = (
         f"QA ROUND {state['qa_round']}.\nFINDINGS (from a reviewer who never saw the topic):\n"
         + json.dumps(state["qa"]["need"], ensure_ascii=False)
-        + "\nDESIGN CONTRACT:\n" + json.dumps(state["scenario"]["design"], ensure_ascii=False)
+        + "\nDESIGN CONTRACT:\n"
+        + json.dumps(state["scenario"]["design"], ensure_ascii=False)
     )
-    res = run_agent(ctx=ctx, profile="orchestrator", system=prompts.REVIEW + bundle.system,
-                    task=task, tools=[*tools, *bundle.tools], max_steps=16)
+    res = run_agent(
+        ctx=ctx,
+        profile="orchestrator",
+        system=prompts.REVIEW + bundle.system,
+        task=task,
+        tools=[*tools, *bundle.tools],
+        max_steps=16,
+    )
     return {"last_edited": edited, "review_notes": [(res.text or "").strip()[:300]]}
 
 
@@ -211,28 +267,38 @@ def route_after_review(state: State) -> str:
 `assemble` را این‌طور گسترش بده (بقیه‌ی `result` بدون تغییر):
 
 ```python
-    reports = sorted(state.get("reports", []), key=lambda r: r["scene"])
-    attention = [r["scene"] for r in reports if r["status"] == "needs_attention"]
-    need = [f["scene_id"] for f in (state.get("qa") or {}).get("need", [])]
-    # اگر آخرین بازبینی مشکلی نداشت یا هنوز بعد از آخرین review بازبینی نشده، need آخرین QA ملاک است
-    unresolved = [] if route_after_review.__name__ and not state.get("last_edited") is None and False else need
-    edited = list(dict.fromkeys(
-        s for e in [state.get("last_edited") or []] for s in e))  # جایگزین با انباشت واقعی، پایین‌تر
-    ...
+reports = sorted(state.get("reports", []), key=lambda r: r["scene"])
+attention = [r["scene"] for r in reports if r["status"] == "needs_attention"]
+need = [f["scene_id"] for f in (state.get("qa") or {}).get("need", [])]
+# اگر آخرین بازبینی مشکلی نداشت یا هنوز بعد از آخرین review بازبینی نشده، need آخرین QA ملاک است
+unresolved = (
+    [] if route_after_review.__name__ and not state.get("last_edited") is None and False else need
+)
+edited = list(
+    dict.fromkeys(s for e in [state.get("last_edited") or []] for s in e)
+)  # جایگزین با انباشت واقعی، پایین‌تر
+...
 ```
 **ساده‌تر و درست (همین را پیاده کن، کد بالا فقط توضیح بود):** برای انباشت اسلایدهای اصلاح‌شده یک کلید `edited_all: Annotated[list[str], operator.add]` در `State` بگذار و در `review` `{"edited_all": edited, ...}` برگردان. در `assemble`:
 
 ```python
-    qa_state = state.get("qa") or {}
-    settled = not qa_state.get("need") or (state.get("last_edited") and state["qa_round"] >= settings.QA_MAX_ROUNDS and False)
-    unresolved = [f["scene_id"] for f in qa_state.get("need", [])] if state.get("last_edited") is None else []
-    report = qa.final_report(
-        n_slides=len(manifest["renders"]), qa_rounds=state.get("qa_round", 0),
-        first_clean=state.get("first_clean", False), edited=state.get("edited_all", []),
-        unresolved=unresolved, attention=attention,
-        no_image=sum(1 for r in state.get("find_reports", []) if r.get("status") != "ok"),
-        review_note=(state.get("review_notes") or [""])[-1],
-    )
+qa_state = state.get("qa") or {}
+settled = not qa_state.get("need") or (
+    state.get("last_edited") and state["qa_round"] >= settings.QA_MAX_ROUNDS and False
+)
+unresolved = (
+    [f["scene_id"] for f in qa_state.get("need", [])] if state.get("last_edited") is None else []
+)
+report = qa.final_report(
+    n_slides=len(manifest["renders"]),
+    qa_rounds=state.get("qa_round", 0),
+    first_clean=state.get("first_clean", False),
+    edited=state.get("edited_all", []),
+    unresolved=unresolved,
+    attention=attention,
+    no_image=sum(1 for r in state.get("find_reports", []) if r.get("status") != "ok"),
+    review_note=(state.get("review_notes") or [""])[-1],
+)
 ```
 **ابهام:** تعریف دقیق `unresolved` را با تست قطعی کن: بعد از `review` آخر، اگر دور بعدی QA اجرا نشد، اسلایدهای `qa.need` آخرین QA که در `edited_all` نیستند «حل‌نشده» حساب می‌شوند؛ اگر QA بعد از اصلاح اجرا شد، فقط `need` همان QA. عبارت‌های بالا را با این قاعده‌ی ساده جایگزین کن.
 

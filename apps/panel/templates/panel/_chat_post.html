@@ -1,4 +1,0 @@
-{% include "panel/_chat_msg.html" %}
-<div id="chat-slot" hx-get="{% url 'panel-run-chat-poll' run.pk %}?after={{ m.id }}" hx-trigger="every 1s" hx-swap="outerHTML"><span class="loading loading-dots"></span></div>
-{# the run timeline starts polling again so the Orchestrator's tool calls and the editor's work show live #}
-<div id="slot" hx-swap-oob="true" hx-get="{% url 'panel-run-events' run.pk %}?after={{ event_after }}" hx-trigger="every 1s" hx-swap="outerHTML"></div>

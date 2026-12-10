@@ -1,0 +1,8 @@
+{% load panel_extras %}
+<span id="run-stats" class="flex items-center gap-3 text-xs text-2"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <span><span class="num mono">{{ usage.calls }}</span> فراخوانی</span>
+  <span><span class="num mono">{{ usage.input|compact }}</span> ورودی</span>
+  <span><span class="num mono">{{ usage.output|compact }}</span> خروجی</span>
+  <span class="hidden sm:inline">کش <span class="num mono">{{ cached_pct }}%</span></span>
+  <span class="num mono">${{ usage.cost_usd|floatformat:4 }}</span>
+</span>

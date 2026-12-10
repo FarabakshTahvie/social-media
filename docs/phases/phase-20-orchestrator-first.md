@@ -89,7 +89,9 @@ def extract_text(upload) -> str:
 
         try:
             pages = PdfReader(str(p)).pages
-            text = "\n\n".join(f"## صفحه {i}\n{pg.extract_text() or ''}" for i, pg in enumerate(pages, 1))
+            text = "\n\n".join(
+                f"## صفحه {i}\n{pg.extract_text() or ''}" for i, pg in enumerate(pages, 1)
+            )
         except Exception as exc:  # noqa: BLE001
             raise DocumentError(f"PDF خوانده نشد: {type(exc).__name__}") from exc
     elif ext == ".docx":
@@ -113,7 +115,12 @@ def extract_text(upload) -> str:
 ```python
 import math
 
-CANVAS_PRESETS = {"4:5": (1080, 1350), "1:1": (1080, 1080), "9:16": (1080, 1920), "16:9": (1920, 1080)}
+CANVAS_PRESETS = {
+    "4:5": (1080, 1350),
+    "1:1": (1080, 1080),
+    "9:16": (1080, 1920),
+    "16:9": (1920, 1080),
+}
 
 
 def snap_canvas(c: "Canvas") -> "Canvas":
@@ -158,11 +165,15 @@ def read_document(ctx: Ctx, a: ReadDocArgs) -> ToolOutput:
         return ToolOutput("ERROR: unknown input id")
     p = inputs_dir(ctx.run_id) / f"{a.id}.txt"
     if not p.exists():
-        return ToolOutput("ERROR: no text yet (audio needs transcribe_audio first, or extraction failed)")
+        return ToolOutput(
+            "ERROR: no text yet (audio needs transcribe_audio first, or extraction failed)"
+        )
     text = p.read_text("utf-8")
     end = a.offset + a.limit
     rest = max(0, len(text) - end)
-    return ToolOutput(f"[{a.offset}-{min(end, len(text))} of {len(text)} chars; {rest} remaining]\n{text[a.offset:end]}")
+    return ToolOutput(
+        f"[{a.offset}-{min(end, len(text))} of {len(text)} chars; {rest} remaining]\n{text[a.offset : end]}"
+    )
 
 
 class TranscribeArgs(BaseModel):
@@ -184,19 +195,28 @@ def transcribe_tool(ctx: Ctx, a: TranscribeArgs) -> ToolOutput:
 
 
 class ResearchArgs(BaseModel):
-    goal: str = Field(description="What exactly to find out on the web. Specific; not the whole topic if documents cover it.")
+    goal: str = Field(
+        description="What exactly to find out on the web. Specific; not the whole topic if documents cover it."
+    )
 
 
 def run_research(run_id, goal: str) -> str:
     bundle = skill_runtime.for_run(run_id, "research")
     ctx = Ctx(
-        run_id, "research",
-        Workspace(runner.workspace_root(run_id), SCOPES["research"], settings.WORKSPACE_MAX_TEXT_BYTES),
+        run_id,
+        "research",
+        Workspace(
+            runner.workspace_root(run_id), SCOPES["research"], settings.WORKSPACE_MAX_TEXT_BYTES
+        ),
         {"skills": bundle.allowed},
     )
     res = run_agent(
-        ctx=ctx, profile="search_agent", system=prompts.RESEARCH + bundle.system,
-        task=f"Goal: {goal}", tools=[*WEB_TOOLS, *FS_TOOLS[:2], *bundle.tools], max_steps=12,
+        ctx=ctx,
+        profile="search_agent",
+        system=prompts.RESEARCH + bundle.system,
+        task=f"Goal: {goal}",
+        tools=[*WEB_TOOLS, *FS_TOOLS[:2], *bundle.tools],
+        max_steps=12,
     )
     return res.text
 
@@ -204,15 +224,32 @@ def run_research(run_id, goal: str) -> str:
 def research_tool(ctx: Ctx, a: ResearchArgs) -> ToolOutput:
     n = ctx.extra.setdefault("research_calls", 0)
     if n >= MAX_WEB_RESEARCH:
-        return ToolOutput(f"ERROR: web_research limit ({MAX_WEB_RESEARCH}) reached; write the notes with what you have")
+        return ToolOutput(
+            f"ERROR: web_research limit ({MAX_WEB_RESEARCH}) reached; write the notes with what you have"
+        )
     ctx.extra["research_calls"] = n + 1
     return ToolOutput(run_research(ctx.run_id, a.goal)[:8000])
 
 
 INPUT_TOOLS = [
-    ToolSpec("read_document", "Read a chunk of an uploaded document / transcript / pasted message.", ReadDocArgs, read_document),
-    ToolSpec("transcribe_audio", "Transcribe an uploaded audio input to text (needed before reading it).", TranscribeArgs, transcribe_tool),
-    ToolSpec("web_research", "Search the web and read pages for ONE specific goal. Use only when the inputs lack the facts.", ResearchArgs, research_tool),
+    ToolSpec(
+        "read_document",
+        "Read a chunk of an uploaded document / transcript / pasted message.",
+        ReadDocArgs,
+        read_document,
+    ),
+    ToolSpec(
+        "transcribe_audio",
+        "Transcribe an uploaded audio input to text (needed before reading it).",
+        TranscribeArgs,
+        transcribe_tool,
+    ),
+    ToolSpec(
+        "web_research",
+        "Search the web and read pages for ONE specific goal. Use only when the inputs lack the facts.",
+        ResearchArgs,
+        research_tool,
+    ),
 ]
 ```
 `ctx.extra["inputs"]` یک dict `{upload_id: kind}` است که نود `plan` می‌سازد (کلید ویژه‌ی `"message"` با kind `document`).
@@ -236,7 +273,10 @@ def init(state: State, config):
     rid = _run_id(config)
     root = runner.workspace_root(rid)
     mode = "auto" if state.get("canvas_mode") == "auto" or not state.get("canvas") else "fixed"
-    canvas = state.get("canvas") or {"width": 1080, "height": 1350}  # در auto فقط جای‌نگهدار تا تایید
+    canvas = state.get("canvas") or {
+        "width": 1080,
+        "height": 1350,
+    }  # در auto فقط جای‌نگهدار تا تایید
     init_workspace(root, canvas)
     step(rid, "آماده‌سازی ورودی‌ها")
     out: dict = {"canvas": canvas, "canvas_mode": mode, "user_assets": [], "inputs": []}
@@ -258,7 +298,9 @@ def init(state: State, config):
     topic = state.get("topic", "")
     if len(topic.encode()) > 4000:  # پیام بلند مثل سند رفتار می‌کند تا پرامپت را پر نکند
         (inputs_dir / "message.txt").write_text(topic, encoding="utf-8")
-        out["inputs"].append({"id": "message", "kind": "document", "name": "پیام کاربر", "chars": len(topic)})
+        out["inputs"].append(
+            {"id": "message", "kind": "document", "name": "پیام کاربر", "chars": len(topic)}
+        )
         out["topic"] = topic[:600] + " …(ادامه در input با id=message)"
     return out
 ```
@@ -277,8 +319,12 @@ def plan_task(state: State) -> str:
         lines.append(f"- id={i['id']} kind={i['kind']} name={i['name']!r}{extra}{err}")
     if not state.get("inputs"):
         lines.append("- (no documents or audio)")
-    lines.append("USER IMAGES/LOGOS: " + json.dumps(state.get("user_assets", []), ensure_ascii=False))
-    lines.append(f"CANVAS: {'AUTO (decided later)' if state.get('canvas_mode') == 'auto' else state['canvas']}")
+    lines.append(
+        "USER IMAGES/LOGOS: " + json.dumps(state.get("user_assets", []), ensure_ascii=False)
+    )
+    lines.append(
+        f"CANVAS: {'AUTO (decided later)' if state.get('canvas_mode') == 'auto' else state['canvas']}"
+    )
     return "\n".join(lines)
 
 
@@ -290,8 +336,12 @@ def plan(state: State, config):
     inputs = {i["id"]: i["kind"] for i in state.get("inputs", [])}
     ctx = _ctx(config, "orchestrator:plan", "orchestrator", skills=bundle.allowed, inputs=inputs)
     res = run_agent(
-        ctx=ctx, profile=PLAN_PROFILE, system=prompts.PLAN + bundle.system,
-        task=plan_task(state), tools=[*INPUT_TOOLS, LOOK_TOOL, *bundle.tools], max_steps=14,
+        ctx=ctx,
+        profile=PLAN_PROFILE,
+        system=prompts.PLAN + bundle.system,
+        task=plan_task(state),
+        tools=[*INPUT_TOOLS, LOOK_TOOL, *bundle.tools],
+        max_steps=14,
     )
     return {"notes": (res.text or "").strip()[:20000]}
 ```
@@ -301,20 +351,21 @@ def plan(state: State, config):
 پیام کاربر به این شکل تغییر کند (بقیه‌ی منطق: فیلتر `asset_ids` و `logo_asset_ids`، `feedback`):
 
 ```python
-    mode = state.get("canvas_mode", "fixed")
-    presets = ", ".join(f"{w}x{h}" for w, h in CANVAS_PRESETS.values())
-    canvas_line = (
-        f"CANVAS: AUTO. Pick exactly ONE of [{presets}] for the content and where it will be posted "
-        "(carousel post 1080x1350, square post 1080x1080, story/reel 1080x1920, presentation 1920x1080)."
-        if mode == "auto" else f"CANVAS (fixed, copy exactly): {state['canvas']}"
-    )
-    content = (
-        f"{canvas_line}\nUSER ASSETS (reference in scenes[].asset_ids; logos also in design.logo_asset_ids):\n"
-        f"{json.dumps(ua, ensure_ascii=False)}\nNOTES FROM PLANNING (the ONLY factual source):\n{state['notes']}{note}"
-    )
-    ...
-    pkg = generate_model(...)
-    pkg.canvas = Canvas(**state["canvas"]) if mode != "auto" else snap_canvas(pkg.canvas)
+mode = state.get("canvas_mode", "fixed")
+presets = ", ".join(f"{w}x{h}" for w, h in CANVAS_PRESETS.values())
+canvas_line = (
+    f"CANVAS: AUTO. Pick exactly ONE of [{presets}] for the content and where it will be posted "
+    "(carousel post 1080x1350, square post 1080x1080, story/reel 1080x1920, presentation 1920x1080)."
+    if mode == "auto"
+    else f"CANVAS (fixed, copy exactly): {state['canvas']}"
+)
+content = (
+    f"{canvas_line}\nUSER ASSETS (reference in scenes[].asset_ids; logos also in design.logo_asset_ids):\n"
+    f"{json.dumps(ua, ensure_ascii=False)}\nNOTES FROM PLANNING (the ONLY factual source):\n{state['notes']}{note}"
+)
+...
+pkg = generate_model(...)
+pkg.canvas = Canvas(**state["canvas"]) if mode != "auto" else snap_canvas(pkg.canvas)
 ```
 اول تابع: `step(rid, "نوشتن سناریو")`.
 
@@ -330,8 +381,11 @@ def prep_assets(state: State, config):
     (root / "canvas.json").write_text(json.dumps(canvas))
     write_design(root, pkg.design.model_dump(), canvas)
     have = {s.id for s in pkg.scenes if s.asset_ids}
-    needs = [{"key": n.scene_id, "query": n.query, "purpose": n.purpose}
-             for n in pkg.asset_needs if n.scene_id not in have]
+    needs = [
+        {"key": n.scene_id, "query": n.query, "purpose": n.purpose}
+        for n in pkg.asset_needs
+        if n.scene_id not in have
+    ]
     return {"canvas": canvas, "needs": needs}
 ```
 در `dispatch` اول کار `step(rid, "ساخت اسلایدها")` (نیاز به `config`: امضا را `dispatch(state, config)` کن) و در `assemble` پایان کار نیازی به step نیست.
@@ -426,7 +480,9 @@ def run_new(request):
     run = Run.objects.create(
         workflow="slides",
         title=(topic or (ups[0].original_name if ups else "پروژه"))[:60],
-        input=data, token_budget=BUDGETS.get(p.get("budget", "")), skills=snap,
+        input=data,
+        token_budget=BUDGETS.get(p.get("budget", "")),
+        skills=snap,
     )
     runner.start(run.id)
     resp = HttpResponse(status=204)

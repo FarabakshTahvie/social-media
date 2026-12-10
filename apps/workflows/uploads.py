@@ -2,6 +2,7 @@
 
 import hashlib
 import mimetypes
+import re
 import uuid
 from pathlib import Path
 
@@ -12,6 +13,19 @@ from apps.workflows.assets import AssetError, process_image
 from apps.workflows.models import Upload
 from apps.workflows.skills import SkillError, sanitize_svg
 from apps.workflows.transcript import FORMATS, MAX_INLINE_BYTES
+
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def run_upload_ids(run) -> list[str]:
+    """همه‌ی آپلودهای یک پروژه: ورودی اولیه + پیوست‌های چت (به ترتیب، بدون تکرار)."""
+    ids: list[str] = []
+    for key in ("files", "refs"):
+        ids += [str(i["upload"]) for i in (run.input or {}).get(key, []) if i.get("upload")]
+    for att in run.messages.values_list("attachments", flat=True):
+        ids += [str(x) for x in (att or []) if UUID_RE.match(str(x))]
+    return list(dict.fromkeys(ids))
+
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 DOC_EXT = {".txt", ".md", ".pdf", ".docx"}

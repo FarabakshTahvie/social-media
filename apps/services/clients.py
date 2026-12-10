@@ -1,17 +1,17 @@
-"""Thin wrappers around Tavily and Firecrawl. Key rotation lives in with_service_key()."""
+"""Thin wrappers around Tavily (SDK) and Firecrawl (REST). Key rotation lives in with_service_key()."""
 
 import threading
 import time
 from dataclasses import dataclass
 
-from firecrawl import Firecrawl
-from firecrawl.v2.utils import error_handler as fe
+import httpx
 from tavily import TavilyClient
 from tavily import errors as te
 
 from apps.services import config
-from apps.services.keys import ServiceError, with_service_key
+from apps.services.keys import ServiceError, classify_http, with_service_key
 
+FIRECRAWL_DEFAULT = "https://api.firecrawl.dev"
 _FC_LOCK = threading.Lock()
 _FC_LAST = 0.0
 FIRECRAWL_MIN_GAP_S = 0.6
@@ -24,19 +24,6 @@ def _firecrawl_throttle():
         if wait > 0:
             time.sleep(wait)
         _FC_LAST = time.monotonic()
-
-
-def _firecrawl_error(exc: Exception) -> ServiceError:
-    msg = str(exc)[:300]
-    if isinstance(exc, fe.RateLimitError):
-        return ServiceError("rate_limit", msg)
-    if isinstance(exc, fe.PaymentRequiredError):
-        return ServiceError("quota", msg)
-    if isinstance(exc, fe.UnauthorizedError):
-        return ServiceError("auth", msg)
-    if isinstance(exc, (fe.InternalServerError, fe.RequestTimeoutError)):
-        return ServiceError("server", msg)
-    return ServiceError("bad_request", msg)
 
 
 def _tavily_error(exc: Exception) -> ServiceError:
@@ -71,6 +58,43 @@ class ImageCandidate:
     page_url: str
 
 
+def firecrawl_base() -> str:
+    return config.base_url("firecrawl") or FIRECRAWL_DEFAULT
+
+
+def firecrawl_post(secret: str, path: str, payload: dict, *, timeout: float = 60.0) -> dict:
+    """POST {base}{path} and return `data`. The base keeps its path prefix (a gateway at /fc works)."""
+    url = firecrawl_base() + path
+    try:
+        r = httpx.post(
+            url,
+            json=payload,
+            timeout=timeout,
+            headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json"},
+        )
+    except httpx.TimeoutException as exc:
+        raise ServiceError("server", f"timeout: {type(exc).__name__}") from exc
+    except httpx.HTTPError as exc:  # SSL/VPN/DNS: never crash a pipeline, image_finder catches it
+        raise ServiceError("network", type(exc).__name__) from exc
+    body = r.text[:300].replace(secret, "***")
+    if r.status_code >= 400:
+        retry = None
+        try:
+            retry = float(r.headers.get("retry-after"))
+        except (TypeError, ValueError):
+            pass
+        raise ServiceError(
+            classify_http(r.status_code, body), f"HTTP {r.status_code}: {body}", retry
+        )
+    try:
+        data = r.json()
+    except ValueError as exc:
+        raise ServiceError("bad_request", f"not JSON: {body[:120]}") from exc
+    if data.get("success") is False:
+        raise ServiceError("bad_request", str(data.get("error") or body)[:300])
+    return data.get("data") or {}
+
+
 def tavily_search(
     query: str, *, max_results: int = 5, depth: str = "basic", topic: str = "general"
 ) -> list[dict]:
@@ -94,44 +118,51 @@ def tavily_search(
 def firecrawl_web_search(query: str, *, limit: int = 5) -> list[dict]:
     def call(secret):
         _firecrawl_throttle()
-        r = Firecrawl(api_key=secret, api_url=config.base_url("firecrawl")).search(
-            query, limit=limit
-        )
+        d = firecrawl_post(secret, "/v2/search", {"query": query, "limit": limit}, timeout=30)
         return [
-            {
-                "title": getattr(x, "title", "") or "",
-                "url": x.url,
-                "snippet": getattr(x, "description", "") or "",
-            }
-            for x in (r.web or [])
+            {"title": x.get("title") or "", "url": x["url"], "snippet": x.get("description") or ""}
+            for x in (d.get("web") or [])
+            if x.get("url")
         ]
 
-    return with_service_key("firecrawl", _guard(call, _firecrawl_error))
+    return with_service_key("firecrawl", call)
 
 
 def firecrawl_image_search(query: str, *, limit: int = 8) -> list[ImageCandidate]:
-    """Images come ONLY from Firecrawl (sources=['images']). Add 'imagesize:1920x1080' for HD."""
+    """Images come ONLY from Firecrawl (sources=images). Add 'imagesize:1920x1080' for HD."""
 
     def call(secret):
         _firecrawl_throttle()
-        r = Firecrawl(api_key=secret, api_url=config.base_url("firecrawl")).search(
-            query, sources=["images"], limit=limit
+        d = firecrawl_post(
+            secret,
+            "/v2/search",
+            {"query": query, "limit": limit, "sources": ["images"]},
+            timeout=30,
         )
         return [
-            ImageCandidate(x.title or "", x.image_url, x.image_width, x.image_height, x.url or "")
-            for x in (r.images or [])
-            if x.image_url
+            ImageCandidate(
+                x.get("title") or "",
+                x["imageUrl"],
+                x.get("imageWidth"),
+                x.get("imageHeight"),
+                x.get("url") or "",
+            )
+            for x in (d.get("images") or [])
+            if x.get("imageUrl")
         ]
 
-    return with_service_key("firecrawl", _guard(call, _firecrawl_error))
+    return with_service_key("firecrawl", call)
 
 
 def firecrawl_scrape_markdown(url: str, *, only_main_content: bool = True) -> str:
     def call(secret):
         _firecrawl_throttle()
-        doc = Firecrawl(api_key=secret, api_url=config.base_url("firecrawl")).scrape(
-            url, formats=["markdown"], only_main_content=only_main_content
+        d = firecrawl_post(
+            secret,
+            "/v2/scrape",
+            {"url": url, "formats": ["markdown"], "onlyMainContent": only_main_content},
+            timeout=90,
         )
-        return doc.markdown or ""
+        return d.get("markdown") or ""
 
-    return with_service_key("firecrawl", _guard(call, _firecrawl_error))
+    return with_service_key("firecrawl", call)

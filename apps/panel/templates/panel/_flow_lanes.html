@@ -1,0 +1,18 @@
+{% load panel_extras %}
+<div class="lanes">
+  {% for lane in phase.lane_list %}
+    {% if phase.single %}
+      <div class="lane">{% for it in lane.items %}{% include "panel/_flow_item.html" %}{% endfor %}</div>
+    {% else %}
+      <details class="lane" id="ln-{{ phase.id }}-{{ forloop.counter }}" data-keep{% if lane.running and active %} open{% endif %}>
+        <summary class="lane-head">
+          {% icon "bot" "size-4" %}<span>{{ lane.label }}</span><span class="num">{{ lane.actions|length }}</span>
+          {% if lane.running and active %}<span class="loading loading-dots loading-xs"></span>{% endif %}
+        </summary>
+        {% for it in lane.items %}{% include "panel/_flow_item.html" %}{% endfor %}
+      </details>
+    {% endif %}
+  {% empty %}
+    <div class="text-xs text-3">هنوز اقدامی ثبت نشده</div>
+  {% endfor %}
+</div>

@@ -1,7 +1,6 @@
 {% load panel_extras %}
-<div id="slot" class="surface border-warning p-4" data-approval-card>
-  <form class="space-y-4" hx-post="{% url 'panel-run-resume' run.pk %}" hx-target="#slot" hx-swap="outerHTML" hx-disabled-elt="find button">
-    <input type="hidden" name="after" value="{{ after }}">
+<div id="approval-card" class="surface border-warning p-4" data-approval-card>
+  <form class="space-y-4" hx-post="{% url 'panel-run-resume' run.pk %}" hx-swap="none" hx-disabled-elt="find button">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 pb-3">
       <div class="flex items-center gap-2">
         {% icon "pause" "size-4 text-warning" %}

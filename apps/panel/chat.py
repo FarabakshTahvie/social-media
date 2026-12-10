@@ -75,6 +75,8 @@ def capability_problem(profile_slug: str, uploads: list[Upload]) -> str | None:
     """If the first active step doesn't support an attachment, block before calling (bad_request=fail)."""
     if not uploads:
         return None
+    if any(u.kind == "document" for u in uploads):
+        return "سند در آزمایشگاه پشتیبانی نمی‌شود؛ متن آن را در پیام بچسبان"
     profile = Profile.objects.filter(slug=profile_slug, is_active=True).first()
     if not profile:
         return "این پروفایل وجود ندارد یا غیرفعال است"
