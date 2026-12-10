@@ -67,7 +67,6 @@
 یافته‌های فاز ۲۱:
 - تعریف `unresolved` قطعی شد: اگر پس از آخرین `review` دور بعدی `visual_qa` اجرا نشده باشد (`qa_checked_after_edit=False`)، فقط صحنه‌هایی از `qa.need` آخرین QA که در `edited_all` نیستند به‌عنوان `unresolved` گزارش می‌شوند؛ در غیر این صورت (`qa_checked_after_edit=True`)، `need` همان آخرین QA ملاک است.
 - در `assemble`، وضعیت `attention` به‌صورت زنده از `scene_state` بازمحاسبه می‌شود تا اسلایدهایی که در نود `review` اصلاح شده‌اند در خروجی نهایی باقی نمانند؛ همچنین `_auto_findings` در دور اول QA گزارش‌های `reports` (مثل `stopped != "final"`) را هم در نظر می‌گیرد.
-- نکته‌ی باقیمانده: افزودن قانون ۲۲ به `CLAUDE.md` در این محیط به‌دلیل حفاظت فایل‌های دستورالعمل ایجنت مسدود بود و باید به‌صورت دستی یا با تایید کاربر اضافه شود.
 
 یافته‌های فاز ۲۰:
 - مقدار `mime` برای فایل‌های `.docx` (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`, ۷۱ کاراکتر) از سقف قبلی `Upload.mime` (`max_length=60`) بزرگ‌تر بود؛ در `0007_alter_upload_mime` به `max_length=100` افزایش یافت.
