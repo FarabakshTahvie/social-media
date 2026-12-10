@@ -6,13 +6,16 @@
 <div class="ws" data-preview-url="{% url 'panel-run-preview' run.pk %}">
   <section class="ws-center">
     {% include "panel/_run_head.html" %}
-    <div id="flow-scroll" class="ws-scroll">
-      <div id="flow-poll" hidden hx-get="{% url 'panel-run-flow' run.pk %}" hx-trigger="every 1s [!document.hidden]" hx-swap="none"
-           hx-vals='js:{v: flowParam("flow", "data-v"), tv: flowParam("tree", "data-tv"), ap: document.getElementById("approval-card") ? "1" : ""}'></div>
-      <div class="ws-col">
-        {% include "panel/_flow.html" %}
-        <div id="approval-slot" class="mt-4">{% if approval %}{% include "panel/_approval.html" %}{% endif %}</div>
+    <div class="ws-scrollwrap">
+      <div id="flow-scroll" class="ws-scroll">
+        <div id="flow-poll" hidden hx-get="{% url 'panel-run-flow' run.pk %}" hx-trigger="every 1s [!document.hidden]" hx-swap="none"
+             hx-vals='js:{v: flowParam("flow", "data-v"), tv: flowParam("tree", "data-tv"), ap: document.getElementById("approval-card") ? "1" : ""}'></div>
+        <div class="ws-col">
+          {% include "panel/_flow.html" %}
+          <div id="approval-slot" class="mt-4">{% if approval %}{% include "panel/_approval.html" %}{% endif %}</div>
+        </div>
       </div>
+      <button type="button" id="jump-bottom" class="btn btn-circle btn-sm ws-jump" aria-label="رفتن به آخرین رویداد" title="رفتن به آخرین رویداد" hidden>{% icon "arrow-down" %}</button>
     </div>
     <div id="composer-slot" class="ws-composer">
       <div class="ws-col">

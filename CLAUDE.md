@@ -47,7 +47,7 @@ tests/
 8. خروجی ساختاریافته‌ی LLM فقط با `generate_model` (JSON + validate + repair) تا روی همه‌ی providerها کار کند.
 9. قالب‌های پنل: متن مدل را فقط به‌صورت متن (auto-escape) در `[data-md]` بگذار؛ `|safe` روی داده‌ی مدل/کاربر ممنوع.
 10. **رندر:** CDN و حالت شبکه فقط از `render_config.get_policy()` (نسخه‌ی pin‌شده، هرگز `latest`)؛ تصویر در اسلاید **فقط محلی** (`assets/img_*.jpg`)؛ هر درخواست رندر از `render_policy.decide()` می‌گذرد. آدرس خصوصی/loopback همیشه بسته است.
-11. **Orchestrator ویرایش نمی‌کند**؛ می‌بیند (`slide_card`/`view_slide`) و `delegate_edit` می‌دهد. تصمیم درباره‌ی یک اسلاید بدون دیدنش ممنوع است.
+11. **Orchestrator ویرایش نمی‌کند و کد اسلاید را نمی‌خواند.** چشم‌ها: `list_slides`، `slide_card`، `view_slide`، `look_slide`، `contact_sheet` (و `view_image`/`look` برای عکس)؛ دست‌ها: `delegate_edit` و `find_image`. دستور به ویرایشگر به زبان چیزهای دیدنی نوشته می‌شود (المان به زبان ساده، مشکل، مقدار هدف از DesignSpec، چه چیزی دست‌نخورده بماند)، نه سلکتور و شماره‌ی خط و کد؛ ویرایشگر خودش فایل را می‌خواند. تصمیم درباره‌ی یک اسلاید بدون دیدنش ممنوع است. ابزار `read_slide` به Orchestrator (چت و نود `review`) داده نمی‌شود.
 12. **Builderها یک `DesignSpec` مشترک دارند** (`slide-kit/design.css`)؛ رنگ/فونت جدید نسازند. اسلایدی که رندر شده ولی مشکل دارد `needs_attention` است، نه ok.
 13. **اسکیل:** نسخه‌ی تاییدشده تغییرناپذیر است؛ هر تغییر یک نسخه‌ی draft جدید و تایید کاربر. ساخت اسکیل فقط با `SkillInterview` معتبر (مصاحبه‌ی قبلی). SVG لوگو همیشه `sanitize_svg`.
 14. **`effort` متن آزاد است** و فقط از `LLMModel.effort_template` به پارامتر تبدیل می‌شود؛ نام پارامتر هر provider را در کد ثابت نکن.
@@ -63,6 +63,7 @@ tests/
 24. **فضای کار پروژه:** فرم ورودی و کارت تایید هرگز در پولینگ جایگزین نمی‌شوند. پیش‌نمایش فایل فقط از `tree.preview_ctx` و با همان قواعد مسیر `Workspace` انجام می‌شود. Firecrawl فقط از `clients.firecrawl_post` (REST، نه SDK).
 25. **رونویسی با API اختصاصی (Whisper و مشابه):** فقط با `LLMModel.api="transcriptions"` و از همان `router.generate` (گامش در پروفایل `transcript` کنار مدل‌های چندرسانه‌ای می‌نشیند)؛ آداپتر از `adapters/transcription.py` استفاده می‌کند. گام رونویسی که نمی‌تواند سرویس بدهد (بدون صوت، قالب `aac`، آداپتر بدون `transcribe`) **رد (skip)** می‌شود، نه خطا. زبان از `input_audio.language` می‌آید و `clean_messages` آن را از API چت حذف می‌کند. `ChatResult.json_text` را فقط آداپتر رونویسی پر می‌کند.
 26. **پرسش شفاف‌ساز Orchestrator:** فقط نود `plan` می‌تواند با ابزار `ask_user` (`agent_loop.ASK_USER_TOOL`, `ToolSpec.pauses`) حداکثر یک‌بار از کاربر بپرسد؛ پاسخ فقط سند/صوت می‌پذیرد نه عکس/لوگو. خروجی ساختاریافته (`generate_model`) همیشه یک `max_tokens` پیش‌فرض (۸۰۰۰، تا سقف ۱۶۰۰۰) می‌فرستد و قطع‌شدن را از خرابی JSON جدا تشخیص می‌دهد.
+27. **اسکرول روند کار:** جریان زنده هیچ‌وقت اسکرول کاربر را نمی‌پراند. فقط `settle()` در `panel.js` موقعیت `#flow-scroll` را می‌نویسد (دنبال‌کردن ته صفحه، یا نگه‌داشتن لنگر)؛ هیچ `scrollTop` یا `scrollIntoView` دیگری برای رویدادهای جریان نیست. حالت فقط با اسکرول خود کاربر عوض می‌شود و `#flow-scroll` باید `overflow-anchor: none` داشته باشد.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.

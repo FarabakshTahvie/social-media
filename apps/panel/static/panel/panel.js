@@ -49,15 +49,12 @@
 
   // ------------------------------------------------- flow: keep state across OOB swaps
   var kept = {}; // id of <details data-keep> -> open
-  var stick = true; // the user is at the bottom of the flow
   var pending = false;
 
   function restoreFlow() {
     document.querySelectorAll("details[data-keep][id]").forEach(function (d) {
       if (d.id in kept && d.open !== kept[d.id]) d.open = kept[d.id];
     });
-    var sc = document.getElementById("flow-scroll");
-    if (sc && stick) sc.scrollTop = sc.scrollHeight;
   }
 
   function schedule() {
@@ -84,14 +81,84 @@
     },
     true
   );
-  document.addEventListener(
-    "scroll",
-    function (e) {
-      var s = e.target;
-      if (s.id === "flow-scroll") stick = s.scrollHeight - s.scrollTop - s.clientHeight < 80;
-    },
-    true
-  );
+
+  // ------------------------------------------- flow scroll: follow the end, or stay put
+  // follow = the user is at the bottom, so everything new scrolls into view.
+  // Not following = nothing may move: after every layout change the element that was at the
+  // top of the view goes back to the same offset. The browser's own anchoring cannot do this
+  // because the poller replaces the flow's nodes. settle() is the only writer of scroll position.
+  var fs = null;
+  var jumpBtn = null;
+  var follow = true;
+  var anchor = null; // {id, off}: element at the top of the view and its distance from the top
+  var mine = -1; // scroll position we set ourselves: its scroll event is not the user
+  var quiet = 0; // scroll events caused by a swap (layout clamp) are ignored until this time
+  var picking = false;
+
+  function atEnd() {
+    return fs.scrollHeight - fs.scrollTop - fs.clientHeight < 60;
+  }
+
+  function pickAnchor() {
+    picking = false;
+    var top = fs.getBoundingClientRect().top;
+    var best = null;
+    var bestBottom = Infinity;
+    fs.querySelectorAll("#flow [id]").forEach(function (el) {
+      var r = el.getBoundingClientRect(); // zero rect = inside a closed <details>: skipped by the test below
+      if (r.bottom > top + 1 && r.bottom < bestBottom) {
+        best = el;
+        bestBottom = r.bottom;
+      }
+    });
+    anchor = best ? { id: best.id, off: best.getBoundingClientRect().top - top } : null;
+  }
+
+  function settle() {
+    if (!fs) return;
+    if (follow) {
+      fs.scrollTop = fs.scrollHeight;
+    } else {
+      var el = anchor && document.getElementById(anchor.id);
+      if (!el) return pickAnchor();
+      var d = el.getBoundingClientRect().top - fs.getBoundingClientRect().top - anchor.off;
+      if (Math.abs(d) > 0.5) fs.scrollTop += d;
+    }
+    mine = fs.scrollTop;
+  }
+
+  function onFlowScroll() {
+    if (fs.scrollTop === mine || performance.now() < quiet) return;
+    follow = atEnd();
+    jumpBtn.hidden = follow;
+    if (!picking) {
+      picking = true;
+      requestAnimationFrame(pickAnchor);
+    }
+  }
+
+  function initFlowScroll() {
+    fs = document.getElementById("flow-scroll");
+    jumpBtn = document.getElementById("jump-bottom");
+    var col = fs && fs.querySelector(".ws-col");
+    if (!fs || !jumpBtn || !col) {
+      fs = null;
+      return;
+    }
+    var ro = new ResizeObserver(settle); // runs after layout and before paint: no visible jump
+    ro.observe(col); // the stable column, NOT #flow (it is replaced every second)
+    ro.observe(fs); // the viewport itself changes size too (strip <-> composer)
+    fs.addEventListener("scroll", onFlowScroll, { passive: true });
+    jumpBtn.addEventListener("click", function () {
+      follow = true;
+      jumpBtn.hidden = true;
+      settle();
+    });
+  }
+
+  document.body.addEventListener("htmx:beforeSwap", function (e) {
+    if (e.detail.shouldSwap) quiet = performance.now() + 150;
+  });
 
   // ------------------------------------------------------------------ uploads
   function csrfToken() {
@@ -337,6 +404,7 @@
     enhance();
     document.querySelectorAll("[data-autogrow]").forEach(grow);
     restoreFlow();
+    initFlowScroll();
   });
   document.body.addEventListener("htmx:afterSettle", function () {
     enhance();

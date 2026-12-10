@@ -377,7 +377,7 @@ def build_slide(payload: dict, config):
     }
 
 
-REVIEW_TOOLS = {"list_slides", "slide_card", "read_slide", "view_slide", "delegate_edit"}
+REVIEW_TOOLS = {"list_slides", "slide_card", "view_slide", "delegate_edit"}
 
 
 def _auto_findings(rid, scene_ids, reports=None) -> list[qa.QAFinding]:

@@ -420,6 +420,7 @@ def propose_skill_upgrade(ctx: Ctx, a: UpgradeArgs) -> ToolOutput:
 
 
 CHAT_INPUT_TOOLS = [t for t in INPUT_TOOLS if t.name != "web_research"]
+# read_slide stays defined but is NOT given to the Orchestrator: the editor reads code, the Orchestrator looks.
 CHAT_TOOLS = [
     ToolSpec(
         "list_slides",
@@ -433,7 +434,6 @@ CHAT_TOOLS = [
         SceneArgs,
         slide_card,
     ),
-    ToolSpec("read_slide", "The slide's HTML with line numbers.", SceneArgs, read_slide),
     ToolSpec(
         "view_slide",
         "SEE the slide's render (picture shown for this turn only).",
