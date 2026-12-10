@@ -64,6 +64,7 @@ def test_plan_reads_document_without_web_research_snaps_canvas_and_emits_steps(
 ):
     settings.LANGGRAPH_CHECKPOINTER = "memory"
     settings.MEDIA_ROOT = tmp_path
+    settings.QA_ENABLED = False
     monkeypatch.setattr(runner, "_checkpointer", None)
 
     doc_text = "این یک سند مرجع درباره برج میلاد با ارتفاع ۴۳۵ متر در تهران است."
@@ -96,6 +97,8 @@ def test_plan_reads_document_without_web_research_snaps_canvas_and_emits_steps(
             if tools is None:
                 if "ScenarioPackage" in last:
                     return _reply(json.dumps(SCENARIO_ODD_CANVAS, ensure_ascii=False))
+                if "QAReport" in last:
+                    return _reply(json.dumps({"consistent": True, "findings": [], "summary": "ok"}))
                 raise AssertionError(f"unexpected structured call: {last[:80]}")
             if agent == "orchestrator:plan":
                 if n == 0:

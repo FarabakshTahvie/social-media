@@ -10,13 +10,15 @@ from django.db import close_old_connections
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 
-from apps.llm.structured import generate_model
-from apps.workflows import documents, image_finder, prompts, render, runner, skill_runtime
-from apps.workflows.agent_loop import Ctx, run_agent
+from apps.llm.errors import AllAttemptsFailed, LLMError
+from apps.llm.structured import StructuredOutputError, generate_model
+from apps.workflows import documents, image_finder, prompts, qa, render, runner, skill_runtime
+from apps.workflows.agent_loop import Ctx, ToolSpec, run_agent
 from apps.workflows.assets import register_upload
 from apps.workflows.contracts import CANVAS_PRESETS, Canvas, ScenarioPackage, snap_canvas
-from apps.workflows.events import step
-from apps.workflows.models import Asset, Upload
+from apps.workflows.events import emit, step
+from apps.workflows.models import Asset, RunMessage, Upload
+from apps.workflows.orchestrator_chat import CHAT_TOOLS, scene_state
 from apps.workflows.registry import register
 from apps.workflows.tools_inputs import INPUT_TOOLS
 from apps.workflows.tools_media import LOOK_TOOL
@@ -48,6 +50,13 @@ class State(TypedDict, total=False):
     assets: Annotated[dict, image_finder.merge_asset_maps]  # scene_id -> [asset_id]
     find_reports: Annotated[list[dict], operator.add]  # one report per image need
     reports: Annotated[list[dict], operator.add]  # one report per builder
+    qa_round: int
+    qa: dict
+    last_edited: list[str]
+    edited_all: Annotated[list[str], operator.add]
+    review_notes: Annotated[list[str], operator.add]
+    first_clean: bool
+    qa_checked_after_edit: bool
     result: dict
 
 
@@ -84,7 +93,10 @@ def init(state: State, config):
     rid = _run_id(config)
     root = runner.workspace_root(rid)
     mode = "auto" if state.get("canvas_mode") == "auto" or not state.get("canvas") else "fixed"
-    canvas = state.get("canvas") or {"width": 1080, "height": 1350}  # در auto فقط جای‌نگهدار تا تایید
+    canvas = state.get("canvas") or {
+        "width": 1080,
+        "height": 1350,
+    }  # در auto فقط جای‌نگهدار تا تایید
     init_workspace(root, canvas)
     step(rid, "آماده‌سازی ورودی‌ها")
     out: dict = {"canvas": canvas, "canvas_mode": mode, "user_assets": [], "inputs": []}
@@ -131,7 +143,9 @@ def plan_task(state: State) -> str:
         lines.append(f"- id={i['id']} kind={i['kind']} name={i['name']!r}{extra}{err}")
     if not state.get("inputs"):
         lines.append("- (no documents or audio)")
-    lines.append("USER IMAGES/LOGOS: " + json.dumps(state.get("user_assets", []), ensure_ascii=False))
+    lines.append(
+        "USER IMAGES/LOGOS: " + json.dumps(state.get("user_assets", []), ensure_ascii=False)
+    )
     lines.append(
         f"CANVAS: {'AUTO (decided later)' if state.get('canvas_mode') == 'auto' else state['canvas']}"
     )
@@ -310,21 +324,194 @@ def build_slide(payload: dict, config):
     }
 
 
+REVIEW_TOOLS = {"list_slides", "slide_card", "read_slide", "view_slide", "delegate_edit"}
+
+
+def _auto_findings(rid, scene_ids, reports=None) -> list[qa.QAFinding]:
+    root = runner.workspace_root(rid)
+    ctx = Ctx(rid, "qa", Workspace(root, SCOPES["orchestrator"]), {})
+    rep_by_scene = {r["scene"]: r for r in (reports or [])}
+    out = []
+    for sid in scene_ids:
+        status, problems = scene_state(ctx, sid)
+        if status == "ok" and (r := rep_by_scene.get(sid)) and r["status"] != "ok":
+            status, problems = r["status"], r.get("problems") or []
+        if status != "ok":
+            out.append(
+                qa.QAFinding(
+                    scene_id=sid,
+                    severity="blocker",
+                    issue=f"automatic: {status}: {'; '.join(problems)[:300]}",
+                    fix="fix the listed render problems, keep the shared design",
+                )
+            )
+    return out
+
+
+@node
+def visual_qa(state: State, config):
+    rid = _run_id(config)
+    rnd = state.get("qa_round", 0) + 1
+    step(rid, "بررسی یکدستی اسلایدها" if rnd == 1 else "بازبینی بعد از اصلاح")
+    pkg = ScenarioPackage.model_validate(state["scenario"])
+    root = runner.workspace_root(rid)
+    ids = [s.id for s in pkg.scenes]
+    auto = _auto_findings(rid, ids, state.get("reports") if rnd == 1 else None)
+    slides = [
+        {
+            "id": s.id,
+            "layout": f"layout-{pkg.design.layout_for(s.role)}",
+            "png": root / "renders" / "main" / f"{s.id}.png",
+        }
+        for s in pkg.scenes
+        if (root / "renders" / "main" / f"{s.id}.png").exists()
+    ]
+    report = qa.QAReport(consistent=True, summary="بازبینی در دسترس نبود")
+    if slides:
+        try:
+            report = generate_model(
+                "vision",
+                qa.build_messages(pkg.design.model_dump(), state["canvas"], slides),
+                qa.QAReport,
+                run_id=rid,
+                agent="qa",
+            )
+        except (AllAttemptsFailed, LLMError, StructuredOutputError):
+            pass
+    need = qa.blockers(report, auto)
+    emit(
+        rid,
+        "qa",
+        agent="qa",
+        round=rnd,
+        consistent=not need,
+        summary=report.summary,
+        findings=[f.model_dump() for f in [*report.findings, *auto]][:20],
+    )
+    out: dict = {
+        "qa_round": rnd,
+        "qa": {
+            "report": report.model_dump(),
+            "auto": [a.model_dump() for a in auto],
+            "need": [n.model_dump() for n in need],
+        },
+        "qa_checked_after_edit": True,
+    }
+    if rnd == 1:
+        out["first_clean"] = not need
+    return out
+
+
+def route_after_qa(state: State) -> str:
+    return "review" if state["qa"]["need"] else "assemble"
+
+
+def _recording(spec: ToolSpec, edited: list[str]) -> ToolSpec:
+    def fn(ctx, a):
+        out = spec.fn(ctx, a)
+        if a.scene not in edited:
+            edited.append(a.scene)
+        return out
+
+    return ToolSpec(spec.name, spec.description, spec.args, fn)
+
+
+@node
+def review(state: State, config):
+    rid = _run_id(config)
+    step(rid, "اصلاح اسلایدهای مشکل‌دار")
+    bundle = skill_runtime.for_run(rid, "orchestrator_chat")
+    edited: list[str] = []
+    ctx = Ctx(
+        rid,
+        "orchestrator:review",
+        Workspace(
+            runner.workspace_root(rid), SCOPES["orchestrator"], settings.WORKSPACE_MAX_TEXT_BYTES
+        ),
+        {"renderer": RENDERER, "skills": bundle.allowed},
+    )
+    tools = [
+        (_recording(t, edited) if t.name == "delegate_edit" else t)
+        for t in CHAT_TOOLS
+        if t.name in REVIEW_TOOLS
+    ]
+    task = (
+        f"QA ROUND {state['qa_round']}.\nFINDINGS (from a reviewer who never saw the topic):\n"
+        + json.dumps(state["qa"]["need"], ensure_ascii=False)
+        + "\nDESIGN CONTRACT:\n"
+        + json.dumps(state["scenario"]["design"], ensure_ascii=False)
+    )
+    res = run_agent(
+        ctx=ctx,
+        profile="orchestrator",
+        system=prompts.REVIEW + bundle.system,
+        task=task,
+        tools=[*tools, *bundle.tools],
+        max_steps=16,
+    )
+    return {
+        "last_edited": edited,
+        "edited_all": edited,
+        "review_notes": [(res.text or "").strip()[:300]],
+        "qa_checked_after_edit": False,
+    }
+
+
+def route_after_review(state: State) -> str:
+    if state.get("last_edited") and state.get("qa_round", 0) < settings.QA_MAX_ROUNDS:
+        return "visual_qa"
+    return "assemble"
+
+
 @node
 def assemble(state: State, config):
     rid = _run_id(config)
-    manifest = build_manifest(rid, runner.workspace_root(rid))
+    root = runner.workspace_root(rid)
+    manifest = build_manifest(rid, root)
     reports = sorted(state.get("reports", []), key=lambda r: r["scene"])
+    qa_state = state.get("qa") or {}
+    need_ids = [f["scene_id"] for f in qa_state.get("need", [])]
+    edited_all = list(dict.fromkeys(state.get("edited_all") or []))
+    if state.get("qa_checked_after_edit", True):
+        unresolved = need_ids
+    else:
+        edited_set = set(edited_all)
+        unresolved = [sid for sid in need_ids if sid not in edited_set]
+
+    # Live render/file state for attention (re-check after review edits so fixed slides clear)
+    attention: list[str] = []
+    if state.get("qa"):
+        ctx = Ctx(rid, "assemble", Workspace(root, SCOPES["orchestrator"]), {})
+        for r in reports:
+            st, _ = scene_state(ctx, r["scene"])
+            if st == "needs_attention":
+                attention.append(r["scene"])
+    else:
+        attention = [r["scene"] for r in reports if r["status"] == "needs_attention"]
+
+    report = qa.final_report(
+        n_slides=len(manifest["renders"]),
+        qa_rounds=state.get("qa_round", 0),
+        first_clean=state.get("first_clean", False),
+        edited=edited_all,
+        unresolved=unresolved,
+        attention=attention,
+        no_image=sum(1 for r in state.get("find_reports", []) if r.get("status") != "ok"),
+        review_note=(state.get("review_notes") or [""])[-1],
+    )
+    if not RunMessage.objects.filter(run_id=rid, role="assistant", content=report).exists():
+        RunMessage.objects.create(run_id=rid, role="assistant", content=report)
     return {
         "result": {
             "slides": [r["file"] for r in manifest["renders"]],
             "reports": reports,
             "failed": [r["scene"] for r in reports if r["status"] == "failed"],
-            "attention": [r["scene"] for r in reports if r["status"] == "needs_attention"],
+            "attention": attention,
             "images": state.get("find_reports", []),
             "scenario": state.get(
                 "scenario"
             ),  # the Orchestrator needs it after the build (chat/edits)
+            "report": report,
         }
     }
 
@@ -348,6 +535,13 @@ def build(checkpointer):
     g.add_edge("prep_assets", "image_finder")
     g.add_edge("image_finder", "dispatch")
     g.add_conditional_edges("dispatch", fan_out, ["build_slide"])
-    g.add_edge("build_slide", "assemble")
+    if settings.QA_ENABLED:
+        g.add_node("visual_qa", visual_qa)
+        g.add_node("review", review)
+        g.add_edge("build_slide", "visual_qa")
+        g.add_conditional_edges("visual_qa", route_after_qa, ["review", "assemble"])
+        g.add_conditional_edges("review", route_after_review, ["visual_qa", "assemble"])
+    else:
+        g.add_edge("build_slide", "assemble")
     g.add_edge("assemble", END)
     return g.compile(checkpointer=checkpointer)

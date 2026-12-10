@@ -177,6 +177,8 @@ def fake_llm(monkeypatch):
                     return _reply(json.dumps({"queries": ["Brick Architecture"]}))
                 if "Pick" in last:
                     return _reply(json.dumps({"best": 1, "reason": "clear brick photo"}))
+                if "QAReport" in last:
+                    return _reply(json.dumps({"consistent": True, "findings": [], "summary": "ok"}))
                 raise AssertionError(f"unexpected structured call: {last[:80]}")
             if agent == "orchestrator:plan":
                 return _reply("معماری مدرن ایران آجر و نور را کنار هم می‌نشاند.")
@@ -401,6 +403,9 @@ def test_text_source_with_logo_and_playbook_skill_end_to_end(
     assert user_msg.attachments == [user_asset.asset_id]
     assert f"ATTACHED: {user_asset.asset_id}" in fake_llm.chat_messages[0][-1]["content"]
     assert "data:image" not in json.dumps(fake_llm.chat_messages)
+
+    # Note: RunMessage also includes the automatic QA report assistant message from assemble()
+    assert RunMessage.objects.filter(run=run, role="assistant").count() == 2
 
     # Create a successful LLMCall for orchestrator and age it beyond TTL -> next chat opens stale modal
     m = ApiKey.objects.get().provider.models.first()

@@ -31,6 +31,7 @@
 | ۱۸ | بازیابی و اسناد | ادامه از چک‌پوینت، پاک‌سازی، e2e، به‌روزرسانی اسناد و `CLAUDE.md` | [phase-18](phases/phase-18-hardening-docs.md) |
 | ۱۹ | رفع باگ‌های اجرا، gateway و CDN | ترد اختصاصی `render-worker`، پایداری `image_finder`/`assets`، `base_url` سرویس‌ها و Gemini، صفحه‌ی `/panel/network/` | [phase-19](phases/phase-19-infra-hotfixes.md) |
 | ۲۰ | Orchestrator اول و ورودی آزاد | نود `plan`، ابزارهای `read_document`/`transcribe_audio`/`web_research`، آپلود سند، بوم `auto` و `snap_canvas`، رویداد `step` | [phase-20](phases/phase-20-orchestrator-first.md) |
+| ۲۱ | بازبینی بصری کور و اصلاح با Orchestrator | نود `visual_qa` (مدل vision کور فقط با DesignSpec و عکس)، نود `review`، گزارش غیرفنی فارسی | [phase-21](phases/phase-21-visual-qa.md) |
 | — | معماری ایجنت‌ها | فایل، ویرایش، رندر، جابه‌جایی تصویر | [architecture-agents](architecture-agents.md) |
 
 ## وضعیت کد مرجع

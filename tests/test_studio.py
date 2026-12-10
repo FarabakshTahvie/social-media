@@ -113,6 +113,7 @@ def c(settings, tmp_path, monkeypatch, e2e):
 def e2e(settings, tmp_path, monkeypatch):
     settings.LANGGRAPH_CHECKPOINTER = "memory"
     settings.MEDIA_ROOT = tmp_path
+    settings.QA_ENABLED = False
     monkeypatch.setattr(runner, "_checkpointer", None)
     monkeypatch.setattr(runner, "start", lambda rid, resume=None: runner.execute(rid, resume))
     call_command("seed_models")
@@ -143,6 +144,8 @@ def e2e(settings, tmp_path, monkeypatch):
                     return _reply(json.dumps({"queries": ["Milad Tower"]}))
                 if "Pick" in last:
                     return _reply(json.dumps({"best": 1, "reason": "clear"}))
+                if "QAReport" in last:
+                    return _reply(json.dumps({"consistent": True, "findings": [], "summary": "ok"}))
                 raise AssertionError(f"unexpected structured call: {last[:80]}")
             if agent == "orchestrator:plan":
                 if n == 0:
@@ -187,6 +190,8 @@ def e2e(settings, tmp_path, monkeypatch):
                         calls=[ToolCall("b2", "render_slide", {"path": f"slides/main/{sid}.html"})]
                     )
                 return _reply(f"slides/main/{sid}.html")
+            if agent == "orchestrator:review":
+                return _reply("بازبینی شد.")
             raise AssertionError(f"unexpected agent {agent}")
 
     llm = FakeLLM()
@@ -256,9 +261,7 @@ def test_new_run_rejects_empty_and_supports_auto_canvas_and_mixed_attach(c):
     buf = io.BytesIO()
     Image.new("RGB", (80, 60), "#112233").save(buf, "PNG")
     svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
-    u_img = c.post(
-        "/panel/uploads/", {"file": SimpleUploadedFile("p.png", buf.getvalue())}, **HX
-    )
+    u_img = c.post("/panel/uploads/", {"file": SimpleUploadedFile("p.png", buf.getvalue())}, **HX)
     u_svg = c.post("/panel/uploads/", {"file": SimpleUploadedFile("l.svg", svg)}, **HX)
     u_aud = c.post("/panel/uploads/", {"file": SimpleUploadedFile("a.mp3", b"ID3x")}, **HX)
     u_doc = c.post(

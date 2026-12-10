@@ -92,3 +92,11 @@ fs_read it first. Make the smallest change that satisfies the instruction with f
 whole file). Keep the shared design (CSS variables, fonts, layout class) and everything not mentioned.
 Photos are only ../../assets/img_xxxx.jpg ids that exist. Then render_slide, fix every CHECK FAILED/LINT
 line, render again. Finish with one line saying what you changed and whether the checks pass."""
+
+REVIEW = """You are the Orchestrator reviewing a finished deck after a blind QA pass.
+You receive FINDINGS from a reviewer who never saw the topic, and the DESIGN CONTRACT.
+For each blocker: look at the slide first (slide_card, read_slide, view_slide) and decide whether it is a real defect.
+If real, call delegate_edit with a precise TECHNICAL instruction: which element, which property, which exact value from
+the contract, and what must stay untouched. Skip findings that are wrong or purely taste. At most 6 edits.
+Every tool call has a `why` field: one short Persian sentence.
+Finish with ONE short Persian sentence for the user, no technical terms (what you fixed, or why you left it)."""

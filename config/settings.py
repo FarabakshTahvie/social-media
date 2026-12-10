@@ -143,6 +143,11 @@ RENDER_ALLOWED_HOSTS = env.list(
 )
 RENDER_CACHE_DIR = MEDIA_ROOT / "render-cache"  # پاسخ CDNها اینجا کش می‌شود
 
+# بازبینی بصری کور (QA)
+QA_ENABLED = env.bool("QA_ENABLED", default=True)
+QA_MAX_ROUNDS = env.int("QA_MAX_ROUNDS", default=2)
+QA_IMAGE_SIDE = env.int("QA_IMAGE_SIDE", default=1024)
+
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],

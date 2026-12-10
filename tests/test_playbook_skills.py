@@ -149,6 +149,8 @@ def e2e(settings, tmp_path, monkeypatch):
                     return _reply(json.dumps({"queries": ["q"]}))
                 if "Pick" in last:
                     return _reply(json.dumps({"best": 1, "reason": "ok"}))
+                if "QAReport" in last:
+                    return _reply(json.dumps({"consistent": True, "findings": [], "summary": "ok"}))
                 raise AssertionError(f"unexpected structured call: {last[:80]}")
             if agent == "orchestrator:plan":
                 return _reply("notes with source http://src")

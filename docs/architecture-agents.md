@@ -198,6 +198,9 @@ sequenceDiagram
 ## ۱۱. ورودی کاربر (`Upload` ← `Asset`) و جریان Orchestrator اول
 آپلودهای کاربر (تصویر، لوگو SVG پاک‌سازی‌شده، صوت و سند `txt/md/pdf/docx`) فقط از `store_upload` وارد می‌شوند؛ تصاویر/لوگوها با `register_upload` به `Asset(found_by="user")` می‌روند و متن اسناد استخراج‌شده در `research/inputs/<id>.txt` ذخیره می‌شود. در گراف اصلی، پس از `init` نود `plan` (پروفایل `orchestrator`) اجرا می‌شود که اسناد را با `read_document` تکه‌تکه می‌خواند، صوت را با `transcribe_audio` به متن تبدیل می‌کند و در صورت نیاز پژوهش وب را با `web_research` (حداکثر ۳ بار) به `search_agent` می‌سپارد؛ سپس `scenario` قرارداد `ScenarioPackage` (و در حالت `canvas_mode="auto"` ابعاد بوم هم‌تراز با `snap_canvas`) را می‌نویسد (فاز ۲۰).
 
+## ۱۱.۵ بازبینی بصری کور (`visual_qa`) و حلقه‌ی اصلاح (`review`)
+پس از ساخت همه‌ی اسلایدها (وقتی `QA_ENABLED=True`)، نود کور `visual_qa` (پروفایل `vision`، عامل `qa`) بدون دریافت متن یا موضوع اسلایدها و فقط با `DesignSpec`، ابعاد بوم و جفت‌های برچسب‌دار `(scene_id + layout, PNG)` گزارش `QAReport` می‌سازد و همراه خطاهای خودکار `scene_state` بررسی می‌کند. در صورت وجود `blocker`، نود `review` (عامل `orchestrator:review`) با ابزارهای خواندن/دیدن و `delegate_edit` اسلایدهای مشکل‌دار را از طریق ویرایشگر اصلاح می‌کند (حداکثر `QA_MAX_ROUNDS` دور). در `assemble`، گزارش کوتاه فارسی (`final_report`) ساخته و یک بار به‌عنوان `RunMessage(role="assistant")` ثبت می‌شود (فاز ۲۱).
+
 ## ۱۲. اسکیل راهنما (`playbook`)
 `Skill.kind` دو نوع `template` و `playbook` دارد؛ اتصال به هر ایجنت با `SkillBinding` تنظیم می‌شود و هنگام شروع پروژه در `Run.skills` snapshot می‌شود. `skill_runtime.for_run` بسته به ابزاردار بودن نقش (`research`، `builder`، `editor`، `orchestrator_chat`) اسکیل را به‌صورت `index` (با ابزارهای فقط‌خواندنی `skill_list`، `skill_read`، `skill_view_image`) یا برای نقش‌های بدون ابزار (`scenario`، `skill_author`) به‌صورت `inline` تحویل می‌دهد؛ پوشه‌ی `scripts/` هرگز اجرا یا خوانده نمی‌شود (فاز ۱۶).
 

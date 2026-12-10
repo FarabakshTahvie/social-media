@@ -63,6 +63,12 @@
   {% if e.payload.reason %}<div class="mt-1 text-xs text-3">{{ e.payload.reason }}</div>{% endif %}
   {% for pr in e.payload.problems %}<div class="mt-1 flex items-center gap-1 text-xs text-warning">{% icon "triangle-alert" "size-3" %}<span class="ltr">{{ pr }}</span></div>{% endfor %}
 </div>
+{% elif e.type == "qa" %}
+<div class="surface p-3 text-sm">
+  <div class="flex items-center gap-2">{% icon "eye" "size-4 text-3" %}<b>بازبینی یکدستی</b>
+    <span class="chip" data-s="{% if e.payload.consistent %}ok{% else %}needs_attention{% endif %}">{% if e.payload.consistent %}یکدست{% else %}نیاز به اصلاح{% endif %}</span></div>
+  {% for f in e.payload.findings %}<div class="mt-1 text-xs text-2"><span class="mono">{{ f.scene_id }}</span> · {{ f.issue }}</div>{% endfor %}
+</div>
 {% elif e.type == "error" %}<div class="alert alert-error text-sm ltr">{{ e.payload.error }}</div>
 {% elif e.type == "interrupt" %}<div class="surface flex w-fit items-center gap-2 px-3 py-2 text-sm">{% icon "pause" "size-4 text-warning" %}<span>نیاز به تایید</span></div>
 {% else %}<div class="flex items-center gap-1 text-xs text-3"><span class="mono">{{ e.type }}</span>{% if e.payload.node or e.node %}<span class="mono">{{ e.payload.node|default:e.node }}</span>{% endif %}{% if e.payload.status %} {{ e.payload.status|status_fa }}{% endif %}{% if e.payload.msg %} {{ e.payload.msg }}{% endif %}</div>

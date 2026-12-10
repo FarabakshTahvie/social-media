@@ -80,6 +80,7 @@ class FakeLLM:
                 ("ScenarioPackage", SCENARIO),
                 ("QueryPlan", {"queries": ["Milad Tower Tehran", "برج میلاد تهران"]}),
                 ("Pick", {"best": 1, "reason": "clear photo of the tower"}),
+                ("QAReport", {"consistent": True, "findings": [], "summary": "ok"}),
             ]:
                 if name in last:
                     return reply(json.dumps(body))
@@ -250,12 +251,14 @@ def test_full_flow_reject_edit_approve_build(env):
         "node_end",
     } <= types
 
-    # pixels reached a model exactly once: the finder's vision call, with ONE image. No other call had any.
+    # QA_ENABLED=False keeps the exact phase-20 single-image behaviour; with QA enabled,
+    # visual_qa also sends a single multimodal vision message with 3 slide renders.
     with_images = [(p, a, n) for p, a, n in env.log if n]
-    assert with_images == [("vision", "image_finder:s1", 1)]
+    assert with_images == [("vision", "image_finder:s1", 1), ("vision", "qa", 3)]
 
 
-def test_slide_that_rendered_with_problems_is_flagged_for_attention(env):
+def test_slide_that_rendered_with_problems_is_flagged_for_attention(env, settings):
+    settings.QA_ENABLED = False
     ISSUES_FOR.add("s2")
     run = Run.objects.create(workflow="slides", input={"topic": "x"})
     runner.execute(run.id)
@@ -269,3 +272,4 @@ def test_slide_that_rendered_with_problems_is_flagged_for_attention(env):
     # every builder received the same shared design in its task
     tasks = [c for c in env.log if c[1].startswith("builder:")]
     assert len(tasks) >= 3
+    assert [a for _, a, _ in env.log if a == "qa"] == []
