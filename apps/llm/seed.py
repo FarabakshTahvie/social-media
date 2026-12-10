@@ -20,6 +20,12 @@ PROVIDERS = [
         kind="openai_compat",
         base_url="https://api.gapgpt.ir/v1",
     ),
+    dict(
+        slug="whisper",
+        name="Whisper (GapGPT)",
+        kind="openai_compat",
+        base_url="https://api.gapgpt.ir/v1",
+    ),
 ]
 
 NO_SAMPLING = ["temperature", "top_p", "top_k"]  # rejected by Gemini 3.5+ models
@@ -112,6 +118,19 @@ MODELS = [
         price_in_per_m="0.1000",
         price_out_per_m="0.5000",
         **CLAUDE_EFFORT,
+    ),
+    dict(
+        slug="whisper-1",
+        provider="whisper",
+        display_name="Whisper",
+        model_id="whisper-1",
+        api="transcriptions",
+        supports_tools=False,
+        supports_json=False,
+        default_params={
+            "response_format": "verbose_json",
+            "timestamp_granularities": ["segment"],
+        },
     ),
 ]
 

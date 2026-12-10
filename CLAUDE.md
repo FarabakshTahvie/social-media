@@ -61,6 +61,7 @@ tests/
 22. **بازبینی بصری کور (QA):** نود QA فقط `DesignSpec` + عکس رندر را می‌بیند؛ تصمیم اصلاح با Orchestrator و فقط از راه `delegate_edit`؛ حداکثر `QA_MAX_ROUNDS` دور.
 23. **روند کار:** هر ابزار ایجنت فیلد `why` دارد که فقط `ToolSpec.schema()` تزریق و `run_agent` جدا می‌کند؛ مدل‌های آرگومان ابزارها `why` نمی‌گیرند. هر نود گراف و هر نوبت چت با `events.step` شروع می‌شود. پنل روند کار را فقط از `apps/panel/flow.py` و یک پولر (`runs/<id>/flow/`، ۲۰۴ وقتی چیزی عوض نشده) می‌خواند.
 24. **فضای کار پروژه:** فرم ورودی و کارت تایید هرگز در پولینگ جایگزین نمی‌شوند. پیش‌نمایش فایل فقط از `tree.preview_ctx` و با همان قواعد مسیر `Workspace` انجام می‌شود. Firecrawl فقط از `clients.firecrawl_post` (REST، نه SDK).
+25. **رونویسی با API اختصاصی (Whisper و مشابه):** فقط با `LLMModel.api="transcriptions"` و از همان `router.generate` (گامش در پروفایل `transcript` کنار مدل‌های چندرسانه‌ای می‌نشیند)؛ آداپتر از `adapters/transcription.py` استفاده می‌کند. گام رونویسی که نمی‌تواند سرویس بدهد (بدون صوت، قالب `aac`، آداپتر بدون `transcribe`) **رد (skip)** می‌شود، نه خطا. زبان از `input_audio.language` می‌آید و `clean_messages` آن را از API چت حذف می‌کند. `ChatResult.json_text` را فقط آداپتر رونویسی پر می‌کند.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.
@@ -84,3 +85,4 @@ tests/
 - ستون `LLMCall.run_id` برای شناسه‌ی گفتگوی آزمایشگاه (`ChatThread.id`) هم به کار می‌رود.
 - `Provider.cache_ttl_seconds` عدد تقریبی است؛ با `cached_tokens` واقعی تنظیمش کن.
 - مقدار `lucide` و متغیرهای daisyUI را بعد از هر ارتقا در مرورگر وارسی کن.
+- Whisper با ثانیه حساب می‌شود؛ توکن و هزینه‌اش صفر ثبت می‌شود. `gpt-4o-transcribe` فقط `response_format=json` می‌پذیرد.

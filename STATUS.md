@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-10 · **فاز جاری:** ۲۲ تمام (فضای کار پروژه، جریان کار زنده، درخت فایل، ورودی یکپارچه) · **آخرین `make test`:** `239 passed` (Postgres 18.6 محلی + `doctor` و `ruff` OK)
+**آخرین به‌روزرسانی:** 2026-12-10 · **فاز جاری:** ۲۳ تمام (رونویسی با API اختصاصی Whisper) · **آخرین `make test`:** `253 passed` (Postgres 18.6 محلی + `doctor` و `ruff` OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -30,6 +30,7 @@
 | ۲۰ | Orchestrator اول و ورودی آزاد | ☑ تمام | آپلود و استخراج سند (`txt/md/pdf/docx`) در `uploads.py`/`documents.py`، ابزارهای `tools_inputs.py` (`read_document`، `transcribe_audio`، `web_research` با سقف ۳)، نود `plan` و بوم `auto` و `snap_canvas` و هم‌گام‌سازی `canvas` در `prep_assets`، رویداد `step`، قرارداد جدید `POST /panel/new/` و انتخاب بوم در کارت تایید، تست‌های `test_documents.py`/`test_plan_inputs.py` و بازنویسی `test_studio.py`/`test_e2e_slides.py`/`test_e2e_studio.py`/`test_playbook_skills.py` همگی سبز |
 | ۲۱ | بازبینی بصری کور و اصلاح | ☑ تمام | تنظیمات `QA_ENABLED`/`QA_MAX_ROUNDS`/`QA_IMAGE_SIDE`، منطق خالص `apps/workflows/qa.py`، نودهای `visual_qa` و `review` و `final_report` در `slides.py`، پرامپت `REVIEW`، برچسب‌های `qa` و رویداد `_event.html`، تست‌های `test_qa.py` و `test_qa_loop.py` + بازنویسی تست‌های e2e قدیمی (`209 passed, 1 xfailed`) |
 | ۲۲ | فضای کار پروژه و جریان زنده | ☑ تمام | رابط سه‌ستونه، تزریق فیلد `why` متمرکز، پولر واحد `/flow/` با ۲۰۴، درخت فایل `apps/panel/tree.py` + مودال پیش‌نمایش اسلایدها، ضبط صوت مرورگر، پذیرش انواع پیوست در چت پروژه، کلاینت REST مستقیم Firecrawl (`239 passed`) |
+| ۲۳ | رونویسی با API اختصاصی (Whisper) | ☑ تمام | فیلد `LLMModel.api` (migration `llm/0003_llmmodel_api`)، `adapters/transcription.py`، `OpenAICompatAdapter.transcribe`، `ChatResult.json_text`، skip شدن گام رونویسی در روتر (`needs_audio`/`unsupported_audio_format`/`unsupported_api`)، تست کلید با WAV ساکت، provider/model سیدشده‌ی `whisper`/`whisper-1`، ۱۴ تست جدید (`253 passed`) |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -52,6 +53,7 @@
 - [ ] **روی ماشین خودت (فاز ۲۰):** PDF فارسی واقعی را آپلود کن و خروجی `research/inputs/<id>.txt` را بخوان (بررسی کیفیت ترتیب/اتصال حروف در `pypdf`)؛ یک PDF/docx فارسی آپلود کن و موضوع نده تا بدون `web_search` و با بوم `auto` (مثلاً `1080x1920` برای محتوای استوری‌مانند) ساخته شود؛ همچنین یک اجرای فقط با موضوع تست کن تا `web_research` صدا زده شود.
 - [ ] **روی ماشین خودت (فاز ۲۱):** یک دک ۶ اسلایدی با عمداً یک اسلاید ناهماهنگ بساز یا `s3.html` را دستکاری کن تا `qa` آن را `blocker` گزارش دهد، `review` اصلاحش کند، پیام کوتاه فارسی در چت بیاید و توکن تماس `qa` در صفحه‌ی مصرف زیر «بازبین بصری» دیده شود؛ در صورت نیاز `QA_IMAGE_SIDE` یا گام اول پروفایل `vision` را تنظیم کن.
 - [ ] **روی ماشین خودت (فاز ۲۲):** از `/panel/` یک سند و یک صوت ضبط‌شده با دکمه‌ی میکروفون پیوست کن و بوم را خودکار بگذار؛ در صفحه‌ی پروژه ستون راست منو، وسط روند کار و چپ درخت فایل را بررسی کن؛ دکمه‌ی ضبط صوت و آپلود در چت پروژه، مودال پیش‌نمایش اسلایدها و تست REST فایرکراول را در مرورگر واقعی چک کن.
+- [ ] **روی ماشین خودت (فاز ۲۳):** Whisper واقعی با gateway خودت را تست کن و نتیجه‌ی «ابهام‌ها» را اینجا بنویس: (۱) آیا `response_format=verbose_json` + `timestamp_granularities` پذیرفته می‌شود (اگر ۴۰۰ داد، `default_params` مدل را در ادمین به `{"response_format": "json"}` عوض کن، منطق را نه)؛ (۲) سقف حجم فایل gateway (OpenAI: ۲۵MB؛ سقف آپلود پروژه ۱۸MB است)؛ (۳) آیا `language="fa"` پذیرفته می‌شود؛ (۴) کیفیت فارسی Whisper در برابر Gemini روی یک صوت واقعی. مسیر: `/panel/keys/` کلید provider «Whisper» ← «تست» باید `OK` بدهد؛ در `/panel/models/` گام Whisper را به پروفایل «تبدیل صوت به متن» اضافه/اول کن؛ در `/panel/lab/` یک mp3 یا wav پیوست کن (بدون صوت باید پیام «این مدل فقط صوت را رونویسی می‌کند» بیاید و در جزئیات تماس `duration` دیده شود)؛ یک `.aac` بده تا گام Whisper رد شود و Gemini جواب بدهد؛ از `/panel/` یک صدای ضبط‌شده بده تا `transcribe_audio` از مسیر Whisper اجرا شود.
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -64,9 +66,19 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-همه‌ی فازهای ۰ تا ۲۲ تکمیل و تست شده‌اند (`239 passed` روی Postgres 18.6 محلی + `doctor` و `ruff` OK).
+همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند (`253 passed` روی Postgres 18.6 محلی + `doctor` و `ruff` OK).
 
-یافته‌ها و ویژگی‌های فاز ۲۲:
+یافته‌ها و ویژگی‌های فاز ۲۳:
+- موتور رونویسی حالا **داده** است نه کد: `LLMModel.api` (`chat` | `transcriptions`) تعیین می‌کند روتر `adapter.chat` را صدا بزند یا `adapter.transcribe`. هیچ تابع/endpoint تازه‌ای در روتر اضافه نشد؛ کلید چرخشی، fallback، `LLMCall`، `scrub` و بودجه دست‌نخورده کار می‌کنند.
+- `apps/llm/adapters/transcription.py` تنها جای تصمیم «آیا این درخواست به مدل رونویسی می‌رود؟» است: `find_audio` (جدیدترین part `input_audio`)، `upload_name` (قالب‌های مجاز؛ `aac` عمداً نیست)، `to_transcript_json` (شکل `TranscriptDoc`) و `silent_wav_b64` برای تست کلید.
+- گام رونویسی که نمی‌تواند سرویس بدهد **skip** می‌شود (`needs_audio` / `unsupported_audio_format` / `unsupported_api`) نه `bad_request`؛ چون `bad_request` در روتر یعنی «فوراً شکست» و fallback به Gemini را می‌کشت.
+- `ChatResult.json_text` را فقط آداپتر رونویسی پر می‌کند و `generate_model` اول آن را می‌خواند؛ پس `transcribe_audio` بدون هیچ شاخه‌ای هم با Gemini و هم با Whisper کار می‌کند.
+- زبان فقط راهنماست: از `input_audio.language` می‌آید (فقط کد ۲–۳ حرفی)، `clean_messages` آن را از پیام‌های چت پاک می‌کند و پارامتر صریح گام/مدل بر آن مقدم است.
+- Whisper توکن ندارد: `Usage()` صفر، `cost_usd` خالی و مدت صوت در `LLMCall.response.duration`؛ پس سقف `token_budget` آن را نمی‌شمارد.
+- `PROFILES` عمداً دست نخورد: مدل `whisper-1` سید می‌شود ولی گام آن را کاربر از `/panel/models/` به پروفایل `transcript` اضافه/جابه‌جا می‌کند (تست فاز ۱ تک‌گام بودن Gemini را گارد می‌کند).
+- در آزمایشگاه، مدل رونویسی تک‌نوبتی است: هر پیام باید صوت داشته باشد (`capability_problem`) و فقط جدیدترین صوت رونویسی می‌شود.
+
+یافته‌های فاز ۲۲:
 - تزریق متمرکز فیلد `why` برای تمام ابزارها در `agent_loop.py` انجام شد.
 - ماژول‌های `flow.py` (روند کار زنده) و `tree.py` (درخت فایل) همراه با پولر واحد `/flow/` اضافه شدند.
 - پیاده‌سازی کلاینت مستقیم REST برای Firecrawl در `clients.py` جهت حفظ پیشوند مسیر `base_url`.

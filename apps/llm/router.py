@@ -11,6 +11,7 @@ from decimal import Decimal
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
+from apps.llm.adapters import transcription
 from apps.llm.adapters.gemini import GeminiAdapter
 from apps.llm.adapters.openai_compat import OpenAICompatAdapter
 from apps.llm.errors import (
@@ -20,7 +21,7 @@ from apps.llm.errors import (
     LLMError,
     decide_action,
 )
-from apps.llm.models import ApiKey, LLMCall, Profile
+from apps.llm.models import ApiKey, LLMCall, LLMModel, Profile
 from apps.llm.types import ChatResult
 
 ADAPTERS = {"openai_compat": OpenAICompatAdapter(), "gemini": GeminiAdapter()}
@@ -190,6 +191,33 @@ def enforce_budget(run_id) -> None:
         raise BudgetExceeded(f"token budget exhausted: {used} of {budget}")
 
 
+def _transcription_skip(step, messages) -> str:
+    """Empty string = this transcription step can serve the request; else the skip reason."""
+    if not hasattr(ADAPTERS[step.model.provider.kind], "transcribe"):
+        return "unsupported_api"
+    audio = transcription.find_audio(messages)
+    if audio is None:
+        return "needs_audio"
+    if transcription.upload_name(audio.fmt) is None:
+        return "unsupported_audio_format"
+    return ""
+
+
+def _call_adapter(step, key, messages, tools, params) -> ChatResult:
+    adapter = ADAPTERS[step.model.provider.kind]
+    common = dict(
+        provider=step.model.provider,
+        api_key=key.secret,
+        model=step.model,
+        messages=messages,
+        params=params,
+        timeout=step.timeout_s,
+    )
+    if step.model.api == LLMModel.Api.TRANSCRIPTIONS:
+        return adapter.transcribe(**common)
+    return adapter.chat(tools=tools, **common)
+
+
 def generate(
     profile_slug: str,
     messages: list[dict],
@@ -211,6 +239,11 @@ def generate(
     safe_request = redact(messages)
 
     for step in steps:
+        if step.model.api == LLMModel.Api.TRANSCRIPTIONS:
+            why_skip = _transcription_skip(step, messages)
+            if why_skip:
+                attempts.append({"step": step.order, "model": step.model.slug, "skipped": why_skip})
+                continue
         keys = _candidate_keys(step, profile, _sticky_key_id(run_id, agent, step.order))
         if not keys:
             attempts.append(
@@ -238,15 +271,7 @@ def generate(
                 request={"messages": safe_request, "tools": tools},
             )
             try:
-                result = ADAPTERS[step.model.provider.kind].chat(
-                    provider=step.model.provider,
-                    api_key=key.secret,
-                    model=step.model,
-                    messages=messages,
-                    tools=tools,
-                    params=final_params,
-                    timeout=step.timeout_s,
-                )
+                result = _call_adapter(step, key, messages, tools, final_params)
             except LLMError as err:
                 err.message = scrub(err.message, key.secret)
                 err.args = (f"{err.kind}: {err.message}",)

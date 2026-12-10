@@ -54,10 +54,20 @@ class ApiKey(models.Model):
 
 
 class LLMModel(models.Model):
+    class Api(models.TextChoices):
+        CHAT = "chat", "Chat (messages, tools)"
+        TRANSCRIPTIONS = "transcriptions", "Audio transcriptions (POST /audio/transcriptions)"
+
     provider = models.ForeignKey(Provider, on_delete=models.CASCADE, related_name="models")
     slug = models.SlugField(unique=True)
     display_name = models.CharField(max_length=100)
     model_id = models.CharField(max_length=200, help_text="Exact string sent to the API.")
+    api = models.CharField(
+        max_length=20,
+        choices=Api.choices,
+        default=Api.CHAT,
+        help_text="chat = the normal chat API; transcriptions = Whisper-style upload endpoint.",
+    )
     supports_vision = models.BooleanField(default=False)
     supports_tools = models.BooleanField(default=True)
     supports_json = models.BooleanField(default=True)

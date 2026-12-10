@@ -61,7 +61,11 @@ def transcribe_audio(path: Path, *, run_id=None, language_hint: str = "fa") -> T
                 },
                 {
                     "type": "input_audio",
-                    "input_audio": {"data": base64.b64encode(data).decode(), "format": fmt},
+                    "input_audio": {
+                        "data": base64.b64encode(data).decode(),
+                        "format": fmt,
+                        "language": language_hint,  # hint for transcription endpoints (Whisper)
+                    },
                 },
             ],
         },

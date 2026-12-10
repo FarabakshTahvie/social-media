@@ -1,8 +1,10 @@
+import base64
 import json
 
 import openai
 from openai import OpenAI
 
+from apps.llm.adapters import transcription
 from apps.llm.adapters.base import clean_messages
 from apps.llm.errors import LLMError
 from apps.llm.types import ChatResult, ToolCall, Usage
@@ -116,4 +118,41 @@ class OpenAICompatAdapter:
             finish_reason=choice.finish_reason or "",
             assistant_message=assistant,
             raw=resp.model_dump(mode="json"),
+        )
+
+    def transcribe(self, *, provider, api_key, model, messages, params, timeout) -> ChatResult:
+        """POST {base_url}/audio/transcriptions (Whisper-style).
+
+        The audio comes from the request's newest `input_audio` part; the rest of `messages` is ignored.
+        """
+        audio = transcription.find_audio(messages)
+        if audio is None:
+            raise LLMError("bad_request", "no input_audio part in the request")
+        name = transcription.upload_name(audio.fmt)
+        if name is None:
+            raise LLMError(
+                "bad_request",
+                f"audio format {audio.fmt!r} is not accepted by the transcriptions endpoint",
+            )
+        kwargs = {"model": model.model_id, "file": (name, base64.b64decode(audio.b64)), **params}
+        if audio.language:
+            kwargs.setdefault("language", audio.language)  # an explicit param (step/model) wins
+        client = self.client(provider, api_key, timeout)
+        try:
+            resp = client.audio.transcriptions.create(**kwargs)
+        except Exception as exc:  # noqa: BLE001
+            raise map_openai_error(exc) from exc
+        finally:
+            close = getattr(client, "close", None)
+            if callable(close):
+                close()
+        data = transcription.as_dict(resp)
+        text = str(data.get("text") or "")
+        return ChatResult(
+            text=text,
+            usage=Usage(),  # billed per second, not per token (duration stays in `raw`)
+            finish_reason="stop",
+            assistant_message={"role": "assistant", "content": text},
+            json_text=transcription.to_transcript_json(data, audio.language),
+            raw=data,
         )

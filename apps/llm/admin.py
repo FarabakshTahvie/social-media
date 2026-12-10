@@ -17,7 +17,7 @@ class ApiKeyAdmin(admin.ModelAdmin):
 
 @admin.register(LLMModel)
 class LLMModelAdmin(admin.ModelAdmin):
-    list_display = ("slug", "provider", "model_id", "supports_vision", "is_active")
+    list_display = ("slug", "provider", "model_id", "api", "supports_vision", "is_active")
 
 
 class StepKeyInline(admin.TabularInline):

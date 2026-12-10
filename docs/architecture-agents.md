@@ -204,6 +204,9 @@ sequenceDiagram
 ## ۱۱.۶ روند کار، تزریق `why` و فضای کار پروژه
 تمام ابزارهای ایجنت‌ها فیلد `why` را به‌صورت متمرکز از طریق `ToolSpec.schema()` دریافت می‌کنند و `run_agent` قبل از اعتبارسنجی مدل آرگومان‌ها آن را جدا کرده و در رویداد `tool_call` ثبت می‌کند؛ همچنین در صورت اتمام گام‌ها (`max_steps`) نوبت جمع‌بندی `finalize` با تاریخچه‌ی تخت‌شده بدون ابزار اجرا می‌شود تا سناریوی بدون منبع تولید نشود. رابط کاربری پروژه سه‌ستونه است و روند کار را از ماژول `apps.panel.flow` و درخت فایل را از `apps.panel.tree` با یک پولر سبک واحد (`/flow/`) می‌خواند. تماس‌های Firecrawl نیز مستقیماً از طریق کلاینت REST پیاده‌سازی شده تا پیشوند مسیر در gateway حفظ شود (فاز ۲۲).
 
+## ۱۱.۷ رونویسی با API اختصاصی (Whisper و مشابه)
+مدل‌های `LLMModel.api="transcriptions"` هم از همان `router.generate` می‌گذرند: روتر برای آن‌ها به‌جای `adapter.chat` متد `adapter.transcribe` را صدا می‌زند (آپلود multipart به `{base_url}/audio/transcriptions`) و گامی که نمی‌تواند سرویس بدهد (بدون بخش صوتی، قالب `aac`، آداپتر بدون `transcribe`) را **رد** می‌کند نه خطا، تا fallback به مدل چندرسانه‌ای نمیرد. خروجی هم `text` ساده است (آزمایشگاه) و هم `json_text` به شکل `TranscriptDoc` که `generate_model` ترجیح می‌دهد (فاز ۲۳).
+
 ## ۱۲. اسکیل راهنما (`playbook`)
 `Skill.kind` دو نوع `template` و `playbook` دارد؛ اتصال به هر ایجنت با `SkillBinding` تنظیم می‌شود و هنگام شروع پروژه در `Run.skills` snapshot می‌شود. `skill_runtime.for_run` بسته به ابزاردار بودن نقش (`research`، `builder`، `editor`، `orchestrator_chat`) اسکیل را به‌صورت `index` (با ابزارهای فقط‌خواندنی `skill_list`، `skill_read`، `skill_view_image`) یا برای نقش‌های بدون ابزار (`scenario`، `skill_author`) به‌صورت `inline` تحویل می‌دهد؛ پوشه‌ی `scripts/` هرگز اجرا یا خوانده نمی‌شود (فاز ۱۶).
 

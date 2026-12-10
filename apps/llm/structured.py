@@ -44,13 +44,14 @@ def generate_model[T: BaseModel](
     last = ""
     for _ in range(retries + 1):
         res = generate(profile, msgs, **kw)
-        last = res.text
+        # a transcription adapter already returns JSON; chat models return it as text
+        last = getattr(res, "json_text", "") or res.text
         try:
-            return schema.model_validate(extract_json(res.text))
+            return schema.model_validate(extract_json(last))
         except (json.JSONDecodeError, ValidationError) as exc:
             msgs = [
                 *msgs,
-                {"role": "assistant", "content": res.text},
+                {"role": "assistant", "content": last},
                 {
                     "role": "user",
                     "content": f"That was invalid: {str(exc)[:600]}\n"

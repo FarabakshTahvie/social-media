@@ -27,3 +27,6 @@ class ChatResult:
     assistant_message: dict = field(default_factory=dict)
     raw: dict = field(default_factory=dict)
     call_id: int | None = None  # LLMCall.id of the successful attempt
+    json_text: str = (
+        ""  # JSON made by the adapter itself (transcription endpoints); generate_model prefers it
+    )

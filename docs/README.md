@@ -33,6 +33,7 @@
 | ۲۰ | Orchestrator اول و ورودی آزاد | نود `plan`، ابزارهای `read_document`/`transcribe_audio`/`web_research`، آپلود سند، بوم `auto` و `snap_canvas`، رویداد `step` | [phase-20](phases/phase-20-orchestrator-first.md) |
 | ۲۱ | بازبینی بصری کور و اصلاح با Orchestrator | نود `visual_qa` (مدل vision کور فقط با DesignSpec و عکس)، نود `review`، گزارش غیرفنی فارسی | [phase-21](phases/phase-21-visual-qa.md) |
 | ۲۲ | فضای کار پروژه و جریان کار زنده | رابط سه‌ستونه (منو، روند کار، درخت فایل)، پولر واحد flow، ورودی یکپارچه با ضبط صوت و REST Firecrawl | [phase-22](phases/phase-22.md) |
+| ۲۳ | رونویسی با API اختصاصی (Whisper) | `LLMModel.api`، متد `transcribe` آداپتر، گام رونویسی در پروفایل `transcript` کنار مدل چندرسانه‌ای | [phase-23](phases/phase-23-whisper-transcription.md) |
 | — | معماری ایجنت‌ها | فایل، ویرایش، رندر، جابه‌جایی تصویر | [architecture-agents](architecture-agents.md) |
 
 ## وضعیت کد مرجع

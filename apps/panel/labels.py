@@ -5,7 +5,10 @@ The database keeps slugs/kind strings (data); this module is only the UI's dicti
 
 PROFILE_LABELS = {
     "chat": ("گفتگوی آزمایشگاه", "برای آزمودن مدل و کلید"),
-    "transcript": ("تبدیل صوت به متن", "فقط مدل‌هایی که صوت را می‌فهمند (Gemini)"),
+    "transcript": (
+        "تبدیل صوت به متن",
+        "مدل چندرسانه‌ای (Gemini) یا Whisper با endpoint رونویسی",
+    ),
     "web_cleaner": ("فیلتر صفحه‌های وب", "ارزان و سریع؛ خلاصه‌ی مرتبط از صفحه"),
     "search_agent": ("پژوهشگر", "جستجو، خواندن صفحه‌ها و ساخت خلاصه‌ی پژوهش"),
     "orchestrator": ("Orchestrator", "نوشتن سناریو و گفتگوی پس از ساخت؛ مدل قوی‌تر"),

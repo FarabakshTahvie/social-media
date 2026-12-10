@@ -72,26 +72,34 @@ def cache_state(scope_id, *, agent: str | None = None) -> dict | None:
 
 
 def capability_problem(profile_slug: str, uploads: list[Upload]) -> str | None:
-    """If the first active step doesn't support an attachment, block before calling (bad_request=fail)."""
-    if not uploads:
-        return None
+    """If the first active step can't take the message, block before calling (bad_request=fail)."""
     if any(u.kind == "document" for u in uploads):
         return "سند در آزمایشگاه پشتیبانی نمی‌شود؛ متن آن را در پیام بچسبان"
     profile = Profile.objects.filter(slug=profile_slug, is_active=True).first()
     if not profile:
-        return "این پروفایل وجود ندارد یا غیرفعال است"
+        return "این پروفایل وجود ندارد یا غیرفعال است" if uploads else None
     step = (
         profile.steps.select_related("model__provider")
         .filter(model__is_active=True, model__provider__is_active=True)
         .first()
     )
     if not step:
-        return "این پروفایل هیچ مدل فعالی ندارد"
+        return "این پروفایل هیچ مدل فعالی ندارد" if uploads else None
+    transcribes = step.model.api == "transcriptions"
+    if transcribes:
+        if not any(u.kind == "audio" for u in uploads):
+            return "این مدل فقط صوت را رونویسی می‌کند؛ یک فایل صوتی پیوست کن"
+    elif not uploads:
+        return None
     if any(u.kind in ("image", "logo") for u in uploads) and not step.model.supports_vision:
         return (
             f"مدل اول این پروفایل ({step.model.display_name}) تصویر را نمی‌فهمد؛ "
             "پروفایل vision یا chat را انتخاب کن"
         )
-    if any(u.kind == "audio" for u in uploads) and step.model.provider.kind != "gemini":
+    if (
+        any(u.kind == "audio" for u in uploads)
+        and step.model.provider.kind != "gemini"
+        and not transcribes
+    ):
         return "فایل صوتی فعلاً فقط با مدل‌های Gemini پشتیبانی می‌شود (پروفایل transcript)"
     return None
