@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-11 · **فاز جاری:** ۲۷ (حالت تک‌نفره: یک ایجنت Chat که تنها همه‌چیز را می‌سازد) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `290 passed` (۷ تست جدید فاز ۲۷ و همه‌ی تست‌های قدیمی سبز؛ `doctor` و `ruff` OK)
+**آخرین به‌روزرسانی:** 2026-12-12 · **فاز جاری:** ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `305 passed` (۱۵ تست جدید فاز ۲۸ و همه‌ی تست‌های قدیمی سبز؛ `ruff` OK، در `doctor` فقط Chromium محلی نصب نیست)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -35,6 +35,7 @@
 | ۲۵ | بریف اصلاحی: مرز نقش Orchestrator و اسکرول پایدار | ⚠ تمام ولی مورد باز دارد | حذف `read_slide` از `CHAT_TOOLS` و `REVIEW_TOOLS` (تابعش در `orchestrator_chat.py` برای تست‌ها ماند)؛ بازنویسی پرامپت‌های `ORCHESTRATOR_CHAT`، `EDITOR` و `REVIEW` به زبان چیزهای دیدنی؛ جایگزینی `stick` با `settle()` + `ResizeObserver` روی `.ws-col`/`#flow-scroll` و `overflow-anchor: none`؛ افزودن `.ws-scrollwrap` و دکمه‌ی `#jump-bottom` در `run_detail.html` و استایلش در `panel.css`؛ قوانین ۱۱ و ۲۷ در `CLAUDE.md` و به‌روزرسانی `docs/README.md` و `docs/architecture-agents.md`؛ ۶ تست جدید (`test_orchestrator_boundary.py`، `test_flow_scroll.py`) سبز (`267 passed, 1 failed` — تنها قرمز از قبل روی HEAD) |
 | ۲۶ | بریف اصلاحی: خطای `look`، حافظه‌ی دیدن و چرخه‌ی Orchestrator | ⚠ تمام ولی مورد باز دارد | `tools_media.ask_vision` و `generate_for` (`ctx.extra.get("generate") or router.generate` با `LOOK_SIDE=1280`)؛ `view_slide` (تا ۴ اسلاید) و `look_slide` (تا ۸ اسلاید) با سازگاری شکل قدیمی `{"scene": ...}` و یادداشت متنی خودکار vision در `view_slide`؛ `FAULT_LIMIT=2` و `IMAGE_TURN_RULE` با برچسب `image: <name>` در `agent_loop.py`؛ `FINALIZE_CHAT` و `finalize` در `run_turn`؛ قانون‌های ۲۸ و ۲۹ و دام جدید در `CLAUDE.md`؛ برچسب‌های `look`/`notes` در `labels.py`؛ ۳ فایل تست جدید (`test_vision_tools.py`، `test_agent_loop_guards.py`، `test_chat_turn_guards.py`، ۱۵ تست سبز) و به‌روزرسانی `test_orchestrator_chat.py` (`283 passed`) |
 | ۲۷ | حالت تک‌نفره (ایجنت Chat) | ⚠ تمام ولی مورد باز دارد | `solo.py`، پروفایل `chat_agent`، ابزار `set_plan`، یال شرطی بعد از `init`، هدایت `run_turn`، انتخاب حالت در استودیو، `tests/test_solo_mode.py` (`290 passed`) |
+| ۲۸ | زیرساخت: `AgentThread`، پنجره‌ی تصویر، هزینه‌ی cache‌دار | ⚠ تمام ولی مورد باز دارد | `price_cached_per_m` و `_cost` و `unpriced`، `AgentThread` و `threads.py`، پنجره‌ی لغزان تصویر و `_auto_notes` و بودجه و `VIEW_SIDE=768` در `agent_loop.py`، `describe_images`/`list_assets` در `tools_media.py`، سیم‌کشی `IMAGES_SOLO`/`IMAGES_ORCHESTRATOR` و ۳ فایل تست جدید (`305 passed`) |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -69,6 +70,7 @@
 - [ ] **روی ماشین خودت (فاز ۲۷):** وسط ساخت سرور را ببند و دوباره بالا بیاور؛ «ادامه» باید بقیه‌ی اسلایدها را بسازد.
 - [ ] **روی ماشین خودت (فاز ۲۷):** یک پروژه‌ی چند نفره بساز؛ رفتارش باید دقیقاً مثل قبل باشد.
 - [ ] **روی ماشین خودت (فاز ۲۷):** یک موضوع یکسان را در هر دو حالت بساز و توکن ورودی، `cached_tokens`، هزینه و زمان را در `STATUS.md` مقایسه کن (و ابهام‌های `max_tokens=16000`، schema `set_plan` در Gemini، ادامه‌ی پیوسته تا پایان و `cached_tokens` از قدم دوم به بعد را بررسی و اینجا ثبت کن).
+- [ ] **روی ماشین خودت (فاز ۲۸):** (۱) `price_cached_per_m` مدل‌ها را از قیمت gateway خودت در ادمین بگذار و هزینه‌ی یک اجرا را با قبل مقایسه کن (و تماس‌های بی‌قیمت در یادداشت «بدون قیمت» در صفحه‌ی مصرف دیده شوند)؛ (۲) در یک اجرای تک‌نفره ستون `cached_tokens` را ببین: بعد از هر حذف دسته‌ای باید یک افت و بعد برگشت باشد؛ (۳) در آزمایشگاه یک عکس به پروفایل DeepSeek بده و ببین واقعاً می‌بیند.
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -81,7 +83,14 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶ و فاز ۲۷ (حالت تک‌نفره: ایجنت Chat) پیاده شده‌اند (`290 passed`؛ `doctor` و `ruff` OK). موارد «روی ماشین خودت» فازهای ۲۴ تا ۲۷ (از جمله ابهام‌های اجرای واقعی فاز ۲۷) هنوز باز است.
+همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat) و فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار) پیاده شده‌اند (`305 passed`؛ `ruff` OK؛ در `doctor` تنها Chromium محلی نیاز به `uv run playwright install chromium` دارد). موارد «روی ماشین خودت» فازهای ۲۴ تا ۲۸ هنوز باز است.
+
+یافته‌های فاز ۲۸ (زیرساخت: `AgentThread`، پنجره‌ی تصویر، هزینه‌ی cache‌دار):
+- هزینه‌ی cache‌دار: فیلد اختیاری `LLMModel.price_cached_per_m` (migration `llm/0004_llmmodel_price_cached_per_m`) و محاسبه‌ی `_cost` با کسر `cached = min(usage.cached_tokens, usage.input_tokens)` و شمارش `unpriced` در `panel/usage.py` و نمایش هشدار در `_usage.html` اضافه شد.
+- رشته‌ی پایدار: مدل `AgentThread(run, key)` (migration `workflows/0008_agentthread`) و ماژول `apps/workflows/threads.py` (`strip_images`، `repair` برای `tool_call`های بی‌جواب، `load`، `save`، `exists`) و پارامتر `thread` در `run_agent` پیاده شدند (ذخیره در مرز هر قدم و پس از `finalize`؛ `AgentThread` تا فاز ۲۹ فقط در تست استفاده می‌شود).
+- پنجره‌ی لغزان تصویر و یادداشت خودکار: در `agent_loop.py` تصاویر خروجی ابزارها با `VIEW_SIDE=768` در `messages` می‌مانند و هنگام عبور از سقف پنجره (`IMAGES_ORCHESTRATOR=(10, 40)`، `IMAGES_BUILDER=(5, 20)`، `IMAGES_SOLO=(10, 40)`) به‌صورت دسته‌ای تا نصف پنجره با `IMAGE_PLACEHOLDER` جایگزین می‌شوند تا کش پیشوندی کمتر بشکند؛ بودجه‌ی دیدن با `IMAGE_LIMIT_TEXT` اعمال می‌شود بدون حذف ابزار از `tools`؛ و هر ابزار تصویرساز در صورت نبود `VISION NOTES` از `_auto_notes` (`tools_media.describe_images`) یادداشت متنی می‌گیرد (`LIST_ASSETS_TOOL` نیز در `tools_media.py` تعریف شد).
+- تست‌های قدیمی که پیش‌فرض تک‌نوبتی بودن تصویر یا متن `shown for this turn only` یا ارجاع مستقیم به لیست پیام‌ها داشتند (`test_agent_loop_guards.py`، `test_orchestrator_chat.py`، `test_vision_tools.py`، `test_lab.py`، `test_e2e_studio.py`) با رفتار پنجره‌ای جدید هم‌تراز و بازنویسی شدند و ۳ فایل تست جدید (`tests/test_cost_cached.py`، `tests/test_agent_threads.py`، `tests/test_image_window.py` + `tests/agent_fakes.py`) اضافه شدند.
+- نکته برای ابهام‌های اجرای واقعی: چون `doctor` در محیط فعلی `FAIL setup: Chromium برای رندر اسلاید` نشان داد (نیاز به `uv run playwright install chromium`) و تماس شبکه‌ای/کلید واقعی در دسترس نبود، موارد «روی ماشین خودت» فاز ۲۸ (هزینه‌ی واقعی با `price_cached_per_m`، رفتار `cached_tokens` حین حذف دسته‌ای، و قابلیت دیدن عکس در پروفایل DeepSeek) باز مانده‌اند.
 
 یافته‌های فاز ۲۷ (حالت تک‌نفره):
 - `Run.is_solo` بدون فیلد جدید روی `Run.input["agent_mode"] == "solo"` قرار گرفت و scope فایل‌سیستم `"solo"` به `SCOPES` اضافه شد.

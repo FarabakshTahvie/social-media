@@ -74,6 +74,13 @@ class LLMModel(models.Model):
     context_window = models.PositiveIntegerField(null=True, blank=True)
     price_in_per_m = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
     price_out_per_m = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
+    price_cached_per_m = models.DecimalField(
+        max_digits=10,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text="Price of an input token served from the provider cache; empty = same as price_in_per_m.",
+    )
     blocked_params = models.JSONField(
         default=list, blank=True, help_text="Params stripped before sending, e.g. temperature."
     )

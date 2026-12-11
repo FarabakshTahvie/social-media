@@ -183,7 +183,7 @@ def fake_llm(monkeypatch):
             if agent == "orchestrator:plan":
                 return _reply("معماری مدرن ایران آجر و نور را کنار هم می‌نشاند.")
             if agent == "orchestrator":
-                self.chat_messages.append(messages)
+                self.chat_messages.append(list(messages))
                 return _reply(
                     "تصویر پیوست‌شده ثبت شد.",
                     usage=Usage(input_tokens=4000, output_tokens=150),

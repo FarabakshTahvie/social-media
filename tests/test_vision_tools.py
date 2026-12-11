@@ -107,7 +107,7 @@ def test_view_slide_attaches_pictures_and_also_saves_a_text_description(deck):
     out = oc.view_slide(ctx, oc.ViewSlideArgs(scenes=["s1", "s2"]))
     base = ctx.workspace.root
     assert out.images == [base / "renders/main/s1.png", base / "renders/main/s2.png"]
-    assert "picture of s1, s2 (shown for this turn only)" in out.text
+    assert "picture of s1, s2 (attached to your next message)" in out.text
     assert "write what you see" in out.text
     assert "VISION NOTES" in out.text and "heading top right" in out.text
     assert fake.calls[0]["agent"] == "orchestrator:notes"

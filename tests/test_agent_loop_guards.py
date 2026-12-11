@@ -141,13 +141,13 @@ def test_image_turn_demands_notes_and_the_picture_is_gone_next_turn(ctx, tmp_pat
     image_turn = script.seen[1][-1]
     assert image_turn["role"] == "user" and isinstance(image_turn["content"], list)
     rule = image_turn["content"][0]["text"]
-    assert rule.startswith("Attached images (this turn only)") and "BEFORE any tool call" in rule
+    assert rule.startswith("Attached images") and "BEFORE any tool call" in rule
     assert {"type": "text", "text": "image: s2"} in image_turn["content"]
     assert sum(p["type"] == "image_url" for p in image_turn["content"]) == 1
 
+    # Sliding window keeps the picture visible on subsequent turns until evicted
     after = script.seen[2]
-    assert {"role": "user", "content": "[تصویر حذف شد]"} in after
-    assert not any(
+    assert any(
         isinstance(m.get("content"), list)
         and any(p.get("type") == "image_url" for p in m["content"])
         for m in after

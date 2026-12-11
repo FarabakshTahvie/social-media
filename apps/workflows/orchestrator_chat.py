@@ -13,7 +13,7 @@ from django.conf import settings
 from pydantic import BaseModel, Field, model_validator
 
 from apps.workflows import image_finder, prompts, runner, skill_runtime, skills
-from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec, run_agent
+from apps.workflows.agent_loop import IMAGES_ORCHESTRATOR, Ctx, ToolOutput, ToolSpec, run_agent
 from apps.workflows.events import step
 from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage, Skill, Upload
 from apps.workflows.skill_author import SkillInterview
@@ -209,9 +209,9 @@ def view_slide(ctx: Ctx, a: ViewSlideArgs) -> ToolOutput:
     if not have:
         return ToolOutput(f"ERROR: no render yet for {', '.join(missing)}")
     lines = [
-        f"picture of {', '.join(s for s, _ in have)} (shown for this turn only)",
-        "The pictures are attached to your NEXT message and then gone: in that message write what "
-        "you see, one line per slide, before any tool call.",
+        f"picture of {', '.join(s for s, _ in have)} (attached to your next message)",
+        "The pictures stay visible for a while and are then removed from memory: in your next "
+        "message write what you see, one line per slide, before any tool call.",
     ]
     if missing:
         lines.append(f"no render yet: {', '.join(missing)}")
@@ -515,7 +515,7 @@ CHAT_TOOLS = [
     ),
     ToolSpec(
         "view_slide",
-        "SEE the renders of up to 4 slides together (pictures for ONE turn only; a saved text "
+        "SEE the renders of up to 4 slides together (pictures stay visible for a while; a saved text "
         "description of each is returned too).",
         ViewSlideArgs,
         view_slide,
@@ -665,6 +665,7 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
                 max_steps=16,
                 generate=generate,
                 finalize=FINALIZE_CHAT,
+                images=IMAGES_ORCHESTRATOR,
             )
         reply = res.text or f"(stopped: {res.stopped})"
     except Exception as exc:  # noqa: BLE001  (a failed turn must still answer, never hang the UI)

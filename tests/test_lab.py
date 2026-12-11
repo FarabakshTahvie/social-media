@@ -355,7 +355,7 @@ def test_project_chat_attachment_becomes_asset_and_history_stays_text(c, tmp_pat
     logged_messages = []
 
     def fake_gen(profile, messages, **kw):
-        logged_messages.append(messages)
+        logged_messages.append(list(messages))
         return ChatResult(text="لوگو اضافه شد", usage=Usage(input_tokens=10, output_tokens=5))
 
     def fake_renderer(r, html_rel, out_rel, *, width, height):

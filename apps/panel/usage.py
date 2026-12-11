@@ -56,6 +56,7 @@ def summarize(run_id=None, days: int = 7) -> dict:
 
     return {
         "total": total,
+        "unpriced": qs.filter(ok=True, cost_usd__isnull=True).count(),
         "cache_rate": round(total["cached"] / total["input"], 3) if total["input"] else 0,
         "by_model": rows("model__display_name"),
         "by_key": rows("key__label"),

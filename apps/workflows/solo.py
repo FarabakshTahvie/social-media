@@ -13,7 +13,7 @@ from django.conf import settings
 from apps.llm import router
 from apps.workflows import orchestrator_chat as oc
 from apps.workflows import prompts, runner, skill_runtime
-from apps.workflows.agent_loop import AgentResult, Ctx, ToolOutput, ToolSpec, run_agent
+from apps.workflows.agent_loop import IMAGES_SOLO, AgentResult, Ctx, ToolOutput, ToolSpec, run_agent
 from apps.workflows.contracts import Canvas, DesignSpec, ScenarioPackage, snap_canvas
 from apps.workflows.events import step
 from apps.workflows.models import Asset, Run, RunMessage
@@ -165,6 +165,7 @@ def _run(
         max_steps=MAX_STEPS,
         generate=_guarded(generate or router.generate),
         finalize=oc.FINALIZE_CHAT,
+        images=IMAGES_SOLO,
     )
 
 

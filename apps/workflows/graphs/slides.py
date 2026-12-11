@@ -13,7 +13,7 @@ from langgraph.types import Command, Send, interrupt
 from apps.llm.errors import AllAttemptsFailed, LLMError
 from apps.llm.structured import StructuredOutputError, generate_model
 from apps.workflows import documents, image_finder, prompts, qa, render, runner, skill_runtime, solo
-from apps.workflows.agent_loop import ASK_USER_TOOL, Ctx, ToolSpec, run_agent
+from apps.workflows.agent_loop import ASK_USER_TOOL, IMAGES_ORCHESTRATOR, Ctx, ToolSpec, run_agent
 from apps.workflows.assets import register_upload
 from apps.workflows.contracts import CANVAS_PRESETS, Canvas, ScenarioPackage, snap_canvas
 from apps.workflows.events import emit, step
@@ -517,6 +517,7 @@ def review(state: State, config):
         task=task,
         tools=[*tools, *bundle.tools],
         max_steps=16,
+        images=IMAGES_ORCHESTRATOR,
     )
     return {
         "last_edited": edited,

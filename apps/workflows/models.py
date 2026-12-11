@@ -212,3 +212,18 @@ class RenderCDN(models.Model):
 class RenderSettings(models.Model):  # singleton: pk=1
     MODES = [("offline", "آفلاین"), ("allowlist", "فقط CDNهای مجاز"), ("open", "هر میزبان عمومی")]
     mode = models.CharField(max_length=10, choices=MODES, default="allowlist")
+
+
+class AgentThread(models.Model):
+    """The conversation of one persistent agent of a run: key = orchestrator | builder:<scene> | image | chat.
+
+    Text only (OpenAI-style messages, provider_data included). Pictures are never stored.
+    """
+
+    run = models.ForeignKey(Run, on_delete=models.CASCADE, related_name="threads")
+    key = models.CharField(max_length=60)
+    messages = models.JSONField(default=list)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["run", "key"], name="uniq_run_thread")]

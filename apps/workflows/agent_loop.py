@@ -4,8 +4,9 @@ Supports:
   * typed tool arguments via Pydantic (ToolSpec)
   * tool errors returned as text to the model (never crashing the loop)
   * system faults (unexpected exceptions) switch a tool off after FAULT_LIMIT in a row
-  * ToolOutput.images attached ONLY for the next turn (and stripped on subsequent turns
-    without mutating earlier prefix messages, preserving provider prompt caches)
+  * persistent conversations (thread=...), see apps/workflows/threads.py
+  * pictures returned by tools stay in the conversation inside a sliding window and are removed in
+    batches (every changed message breaks the provider's prompt cache from that message on)
   * RunEvent logging (llm, tool_call, tool_result)
 """
 
@@ -17,6 +18,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, ValidationError
 
 from apps.llm import router
+from apps.workflows import threads
 from apps.workflows.assets import image_data_url
 from apps.workflows.events import emit
 from apps.workflows.workspace import Workspace, WorkspaceError
@@ -27,11 +29,20 @@ WHY_RULE = (
     "telling the user what you are doing and why."
 )
 FAULT_LIMIT = 2  # system faults in a row before a tool is switched off for the rest of the task
+VIEW_SIDE = 768  # pictures a model looks at directly are sent this small (about half the tokens)
+# (window = pictures visible at once, budget = pictures shown per run_agent call)
+IMAGES_ORCHESTRATOR = (10, 40)
+IMAGES_BUILDER = (5, 20)
+IMAGES_SOLO = (10, 40)
 IMAGE_TURN_RULE = (
-    "Attached images (this turn only). They disappear after your next reply and you will NOT see "
-    "them again, so BEFORE any tool call write in plain text what you see: one short line per image "
-    "(its name, then the elements, positions and problems that matter, or 'nothing wrong'). "
-    "That text is your memory. Then continue the task."
+    "Attached images. They stay visible for a while and are removed from memory later, so BEFORE any "
+    "tool call write in plain text what you see: one short line per image (its name, then the "
+    "elements, positions and problems that matter, or 'nothing wrong'). That text is your memory; "
+    "the picture is not. Then continue the task."
+)
+IMAGE_LIMIT_TEXT = (
+    "(IMAGE LIMIT: {n} pictures were already shown in this task, so no more are attached. "
+    "Use the VISION NOTES above, or ask a text question with look or look_slide.)"
 )
 
 
@@ -82,24 +93,33 @@ class AgentResult:
     question: str = ""  # only set when stopped == 'ask_user': the pausing tool's own output text
 
 
-def _strip_old_images(messages: list[dict]) -> list[dict]:
-    """Replace image parts in earlier turns with a fixed text marker, leaving the prefix stable."""
+def _image_slots(messages: list[dict]) -> list[tuple[int, int]]:
+    """(message index, part index) of every picture, oldest first."""
     out = []
-    for m in messages:
+    for mi, m in enumerate(messages):
         c = m.get("content")
-        if isinstance(c, list) and any(
-            isinstance(p, dict) and p.get("type") == "image_url" for p in c
-        ):
-            new_parts = [
-                {"type": "text", "text": "[تصویر حذف شد]"}
+        if isinstance(c, list):
+            out += [
+                (mi, pi)
+                for pi, p in enumerate(c)
                 if isinstance(p, dict) and p.get("type") == "image_url"
-                else p
-                for p in c
             ]
-            out.append({**m, "content": new_parts})
-        else:
-            out.append(m)
     return out
+
+
+def evict_images(messages: list[dict], window: int, protect: int = 0) -> int:
+    """Keep at most `window` pictures. When there are more, drop the OLDEST ones down to half the
+    window, never the `protect` newest: one batch every few views instead of one change per step."""
+    slots = _image_slots(messages)
+    if len(slots) <= window:
+        return 0
+    keep = max(window // 2, protect)
+    dropped = slots[: max(0, len(slots) - keep)]
+    for mi, pi in dropped:
+        parts = list(messages[mi]["content"])
+        parts[pi] = {"type": "text", "text": threads.IMAGE_PLACEHOLDER}
+        messages[mi] = {**messages[mi], "content": parts}
+    return len(dropped)
 
 
 def _flatten_tools(messages: list[dict]) -> list[dict]:
@@ -122,7 +142,6 @@ def _flatten_tools(messages: list[dict]) -> list[dict]:
 
 
 def _fault_text(exc: Exception) -> str:
-    """Unexpected exception of a tool: same first line as before, plus a hint that it is not the model's fault."""
     return (
         f"ERROR: {type(exc).__name__}: {exc}\n"
         "(system fault: this is not a mistake in your arguments. Do not repeat the same call; "
@@ -137,6 +156,18 @@ def _switched_off_text(name: str) -> str:
     )
 
 
+def _auto_notes(ctx: Ctx, paths: list[Path], hint: str) -> str:
+    """A saved text description of pictures a tool just returned. Never breaks the loop."""
+    try:
+        from apps.workflows.tools_media import (
+            describe_images,  # lazy: tools_media imports this module
+        )
+
+        return describe_images(ctx, paths, hint)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def run_agent(
     *,
     ctx: Ctx,
@@ -145,49 +176,47 @@ def run_agent(
     task: str,
     tools: list[ToolSpec],
     history: list[dict] | None = None,
+    thread: str = "",
     max_steps: int = 12,
     generate=None,
     effort: str = "",
     finalize: str = "",
+    images: tuple[int, int] = IMAGES_BUILDER,
 ) -> AgentResult:
+    if thread and history:
+        raise ValueError("pass either history or thread, not both")
     generate = generate or ctx.extra.get("generate") or router.generate
+    window, budget = images
     tool_map = {t.name: t for t in tools}
     tool_schemas = [t.schema() for t in tools] or None
-    messages: list[dict] = [{"role": "system", "content": system + (WHY_RULE if tools else "")}]
-    if history:
-        messages.extend(history)
-    messages.append({"role": "user", "content": task})
+    prior = threads.load(ctx.run_id, thread) if thread else list(history or [])
+    messages: list[dict] = [
+        {"role": "system", "content": system + (WHY_RULE if tools else "")},
+        *prior,
+        {"role": "user", "content": task},
+    ]
+
+    def save():
+        if thread:
+            threads.save(ctx.run_id, thread, messages[1:])
+
+    save()  # the task is kept even if the very first model call fails
 
     totals = {"input": 0, "output": 0, "reasoning": 0, "cached": 0}
     pending_images: list[Path] = []
     faults: dict[str, int] = {}  # tool name -> system faults in a row
+    views = 0  # pictures shown so far in this call
     last_text = ""
 
     for step in range(1, max_steps + 1):
-        call_messages = list(messages)
-        if pending_images:
-            # Strip any older images from the prefix and attach current turn images as the LAST message.
-            call_messages = _strip_old_images(call_messages)
-            parts: list[dict] = [{"type": "text", "text": IMAGE_TURN_RULE}]
-            for p in dict.fromkeys(pending_images):
-                parts.append({"type": "text", "text": f"image: {p.stem}"})
-                parts.append({"type": "image_url", "image_url": {"url": image_data_url(p)}})
-            call_messages.append({"role": "user", "content": parts})
-            pending_images = []
-
         res = generate(
             profile,
-            call_messages,
+            messages,
             tools=tool_schemas,
             run_id=ctx.run_id,
             agent=ctx.agent,
             effort=effort,
         )
-        # Keep the non-image prefix messages append-only; if we injected a transient image turn,
-        # record a fixed placeholder once so subsequent turns keep an identical prefix.
-        if len(call_messages) > len(messages):
-            messages.append({"role": "user", "content": "[تصویر حذف شد]"})
-
         u = res.usage
         totals["input"] += u.input_tokens
         totals["output"] += u.output_tokens
@@ -203,11 +232,10 @@ def run_agent(
             text=last_text[:4000],
             tool_calls=[c.name for c in res.tool_calls],
         )
-
-        assistant_msg = res.assistant_message or {"role": "assistant", "content": res.text or None}
-        messages.append(assistant_msg)
+        messages.append(res.assistant_message or {"role": "assistant", "content": res.text or None})
 
         if not res.tool_calls:
+            save()
             return AgentResult(text=last_text, steps=step, stopped="final", tokens=totals)
 
         paused_question = None
@@ -228,8 +256,19 @@ def run_agent(
                         result = ToolOutput(str(result))
                     out_text = result.text
                     ok = not out_text.startswith("ERROR:")
-                    if result.images:
-                        pending_images.extend(result.images)
+                    shown = list(dict.fromkeys(result.images))
+                    if shown and views + len(shown) > budget:
+                        shown = shown[: max(0, budget - views)]
+                        out_text += "\n" + IMAGE_LIMIT_TEXT.format(n=budget)
+                    elif shown and "VISION NOTES" not in out_text:
+                        notes = _auto_notes(ctx, shown, out_text)
+                        if notes:
+                            out_text += (
+                                "\nVISION NOTES (saved text, they stay in the conversation):\n"
+                                + notes
+                            )
+                    views += len(shown)
+                    pending_images.extend(shown)
                     faults.pop(tc.name, None)  # a clean run ends the streak
                 except (ValidationError, WorkspaceError) as exc:
                     out_text, ok = f"ERROR: {exc}", False
@@ -246,17 +285,13 @@ def run_agent(
                 text=out_text[:4000],
             )
             messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": tc.id,
-                    "name": tc.name,
-                    "content": out_text,
-                }
+                {"role": "tool", "tool_call_id": tc.id, "name": tc.name, "content": out_text}
             )
             if ok and spec is not None and spec.pauses:
                 paused_question = out_text
 
         if paused_question is not None:
+            save()
             return AgentResult(
                 text=paused_question,
                 steps=step,
@@ -264,6 +299,21 @@ def run_agent(
                 tokens=totals,
                 question=paused_question,
             )
+
+        if pending_images:
+            parts: list[dict] = [{"type": "text", "text": IMAGE_TURN_RULE}]
+            for p in pending_images:
+                parts.append({"type": "text", "text": f"image: {p.stem}"})
+                parts.append(
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": image_data_url(p, max_side=VIEW_SIDE)},
+                    }
+                )
+            messages.append({"role": "user", "content": parts})
+            evict_images(messages, window, protect=len(pending_images))
+            pending_images = []
+        save()
 
     if finalize:  # سقف قدم‌ها تمام شد: یک نوبت بدون ابزار برای نوشتن جواب نهایی
         res = generate(
@@ -288,6 +338,8 @@ def run_agent(
             text=last_text[:4000],
             tool_calls=[],
         )
+        messages.append({"role": "assistant", "content": last_text})
+        save()
     return AgentResult(text=last_text, steps=max_steps, stopped="max_steps", tokens=totals)
 
 

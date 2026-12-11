@@ -114,8 +114,15 @@ def _final_params(step, extra: dict | None, effort: str = "") -> dict:
 def _cost(model, usage):
     if model.price_in_per_m is None or model.price_out_per_m is None:
         return None
+    cached = min(
+        usage.cached_tokens, usage.input_tokens
+    )  # input_tokens already includes the cached part
+    cached_price = (
+        model.price_cached_per_m if model.price_cached_per_m is not None else model.price_in_per_m
+    )
     return (
-        Decimal(usage.input_tokens) * model.price_in_per_m
+        Decimal(usage.input_tokens - cached) * model.price_in_per_m
+        + Decimal(cached) * cached_price
         + Decimal(usage.output_tokens + usage.reasoning_tokens) * model.price_out_per_m
     ) / Decimal(1_000_000)
 

@@ -79,6 +79,52 @@ def ask_vision(
     return (res.text or "").strip()
 
 
+IMAGES_SYSTEM = (
+    "You look at images. Every image is announced by a line 'image: <name>'. Answer with one short "
+    "block per image that starts with its name and a colon. Be concrete (place, color, size, "
+    "readable text). Never judge taste."
+)
+DESCRIBE_IMAGES = (
+    "Describe each image with FACTS only, two short lines: every visible element with its place "
+    "(top/middle/bottom, left/right/center) and color, and any readable text. No opinions, no advice."
+)
+
+
+def describe_images(ctx: Ctx, paths: list[Path], hint: str = "") -> str:
+    """The saved text memory of pictures a tool returned (used by run_agent for every image tool)."""
+    images = [(p.stem, p) for p in dict.fromkeys(paths)]
+    question = (hint[:300] + "\n" if hint else "") + DESCRIBE_IMAGES
+    return ask_vision(ctx, images, question, system=IMAGES_SYSTEM, suffix="notes", labels=True)
+
+
+def asset_line(a: Asset) -> str:
+    m = a.meta or {}
+    who = "user" if a.found_by == "user" else (a.found_by or "found")
+    line = (
+        f"{a.asset_id} [{who}] {a.width}x{a.height} aspect={round(a.width / (a.height or 1), 2)} "
+        f"lum={m.get('luminance')} top={m.get('lum_top')} bottom={m.get('lum_bottom')} "
+        f"caption={(a.caption or '')[:60]!r}"
+    )
+    return line + (f" note={a.alt!r}" if a.alt else "")
+
+
+class NoArgs(BaseModel):
+    pass
+
+
+def list_assets(ctx: Ctx, a: NoArgs):
+    rows = Asset.objects.filter(run_id=ctx.run_id).order_by("id")
+    return ToolOutput("\n".join(asset_line(x) for x in rows) or "no images yet")
+
+
+LIST_ASSETS_TOOL = ToolSpec(
+    "list_assets",
+    "All images of this project (user uploads and found photos) with size, brightness and notes.",
+    NoArgs,
+    list_assets,
+)
+
+
 def look(ctx: Ctx, a: LookArgs):
     img = resolve_image(ctx, a.target)
     text = ask_vision(ctx, [(a.target, img)], a.question)
@@ -97,7 +143,7 @@ LOOK_TOOL = ToolSpec(
 )
 VIEW_TOOL = ToolSpec(
     "view_image",
-    "See an image yourself (only if your model has vision). It stays in context for ONE turn.",
+    "See an image yourself (only if your model has vision). It stays visible for a while, then is removed from memory.",
     ViewArgs,
     view_image,
 )

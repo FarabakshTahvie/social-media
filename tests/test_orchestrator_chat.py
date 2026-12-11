@@ -260,8 +260,8 @@ def test_a_user_request_becomes_look_then_precise_delegation_then_verification(d
             for e in RunEvent.objects.filter(run=run, type="tool_call", agent="orchestrator")
         ][:3]
     )
-    # pictures reach it one turn at a time: seen after view (1), stripped on the next call (0), seen again after verify (1)
-    assert llm.orch_images == [0, 1, 0, 1]
+    # pictures stay in the sliding window: 0 before first view, 1 after view, 1 during edit, 2 after verify
+    assert llm.orch_images == [0, 1, 1, 2]
     # the editor, not the Orchestrator, touched the file; the change is real and re-rendered
     assert "font-size:64px" in (root / "slides/main/s2.html").read_text()
     assert (

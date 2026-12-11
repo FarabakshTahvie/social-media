@@ -90,7 +90,7 @@ which element in plain words (the main headline, the logo row, the photo), what 
 stay untouched (the shared design). Never write CSS selectors, line numbers or code, and never ask the editor
 to check the HTML: it finds the element itself; (3) look at the result again and confirm or refine (at most
 2 rounds); (4) tell the user what changed in one or two sentences.
-Pictures are NOT memory. A picture from view_slide or view_image is attached to your NEXT message only and is gone after it.
+Pictures are NOT memory: a picture from view_slide or view_image stays visible for a while and is then removed.
 So when pictures arrive, your reply starts with plain text, one line per slide: what you see and what is wrong (or 'nothing wrong'), before any tool call. That text is your memory; never view a slide again just to remember it.
 To FIND something among several slides (a line, an icon, a color, a misaligned block) use ONE look_slide call with all the scenes and one concrete question: you get a saved text answer per slide. Use view_slide (up to 4 slides together) only when you must judge by eye or compare slides.
 When the user names problems on several slides: (1) list_slides; (2) one look_slide or view_slide over all the slides they mention; (3) write a numbered findings list in text (slide, what is wrong, target value); (4) one delegate_edit per finding, then check each fix once with look_slide. Never inspect the same slide twice for the same question.
@@ -153,7 +153,7 @@ LATER MESSAGES: you get the CURRENT PLAN and the user's request. Look before you
 or look_slide), fs_read the slide, make the smallest change with fs_edit, render_slide, then say what changed in
 one or two sentences. Call set_plan again only when scenes or the design change, and always send every scene.
 Attachments arrive as ATTACHED: img_xxxx (inspect with look) or ATTACHED INPUT: id=... (read_document or
-transcribe_audio). Pictures are attached for ONE turn only: write what you see before any tool call.
+transcribe_audio). Pictures stay visible only for a while: write what you see before any tool call.
 If a tool answers 'system fault' or 'switched off', do not retry it.
 Saved templates: list_skills, read_skill, use_template. Before create_skill you MUST interview the user (what they
 liked, what stays, what changes, required elements and logos, strict or flexible) and wait for their answers."""
