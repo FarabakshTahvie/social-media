@@ -607,7 +607,10 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
     """One chat turn. History is text only; tool traces go to the run timeline as events.
 
     The panel saves the user's message first (so it shows at once) and passes its id.
+    A solo project is answered by its Chat agent, a team project by the Orchestrator.
     """
+    from apps.workflows import solo  # lazy: solo imports this module
+
     if renderer is None:
         from apps.workflows.graphs import slides as slides_graph
 
@@ -631,35 +634,38 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
     ]
     task_text = _format_user_message(user_msg.content or user_text, user_msg.attachments, run_id)
     Run.objects.filter(pk=run_id).update(busy=True)
-    step(run_id, "گفتگو با Orchestrator")
+    step(run_id, "گفتگو با ایجنت Chat" if run.is_solo else "گفتگو با Orchestrator")
     try:
-        bundle = skill_runtime.for_run(run_id, "orchestrator_chat")
-        ctx = Ctx(
-            run_id,
-            "orchestrator",
-            Workspace(
-                runner.workspace_root(run_id),
-                SCOPES["orchestrator"],
-                settings.WORKSPACE_MAX_TEXT_BYTES,
-            ),
-            {
-                "renderer": renderer,
-                "generate": generate,
-                "skills": bundle.allowed,
-                "inputs": run_inputs(run_id),
-            },
-        )
-        res = run_agent(
-            ctx=ctx,
-            profile="orchestrator",
-            system=prompts.ORCHESTRATOR_CHAT + bundle.system,
-            task=task_text,
-            history=history,
-            tools=[*CHAT_TOOLS, *bundle.tools],
-            max_steps=16,
-            generate=generate,
-            finalize=FINALIZE_CHAT,
-        )
+        if run.is_solo:
+            res = solo.chat_turn(run, task_text, history, renderer=renderer, generate=generate)
+        else:
+            bundle = skill_runtime.for_run(run_id, "orchestrator_chat")
+            ctx = Ctx(
+                run_id,
+                "orchestrator",
+                Workspace(
+                    runner.workspace_root(run_id),
+                    SCOPES["orchestrator"],
+                    settings.WORKSPACE_MAX_TEXT_BYTES,
+                ),
+                {
+                    "renderer": renderer,
+                    "generate": generate,
+                    "skills": bundle.allowed,
+                    "inputs": run_inputs(run_id),
+                },
+            )
+            res = run_agent(
+                ctx=ctx,
+                profile="orchestrator",
+                system=prompts.ORCHESTRATOR_CHAT + bundle.system,
+                task=task_text,
+                history=history,
+                tools=[*CHAT_TOOLS, *bundle.tools],
+                max_steps=16,
+                generate=generate,
+                finalize=FINALIZE_CHAT,
+            )
         reply = res.text or f"(stopped: {res.stopped})"
     except Exception as exc:  # noqa: BLE001  (a failed turn must still answer, never hang the UI)
         from apps.llm.models import ApiKey

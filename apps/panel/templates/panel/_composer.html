@@ -4,10 +4,16 @@
       hx-disabled-elt="find button[type=submit]">
   <div id="composer-chips" class="composer-chips"></div>
   <textarea name="{% if mode == 'new' %}topic{% else %}message{% endif %}" rows="1" data-autogrow class="composer-input"
-            aria-label="{% if mode == 'new' %}موضوع یا متن{% else %}پیام به Orchestrator{% endif %}"
+            aria-label="{% if mode == 'new' %}موضوع یا متن{% elif run.is_solo %}پیام به ایجنت Chat{% else %}پیام به Orchestrator{% endif %}"
             placeholder="{% if mode == 'new' %}موضوع را بنویس یا متن آماده را بچسبان؛ سند، صوت و تصویر را پیوست کن{% else %}مثلاً: عنوان اسلاید ۲ را کوتاه‌تر کن{% endif %}"></textarea>
   {% if mode == "new" %}
   <div class="flex flex-wrap items-center gap-2 text-xs">
+    <label class="flex items-center gap-1 text-2">{% icon "users" "size-4 text-3" %}
+      <select name="agent_mode" class="select select-ghost select-xs" aria-label="حالت پروژه">
+        <option value="team" selected>چند نفره (تیم ایجنت‌ها)</option>
+        <option value="solo">تک‌نفره (ایجنت Chat)</option>
+      </select>
+    </label>
     <label class="flex items-center gap-1 text-2">{% icon "ratio" "size-4 text-3" %}
       <select name="canvas" class="select select-ghost select-xs" aria-label="ابعاد بوم">
         <option value="auto" selected>بوم خودکار</option>

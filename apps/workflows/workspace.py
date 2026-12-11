@@ -20,6 +20,10 @@ SCOPES = {
         "read": ["slide-kit/", "assets/", "slides/", "renders/", "notes/", "research/"],
         "write": [],
     },
+    "solo": {
+        "read": ["slide-kit/", "assets/", "slides/", "renders/", "notes/", "research/"],
+        "write": ["slides/", "notes/"],
+    },
 }
 
 

@@ -34,6 +34,7 @@
         <td>
           <a class="link font-medium" href="{% url 'panel-run' it.r.pk %}">{{ it.r.title|default:it.r.pk|truncatechars:45 }}</a>
           <div class="ltr mono text-xs text-3">{{ it.r.workflow }}</div>
+          {% if it.r.is_solo %}<span class="badge badge-sm badge-ghost">تک‌نفره</span>{% endif %}
         </td>
         <td>{% if it.orphan %}{% include "panel/_status.html" with s="interrupted" %}{% else %}{% include "panel/_status.html" with s=it.r.status %}{% endif %}</td>
         <td class="num">{{ it.slides }}</td>

@@ -45,6 +45,7 @@ from apps.workflows import (
     runner,
     skill_runtime,
     skills,
+    solo,
     tools_inputs,
     uploads,
 )
@@ -636,6 +637,11 @@ def _uuid_or_none(v):
         return None
 
 
+def _solo_ready() -> bool:
+    profile = Profile.objects.filter(slug=solo.SOLO_PROFILE, is_active=True).first()
+    return bool(profile) and setup.profile_ready(profile)[0]
+
+
 @staff
 @require_POST
 def run_new(request):
@@ -644,17 +650,22 @@ def run_new(request):
     ids = [u for u in (_uuid_or_none(x) for x in p.getlist("attach")) if u]
     by_id = {str(u.pk): u for u in Upload.objects.filter(pk__in=ids)}
     ups = [by_id[i] for i in ids if i in by_id]
+    solo_mode = p.get("agent_mode") == "solo"
     err = None
     if not topic and not ups:
         err = "موضوع را بنویس یا فایلی پیوست کن"
     elif len(topic.encode("utf-8")) > 200_000:
         err = "متن بیشتر از ۲۰۰ کیلوبایت است؛ آن را به‌صورت فایل پیوست کن"
+    elif solo_mode and not _solo_ready():
+        err = "پروفایل «ایجنت Chat» آماده نیست: seed_models را اجرا کن و برای مدلش کلید بگذار"
     if err:
         resp = render(request, "panel/_new_form_error.html", {"error": err})
         resp["HX-Retarget"], resp["HX-Reswap"] = "#new-error", "innerHTML"
         return resp
     key = p.get("canvas", "auto")
     data: dict = {"topic": topic, "files": [], "refs": []}
+    if solo_mode:
+        data["agent_mode"] = "solo"
     if key in CANVAS_PRESETS:
         w, h = CANVAS_PRESETS[key]
         data.update(canvas={"width": w, "height": h}, canvas_mode="fixed")
@@ -1093,7 +1104,7 @@ def run_chat(request, pk):
     order = {i: n for n, i in enumerate(ids)}
     ups = sorted(Upload.objects.filter(pk__in=ids), key=lambda u: order[str(u.pk)])
     if not request.POST.get("confirm_stale"):
-        st = chat.cache_state(run.pk, agent="orchestrator")
+        st = chat.cache_state(run.pk, agent=solo.SOLO_AGENT if run.is_solo else "orchestrator")
         if st and st["stale"]:
             resp = render(
                 request,

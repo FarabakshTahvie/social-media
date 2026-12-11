@@ -12,7 +12,7 @@ from langgraph.types import Command, Send, interrupt
 
 from apps.llm.errors import AllAttemptsFailed, LLMError
 from apps.llm.structured import StructuredOutputError, generate_model
-from apps.workflows import documents, image_finder, prompts, qa, render, runner, skill_runtime
+from apps.workflows import documents, image_finder, prompts, qa, render, runner, skill_runtime, solo
 from apps.workflows.agent_loop import ASK_USER_TOOL, Ctx, ToolSpec, run_agent
 from apps.workflows.assets import register_upload
 from apps.workflows.contracts import CANVAS_PRESETS, Canvas, ScenarioPackage, snap_canvas
@@ -36,6 +36,7 @@ PLAN_PROFILE = "orchestrator"
 
 
 class State(TypedDict, total=False):
+    agent_mode: str  # "solo" or missing (team)
     topic: str
     canvas: dict
     canvas_mode: str  # "auto" | "fixed"
@@ -150,6 +151,21 @@ def plan_task(state: State) -> str:
         f"CANVAS: {'AUTO (decided later)' if state.get('canvas_mode') == 'auto' else state['canvas']}"
     )
     return "\n".join(lines)
+
+
+def route_agents(state: State) -> str:
+    return "solo" if state.get("agent_mode") == "solo" else "plan"
+
+
+@node
+def solo_build(state: State, config):
+    return solo.build(
+        _run_id(config),
+        task=plan_task(state),
+        inputs={i["id"]: i["kind"] for i in state.get("inputs", [])},
+        canvas_fixed=state["canvas"] if state.get("canvas_mode") == "fixed" else None,
+        renderer=RENDERER,
+    )
 
 
 @node
@@ -574,6 +590,7 @@ def assemble(state: State, config):
 def build(checkpointer):
     g = StateGraph(State)
     g.add_node("init", init)
+    g.add_node("solo", solo_build)
     g.add_node("plan", plan)
     g.add_node("scenario", scenario)
     g.add_node("approval", approval, destinations=("scenario", "prep_assets"))
@@ -583,7 +600,8 @@ def build(checkpointer):
     g.add_node("build_slide", build_slide)
     g.add_node("assemble", assemble)
     g.add_edge(START, "init")
-    g.add_edge("init", "plan")
+    g.add_conditional_edges("init", route_agents, ["plan", "solo"])
+    g.add_edge("solo", END)
     g.add_edge("plan", "scenario")
     g.add_edge("scenario", "approval")
     g.add_edge("prep_assets", "image_finder")

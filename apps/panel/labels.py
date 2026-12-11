@@ -12,6 +12,7 @@ PROFILE_LABELS = {
     "web_cleaner": ("فیلتر صفحه‌های وب", "ارزان و سریع؛ خلاصه‌ی مرتبط از صفحه"),
     "search_agent": ("پژوهشگر", "جستجو، خواندن صفحه‌ها و ساخت خلاصه‌ی پژوهش"),
     "orchestrator": ("Orchestrator", "نوشتن سناریو و گفتگوی پس از ساخت؛ مدل قوی‌تر"),
+    "chat_agent": ("ایجنت Chat (تک‌نفره)", "یک ایجنت همه‌ی کار را می‌کند؛ مدل قوی با ابزار و vision"),
     "builder": ("سازنده و ویرایشگر اسلاید", "کد HTML و رفع خطای رندر؛ بیشترین مصرف توکن"),
     "skill_author": ("سازنده‌ی اسکیل", "تبدیل اسلاید خوب به قالب"),
     "image_query": ("گسترش جستجوی تصویر", "یک تماس کوچک برای هر تصویر"),
@@ -19,6 +20,7 @@ PROFILE_LABELS = {
 }
 PROFILE_ORDER = [
     "orchestrator",
+    "chat_agent",
     "builder",
     "search_agent",
     "vision",
@@ -31,6 +33,7 @@ PROFILE_ORDER = [
 
 AGENT_LABELS = {
     "orchestrator": "ارکستراتور",
+    "chat": "ایجنت Chat",
     "builder": "سازنده",
     "editor": "ویرایشگر",
     "research": "پژوهشگر",
@@ -118,6 +121,7 @@ TOOL_FA = {
     "image_search": "جست‌وجوی تصویر",
     "asset_download": "دانلود تصویر",
     "ask_user": "پرسش از کاربر",
+    "set_plan": "ثبت سناریو و طراحی",
 }
 HINT_KEYS = ("path", "scene", "id", "query", "url", "goal", "target", "slug")
 

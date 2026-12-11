@@ -2,6 +2,7 @@
 <header class="ws-head">
   <div class="ws-col">
     <h1 class="min-w-0 truncate text-sm font-medium">{{ run.title|default:run.workflow }}</h1>
+    {% if run.is_solo %}<span class="badge badge-sm badge-ghost">تک‌نفره</span>{% endif %}
     <span id="run-status">{% include "panel/_status.html" with s=status_key %}</span>
     <span class="flex-1"></span>
     <details class="head-usage" id="head-usage">

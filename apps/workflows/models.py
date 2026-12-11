@@ -32,6 +32,10 @@ class Run(models.Model):
     def thread_id(self) -> str:  # LangGraph checkpointer thread
         return str(self.id)
 
+    @property
+    def is_solo(self) -> bool:  # one "Chat" agent does everything; missing key = team
+        return (self.input or {}).get("agent_mode") == "solo"
+
 
 class RunEvent(models.Model):
     """Append-only timeline. Order by id; the panel polls/streams `id > last_id`."""

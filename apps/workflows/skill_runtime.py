@@ -24,6 +24,7 @@ ROLES = {
     "builder": Role("سازنده‌ی اسلاید", True),
     "editor": Role("ویرایشگر اسلاید", True),
     "orchestrator_chat": Role("Orchestrator (گفتگو)", True, interactive=True),
+    "solo": Role("ایجنت Chat (تک‌نفره)", True),
     "skill_author": Role("سازنده‌ی اسکیل قالبی", False),
 }
 INLINE_MAX = 16_000
