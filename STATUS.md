@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-12 · **فاز جاری:** ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `305 passed` (۱۵ تست جدید فاز ۲۸ و همه‌ی تست‌های قدیمی سبز؛ `ruff` OK، در `doctor` فقط Chromium محلی نصب نیست)
+**آخرین به‌روزرسانی:** 2026-12-12 · **فاز جاری:** ۲۹ (Orchestrator با رشته‌ی پایدار) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `319 passed` (فاز ۲۹: ۴ فایل تست جدید + بازنویسی تست‌های قدیمی و حذف ۵ فایل تست رفتار حذف‌شده؛ `ruff` OK، در `doctor` فقط Chromium محلی نصب نیست)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -36,6 +36,7 @@
 | ۲۶ | بریف اصلاحی: خطای `look`، حافظه‌ی دیدن و چرخه‌ی Orchestrator | ⚠ تمام ولی مورد باز دارد | `tools_media.ask_vision` و `generate_for` (`ctx.extra.get("generate") or router.generate` با `LOOK_SIDE=1280`)؛ `view_slide` (تا ۴ اسلاید) و `look_slide` (تا ۸ اسلاید) با سازگاری شکل قدیمی `{"scene": ...}` و یادداشت متنی خودکار vision در `view_slide`؛ `FAULT_LIMIT=2` و `IMAGE_TURN_RULE` با برچسب `image: <name>` در `agent_loop.py`؛ `FINALIZE_CHAT` و `finalize` در `run_turn`؛ قانون‌های ۲۸ و ۲۹ و دام جدید در `CLAUDE.md`؛ برچسب‌های `look`/`notes` در `labels.py`؛ ۳ فایل تست جدید (`test_vision_tools.py`، `test_agent_loop_guards.py`، `test_chat_turn_guards.py`، ۱۵ تست سبز) و به‌روزرسانی `test_orchestrator_chat.py` (`283 passed`) |
 | ۲۷ | حالت تک‌نفره (ایجنت Chat) | ⚠ تمام ولی مورد باز دارد | `solo.py`، پروفایل `chat_agent`، ابزار `set_plan`، یال شرطی بعد از `init`، هدایت `run_turn`، انتخاب حالت در استودیو، `tests/test_solo_mode.py` (`290 passed`) |
 | ۲۸ | زیرساخت: `AgentThread`، پنجره‌ی تصویر، هزینه‌ی cache‌دار | ⚠ تمام ولی مورد باز دارد | `price_cached_per_m` و `_cost` و `unpriced`، `AgentThread` و `threads.py`، پنجره‌ی لغزان تصویر و `_auto_notes` و بودجه و `VIEW_SIDE=768` در `agent_loop.py`، `describe_images`/`list_assets` در `tools_media.py`، سیم‌کشی `IMAGES_SOLO`/`IMAGES_ORCHESTRATOR` و ۳ فایل تست جدید (`305 passed`) |
+| ۲۹ | Orchestrator با رشته‌ی پایدار | ⚠ تمام ولی مورد باز دارد | `guards.py` (`RunCancelled`/`guarded`/`safe_error`)، `builders.py` (یک رشته‌ی پایدار برای هر اسلاید، موازی با سقف ۴، `NEEDS IMAGE`)، `image_agent.py` (پروفایل `image_agent`، رشته‌ی `image`)، `orchestrate.py` (تایید به‌عنوان وضعیت، `build_slides`/`instruct_builder`/`ask_builder`/`blind_qa`)، گراف `init → (orchestrate \| solo) → END`، حذف `delegate_edit`/`editor`/`ask_user`/`interrupt` و نودهای `plan`/`scenario`/`approval`/`prep_assets`/`dispatch`/`build_slide`/`visual_qa`/`review`/`assemble`، تک‌نفره روی رشته‌ی `chat`، «ادامه» برای failed/cancelled، ۴ فایل تست جدید (`319 passed`) |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -71,6 +72,12 @@
 - [ ] **روی ماشین خودت (فاز ۲۷):** یک پروژه‌ی چند نفره بساز؛ رفتارش باید دقیقاً مثل قبل باشد.
 - [ ] **روی ماشین خودت (فاز ۲۷):** یک موضوع یکسان را در هر دو حالت بساز و توکن ورودی، `cached_tokens`، هزینه و زمان را در `STATUS.md` مقایسه کن (و ابهام‌های `max_tokens=16000`، schema `set_plan` در Gemini، ادامه‌ی پیوسته تا پایان و `cached_tokens` از قدم دوم به بعد را بررسی و اینجا ثبت کن).
 - [ ] **روی ماشین خودت (فاز ۲۸):** (۱) `price_cached_per_m` مدل‌ها را از قیمت gateway خودت در ادمین بگذار و هزینه‌ی یک اجرا را با قبل مقایسه کن (و تماس‌های بی‌قیمت در یادداشت «بدون قیمت» در صفحه‌ی مصرف دیده شوند)؛ (۲) در یک اجرای تک‌نفره ستون `cached_tokens` را ببین: بعد از هر حذف دسته‌ای باید یک افت و بعد برگشت باشد؛ (۳) در آزمایشگاه یک عکس به پروفایل DeepSeek بده و ببین واقعاً می‌بیند.
+- [ ] **روی ماشین خودت (فاز ۲۹ — رفتار مشکل قبلی):** پروژه‌ی چند نفره بساز. در کارت تایید فقط یک متن را عوض کن و تایید بزن. Orchestrator نباید پالت یا تعداد اسلایدها را عوض کند و باید فقط همان متن را اعمال‌شده ببیند. همین را با «رد + بازخورد کوتاه» هم امتحان کن: هرچه نگفتی باید عیناً بماند.
+- [ ] **روی ماشین خودت (فاز ۲۹ — تصویر):** در روند کار `ask_image_agent` و بعد `build_slides` با `assets` پر دیده شود. اگر `assets` خالی بدهد، خروجی `BUILT WITHOUT ANY IMAGE FROM YOU` بیاید. اگر سازنده `NEEDS IMAGE` نوشت، Orchestrator باید عکس بگیرد و با `instruct_builder` بدهد.
+- [ ] **روی ماشین خودت (فاز ۲۹ — گفتگو با سازنده):** بعد از ساخت بنویس «عنوان اسلاید ۲ بزرگه». باید `slide_card`، `view_slide` و بعد `ask_builder` یا `instruct_builder` ببینی، بدون `read_slide`؛ سازنده در پاسخ باید از کار قبلی خودش حرف بزند.
+- [ ] **روی ماشین خودت (فاز ۲۹ — خطا):** وسط ساخت شبکه را قطع کن. پروژه نباید `failed` شود؛ اسلایدهای خراب `NOT BUILT` باشند، پیام فارسی بیاید و «ادامه» بقیه را بسازد. همین را با «لغو» و بعد «ادامه» امتحان کن.
+- [ ] **روی ماشین خودت (فاز ۲۹ — مقایسه‌ی منصفانه):** همان موضوع و پیوست‌ها را در حالت تک‌نفره و چند نفره بساز؛ هزینه، `cached_tokens`، زمان و کیفیت را اینجا ثبت کن و سهم Orchestrator را از جدول «هر ایجنت» جدا بخوان.
+- [ ] **روی ماشین خودت (فاز ۲۹ — DeepSeek):** در آزمایشگاه به پروفایل `orchestrator` با DeepSeek یک عکس بده؛ اگر نمی‌بیند، Orchestrator باید فقط با `look_slide` و یادداشت vision کار کند.
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -83,7 +90,18 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat) و فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار) پیاده شده‌اند (`305 passed`؛ `ruff` OK؛ در `doctor` تنها Chromium محلی نیاز به `uv run playwright install chromium` دارد). موارد «روی ماشین خودت» فازهای ۲۴ تا ۲۸ هنوز باز است.
+همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار) و فاز ۲۹ (Orchestrator با رشته‌ی پایدار) پیاده شده‌اند (`319 passed`؛ `ruff` OK؛ در `doctor` تنها Chromium محلی نیاز به `uv run playwright install chromium` دارد). موارد «روی ماشین خودت» فازهای ۲۴ تا ۲۹ هنوز باز است.
+
+یافته‌های فاز ۲۹ (Orchestrator با رشته‌ی پایدار):
+- گراف `slides` فقط `init → (orchestrate | solo) → END` است. نودهای `plan`، `scenario`، `approval`، `prep_assets`، `image_finder` (به‌عنوان زیرگراف)، `dispatch`، `build_slide`، `visual_qa`، `review` و `assemble` حذف شدند؛ گراف `image_finder` standalone دست‌نخورده ماند.
+- چهار ماژول تازه: `guards.py` (`RunCancelled`، `guarded(generate, max_tokens)`، `safe_error`)، `builders.py` (یک رشته‌ی `builder:<scene>` برای هر اسلاید، اجرای موازی با `ThreadPoolExecutor` و سقف ۴، گزارش کوتاه `NOT BUILT`/`NEEDS IMAGE`، `ask` با ابزارهای فقط‌خواندنی هم‌شکل تا کش پیشوندی نشکند)، `image_agent.py` (پروفایل `image_agent`، رشته‌ی `image`، ابزارهای `search_images`/`compare_images`/`describe_asset`/`list_assets`/`view_image`/`look`) و `orchestrate.py` (تایید به‌عنوان وضعیت در `Run.output["approval"]`، `set_plan`/`request_approval`/`ask_image_agent`/`build_slides`/`instruct_builder`/`ask_builder`/`blind_qa`).
+- تایید سناریو دیگر `interrupt` نیست: `request_approval` ابزار `pauses` است، `Run.output["approval"]` وضعیت را نگه می‌دارد و فقط view پنل `approved` می‌گذارد؛ ابزارهای هزینه‌دار بدون آن `ERROR` می‌دهند. ویرایش‌های کارت با `apply_plan` در طرح ذخیره و به‌صورت یک پیام فارسی به همان رشته داده می‌شوند (`approval_message`/`rejection_message`).
+- `orchestrator_chat.run_turn` دیگر تاریخچه‌ی `RunMessage` را به مدل نمی‌دهد: هر ایجنت رشته‌ی پایدار خودش را دارد و `RunMessage` فقط رکورد UI است. لغو نوبت چت با `guarded` قبل از هر تماس مدل کار می‌کند و `run_turn` وضعیت `CANCELLED` را به `DONE` برمی‌گرداند.
+- `scene_state` برای اسلایدی که هنوز ساخته نشده `pending` برمی‌گرداند (قبلاً `failed`) تا Orchestrator درست ببیند چه چیزی مانده.
+- پنل: `composer_state` برای هر پروژه‌ی slides در `DONE` مقدار `idle` می‌دهد، `_strip.html` دکمه‌ی «ادامه» برای `failed`/`cancelled` دارد، `cancellable` شامل `busy` هم می‌شود و `run_continue` برای failed/cancelled یک نوبت چت («ادامه بده») می‌فرستد.
+- نقش‌های اسکیل `orchestrator_plan`/`scenario`/`editor` حذف و اتصال‌هایشان با `manage.py shell` به `orchestrator_chat`/`builder` منتقل شد (بدون پاک‌کردن اسکیل).
+- تست‌ها: ۴ فایل تازه (`test_builders.py`، `test_image_agent.py`، `test_orchestrate.py`، `test_approval_state.py`)، بازنویسی `test_orchestrator_boundary.py`/`test_solo_mode.py`/`test_chat_turn_guards.py`/`test_orchestrator_chat.py`/`test_playbook_skills.py`/`test_studio.py`/`test_workspace_page.py`/`test_hardening.py`/`test_flow.py`/`test_tool_why.py`، و حذف `test_e2e_slides.py`، `test_e2e_studio.py`، `test_plan_inputs.py`، `test_qa_loop.py`، `test_run_chat_ask_user.py` (رفتارشان حذف شد).
+- **موارد باز برای بررسی روی ماشین خودت:** پذیرش schema تودرتوی `BuildItem` و `max_tokens=16000` توسط Gemini، اینکه مدل Orchestrator واقعاً در هر `build_slides` به هر اسلاید `assets` بدهد، و اینکه سازنده‌ها `NEEDS IMAGE:` را وقتی لازم است بنویسند (اگر نه، متن پرامپت را قوی‌تر کن، نه کد را).
 
 یافته‌های فاز ۲۸ (زیرساخت: `AgentThread`، پنجره‌ی تصویر، هزینه‌ی cache‌دار):
 - هزینه‌ی cache‌دار: فیلد اختیاری `LLMModel.price_cached_per_m` (migration `llm/0004_llmmodel_price_cached_per_m`) و محاسبه‌ی `_cost` با کسر `cached = min(usage.cached_tokens, usage.input_tokens)` و شمارش `unpriced` در `panel/usage.py` و نمایش هشدار در `_usage.html` اضافه شد.

@@ -97,7 +97,7 @@ def test_message_closes_phase_and_detail_is_lazy():
         ("running", False, False, {}, "running"),
         ("done", True, False, {"scenario": {}}, "running"),
         ("done", False, False, {"scenario": {}}, "idle"),
-        ("done", False, False, {}, "closed"),
+        ("done", False, False, {}, "idle"),
         ("failed", False, False, {}, "failed"),
         ("cancelled", False, False, {}, "cancelled"),
     ],

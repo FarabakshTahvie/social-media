@@ -149,6 +149,7 @@ PROFILES = {
     "orchestrator": ("Orchestrator", "ordered", ["claude-sonnet-5-5", "gemini-3-6-flash"]),
     "chat_agent": ("Chat agent (solo mode)", "ordered", ["claude-sonnet-5-5", "gemini-3-6-flash"]),
     "builder": ("Slide builder", "ordered", ["claude-haiku-5-5", "deepseek-flash"]),
+    "image_agent": ("Image agent", "smart", ["gemini-3-5-flash-lite", "claude-haiku-5-5"]),
     "skill_author": (
         "Skill author (template from good slides)",
         "ordered",

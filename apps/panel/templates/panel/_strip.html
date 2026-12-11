@@ -27,10 +27,12 @@
       <div class="text-sm font-medium">اجرا ناموفق بود</div>
       {% if run.error %}<div class="ltr mt-1 line-clamp-2 text-xs text-2" title="{{ run.error }}">{{ run.error }}</div>{% endif %}
     </div>
+    {% if run.workflow == "slides" %}<button type="button" class="btn btn-sm btn-primary" hx-post="{% url 'panel-run-continue' run.pk %}" hx-swap="none" hx-disabled-elt="this">{% icon "rotate-ccw" %}ادامه</button>{% endif %}
     <a class="btn btn-sm" href="{% url 'panel-home' %}">پروژه‌ی جدید</a>
   {% elif state == "cancelled" %}
     {% icon "circle-slash" "size-5 shrink-0 text-3" %}
     <div class="min-w-0 flex-1 text-sm">این اجرا لغو شد.</div>
+    {% if run.workflow == "slides" %}<button type="button" class="btn btn-sm btn-primary" hx-post="{% url 'panel-run-continue' run.pk %}" hx-swap="none" hx-disabled-elt="this">{% icon "rotate-ccw" %}ادامه</button>{% endif %}
     <a class="btn btn-sm" href="{% url 'panel-home' %}">پروژه‌ی جدید</a>
   {% elif state == "closed" %}
     {% icon "circle-check" "size-5 shrink-0 text-3" %}

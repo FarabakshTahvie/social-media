@@ -32,6 +32,7 @@ apps/core/         رمزنگاری، دستور doctor
 apps/llm/          Provider, ApiKey, LLMModel, Profile, router, adapters, structured output
 apps/services/     ServiceKey (Tavily/Firecrawl) و کلاینت‌ها و keytest
 apps/workflows/    Run/Event، workspace فایل، assetها، uploads.py، image_finder، حلقه‌ی ایجنت، ابزارها، رندر، skill_runtime.py، گراف‌ها، runner
+                   orchestrate.py (Orchestrator تیم)، builders.py (سازنده به‌ازای هر اسلاید)، image_agent.py (ایجنت تصویر)، threads.py (رشته‌ی پایدار)، guards.py (لغو و scrub)
 apps/panel/        پنل (مدل‌های گفتگو، view + قالب htmx، static/panel/، setup.py، labels.py) و API (DRF)
 tests/
 ```
@@ -41,14 +42,14 @@ tests/
 2. **کلید API هرگز** در لاگ، `RunEvent`، `LLMCall.request`، پاسخ API، پیام خطا، prompt یا قالب نیاید. روی فیلد `secret` فیلتر SQL نزن (Fernet غیرقطعی است). در UI فقط `masked`.
 3. **فایل فقط از `Workspace`** و ابزارهای `fs_*`. مسیر مطلق و `..` ممنوع. نوشتن فقط داخل scope هر ایجنت.
 4. **تصویر فقط با `asset_id` جابه‌جا می‌شود.** پیکسل فقط در حافظه‌ی یک `run_agent` زنده است (پنجره‌ی لغزان `IMAGES_*`، حذف دسته‌ای) و هرگز در DB، `AgentThread`، state گراف، `RunEvent` یا `RunMessage` نمی‌ماند.
-5. **تصویر فقط از Firecrawl** و فقط از مسیر `image_finder` (یا ابزارهای `image_search`/`asset_download`). دانلود فقط با `register_image` (SSRF guard، سقف حجم، Pillow).
+5. **تصویر فقط از Firecrawl** و فقط از مسیر `image_finder` (`gather`، `rank`، `register_image`): ابزارهای `search_images` ایجنت تصویر (حالت چند نفره) و `find_image` (تک‌نفره). سازنده هیچ ابزار جستجوی تصویر ندارد. دانلود فقط با `register_image` (SSRF guard، سقف حجم، Pillow).
 6. نام و `model_id` مدل‌ها **داده‌اند** (جدول `LLMModel`) نه ثابت در کد. فقط `seed.py` مقدار پیش‌فرض دارد.
 7. همه‌چیز **sync** است (نودهای LangGraph هم). async اضافه نکن مگر فاز بگوید.
 8. خروجی ساختاریافته‌ی LLM فقط با `generate_model` (JSON + validate + repair) تا روی همه‌ی providerها کار کند.
 9. قالب‌های پنل: متن مدل را فقط به‌صورت متن (auto-escape) در `[data-md]` بگذار؛ `|safe` روی داده‌ی مدل/کاربر ممنوع.
 10. **رندر:** CDN و حالت شبکه فقط از `render_config.get_policy()` (نسخه‌ی pin‌شده، هرگز `latest`)؛ تصویر در اسلاید **فقط محلی** (`assets/img_*.jpg`)؛ هر درخواست رندر از `render_policy.decide()` می‌گذرد. آدرس خصوصی/loopback همیشه بسته است.
-11. **Orchestrator ویرایش نمی‌کند و کد اسلاید را نمی‌خواند.** چشم‌ها: `list_slides`، `slide_card`، `view_slide`، `look_slide`، `contact_sheet` (و `view_image`/`look` برای عکس)؛ دست‌ها: `delegate_edit` و `find_image`. دستور به ویرایشگر به زبان چیزهای دیدنی نوشته می‌شود (المان به زبان ساده، مشکل، مقدار هدف از DesignSpec، چه چیزی دست‌نخورده بماند)، نه سلکتور و شماره‌ی خط و کد؛ ویرایشگر خودش فایل را می‌خواند. تصمیم درباره‌ی یک اسلاید بدون دیدنش ممنوع است. ابزار `read_slide` به Orchestrator (چت و نود `review`) داده نمی‌شود.
-12. **Builderها یک `DesignSpec` مشترک دارند** (`slide-kit/design.css`)؛ رنگ/فونت جدید نسازند. اسلایدی که رندر شده ولی مشکل دارد `needs_attention` است، نه ok.
+11. **Orchestrator فایل نمی‌نویسد و کد نمی‌خواند.** چشم‌هایش: `list_slides`، `slide_card`، `view_slide`، `look_slide`، `contact_sheet`، `list_assets`، `view_image`، `look`. دست‌هایش: `build_slides`، `instruct_builder`، `ask_builder`، `ask_image_agent`، `blind_qa`، `set_plan`، `request_approval`. با سازنده‌ی همان اسلاید حرف می‌زند و دستورش به زبان چیزهای دیدنی است (المان به زبان ساده، مشکل، مقدار هدف، چه چیزی دست‌نخورده بماند). `delegate_edit` و ایجنت `editor` وجود ندارند. تصمیم درباره‌ی یک اسلاید بدون دیدنش ممنوع است.
+12. **Builderها یک `DesignSpec` مشترک دارند** (`slide-kit/design.css`)؛ رنگ/فونت جدید نسازند. اسلایدی که رندر شده ولی مشکل دارد `needs_attention` است، نه ok. هر سازنده رشته‌ی پایدار خودش را دارد و فقط اسلاید خودش را به خاطر می‌آورد.
 13. **اسکیل:** نسخه‌ی تاییدشده تغییرناپذیر است؛ هر تغییر یک نسخه‌ی draft جدید و تایید کاربر. ساخت اسکیل فقط با `SkillInterview` معتبر (مصاحبه‌ی قبلی). SVG لوگو همیشه `sanitize_svg`.
 14. **`effort` متن آزاد است** و فقط از `LLMModel.effort_template` به پارامتر تبدیل می‌شود؛ نام پارامتر هر provider را در کد ثابت نکن.
 15. هر قابلیت جدید با تست رفتاری. بدون تست، کار تمام نشده است.
@@ -57,16 +58,19 @@ tests/
 18. **UI:** بدون ایموجی؛ آیکون فقط با `{% icon %}`؛ رنگ فقط از توکن‌های `panel.css`؛ هر CDN pin‌شده. تست guard فاز ۱۳ سبز بماند.
 19. **هر پیام خطایی** که ذخیره یا نمایش داده می‌شود از `scrub` می‌گذرد.
 20. **ادامه‌ی گفتگوی قدیمی** (آخرین تماس موفق قدیمی‌تر از `Provider.cache_ttl_seconds` و حجم ≥ `CACHE_WARN_MIN_TOKENS`) فقط با تایید کاربر در مودال؛ تاریخچه‌ی گفتگو append-only است و وسطش چیزی عوض نمی‌شود.
-21. **ورودی‌های کاربر (سند/صوت)** فقط از `store_upload` وارد می‌شوند و متنشان فقط با ابزار `read_document` خوانده می‌شود؛ پژوهش وب فقط با تصمیم Orchestrator و حداکثر ۳ بار.
-22. **بازبینی بصری کور (QA):** نود QA فقط `DesignSpec` + عکس رندر را می‌بیند؛ تصمیم اصلاح با Orchestrator و فقط از راه `delegate_edit`؛ حداکثر `QA_MAX_ROUNDS` دور.
+21. **ورودی‌های کاربر (سند/صوت)** فقط از `store_upload` وارد می‌شوند و متنشان فقط با ابزار `read_document` خوانده می‌شود؛ پژوهش وب فقط با تصمیم Orchestrator و حداکثر ۳ بار در هر نوبت.
+22. **بازبینی بصری کور (QA):** `blind_qa` ابزار Orchestrator است و فقط `DesignSpec` + عکس رندر را می‌بیند؛ اصلاح فقط از راه `instruct_builder`.
 23. **روند کار:** هر ابزار ایجنت فیلد `why` دارد که فقط `ToolSpec.schema()` تزریق و `run_agent` جدا می‌کند؛ مدل‌های آرگومان ابزارها `why` نمی‌گیرند. هر نود گراف و هر نوبت چت با `events.step` شروع می‌شود. پنل روند کار را فقط از `apps/panel/flow.py` و یک پولر (`runs/<id>/flow/`، ۲۰۴ وقتی چیزی عوض نشده) می‌خواند.
 24. **فضای کار پروژه:** فرم ورودی و کارت تایید هرگز در پولینگ جایگزین نمی‌شوند. پیش‌نمایش فایل فقط از `tree.preview_ctx` و با همان قواعد مسیر `Workspace` انجام می‌شود. Firecrawl فقط از `clients.firecrawl_post` (REST، نه SDK).
 25. **رونویسی با API اختصاصی (Whisper و مشابه):** فقط با `LLMModel.api="transcriptions"` و از همان `router.generate` (گامش در پروفایل `transcript` کنار مدل‌های چندرسانه‌ای می‌نشیند)؛ آداپتر از `adapters/transcription.py` استفاده می‌کند. گام رونویسی که نمی‌تواند سرویس بدهد (بدون صوت، قالب `aac`، آداپتر بدون `transcribe`) **رد (skip)** می‌شود، نه خطا. زبان از `input_audio.language` می‌آید و `clean_messages` آن را از API چت حذف می‌کند. `ChatResult.json_text` را فقط آداپتر رونویسی پر می‌کند.
-26. **پرسش شفاف‌ساز Orchestrator:** فقط نود `plan` می‌تواند با ابزار `ask_user` (`agent_loop.ASK_USER_TOOL`, `ToolSpec.pauses`) حداکثر یک‌بار از کاربر بپرسد؛ پاسخ فقط سند/صوت می‌پذیرد نه عکس/لوگو. خروجی ساختاریافته (`generate_model`) همیشه یک `max_tokens` پیش‌فرض (۸۰۰۰، تا سقف ۱۶۰۰۰) می‌فرستد و قطع‌شدن را از خرابی JSON جدا تشخیص می‌دهد.
+26. **پرسش از کاربر = پایان نوبت با یک جمله‌ی پرسشی؛ `ask_user` و `interrupt` در slides وجود ندارند.** تایید سناریو وضعیت است (`Run.output["approval"]` با `none/pending/approved/rejected`)؛ فقط view پنل `approved` می‌گذارد و ابزارهای هزینه‌دار (`build_slides`، `ask_image_agent`، `instruct_builder`، `use_template`) بدون آن خطا می‌دهند. `request_approval` ابزار `pauses` است. خروجی ساختاریافته (`generate_model`) همیشه یک `max_tokens` پیش‌فرض (۸۰۰۰، تا سقف ۱۶۰۰۰) می‌فرستد و قطع‌شدن را از خرابی JSON جدا تشخیص می‌دهد.
 - **۲۷. اسکرول روند کار:** جریان زنده هیچ‌وقت اسکرول کاربر را نمی‌پراند. فقط `settle()` در `panel.js` موقعیت `#flow-scroll` را می‌نویسد (دنبال‌کردن ته صفحه، یا نگه‌داشتن لنگر)؛ هیچ `scrollTop` یا `scrollIntoView` دیگری برای رویدادهای جریان نیست. حالت فقط با اسکرول خود کاربر عوض می‌شود و `#flow-scroll` باید `overflow-anchor: none` داشته باشد.
 - **۲۸. دیدن و حافظه:** حافظه‌ی دیدن متن است: هر ابزار تصویرساز یادداشت vision می‌گیرد (`agent_loop._auto_notes`)؛ تصویر در پنجره می‌ماند و دسته‌ای حذف می‌شود؛ بعد از بودجه‌ی دیدن ابزار در لیست می‌ماند و فقط متن محدودیت می‌دهد.
 - **۲۹. خرابی سیستمی ابزار:** هر استثنای غیرمنتظره‌ی ابزار (جز `ValidationError` و `WorkspaceError`) «system fault» است؛ بعد از `FAULT_LIMIT` بار پیاپی همان ابزار تا پایان همان `run_agent` خاموش می‌شود. hookهای اختیاری `ctx.extra` فقط با `ctx.extra.get(k) or default` خوانده می‌شوند. هر نوبت چت Orchestrator `finalize` دارد.
-- **۳۰. حالت پروژه:** `Run.input["agent_mode"]="solo"` یعنی تک‌نفره و نبودنش یعنی چند نفره (`Run.is_solo`). در تک‌نفره فقط ایجنت `chat` (پروفایل `chat_agent`، فایل `apps/workflows/solo.py`) کار می‌کند: نود `solo` بعد از `init` و نوبت‌های بعدی از `orchestrator_chat.run_turn`. ساب‌ایجنت، `interrupt`/`ask_user`، کارت تایید و نود QA در این حالت ممنوع‌اند. هیچ اسلایدی پیش از `set_plan` نوشته نمی‌شود. قانون‌های ۱۱ و ۲۲ فقط برای حالت چند نفره‌اند؛ بقیه‌ی قانون‌ها برای هر دو حالت برقرارند.
+- **۳۰. حالت پروژه:** `Run.input["agent_mode"]="solo"` یعنی تک‌نفره و نبودنش یعنی چند نفره (`Run.is_solo`). در تک‌نفره فقط ایجنت `chat` (پروفایل `chat_agent`، فایل `apps/workflows/solo.py`) کار می‌کند: نود `solo` بعد از `init` و نوبت‌های بعدی از `orchestrator_chat.run_turn`. ساب‌ایجنت، `interrupt`/`ask_user`، کارت تایید و نود QA در این حالت ممنوع‌اند. هیچ اسلایدی پیش از `set_plan` نوشته نمی‌شود. قانون‌های ۱۱ و ۲۲ فقط برای حالت چند نفره‌اند؛ بقیه‌ی قانون‌ها برای هر دو حالت برقرارند. حالت چند نفره: گراف `init → orchestrate → END`؛ حالت تک‌نفره بدون تغییر ولی روی رشته‌ی پایدار.
+- **۳۱. ایجنت = رشته‌ی پایدار:** `orchestrator`، `builder:<scene>`، `image` و `chat` فقط با `run_agent(thread=...)` کار می‌کنند (`AgentThread`). ایجنت یک‌بارمصرف جدید ساخته نمی‌شود؛ تاریخچه‌ی `RunMessage` فقط رکورد UI است و به مدل نمی‌رود.
+- **۳۲. سازنده هیچ تصویری نمی‌شناسد** مگر Orchestrator `asset_id` بدهد (لوگوهای `DesignSpec` خودکارند). `build_slides` اسلایدهای بدون تصویر را گزارش می‌کند و سازنده نیاز را با `NEEDS IMAGE:` می‌نویسد.
+- **۳۳. خطا نتیجه است:** خطای یک سازنده گزارش `NOT BUILT` به Orchestrator می‌دهد؛ خطای نوبت پیام دستیار می‌شود؛ «ادامه» برای failed، cancelled و orphan یک نوبت چت است.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.

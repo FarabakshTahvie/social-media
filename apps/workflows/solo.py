@@ -12,10 +12,11 @@ from django.conf import settings
 
 from apps.llm import router
 from apps.workflows import orchestrator_chat as oc
-from apps.workflows import prompts, runner, skill_runtime
+from apps.workflows import prompts, runner, skill_runtime, threads
 from apps.workflows.agent_loop import IMAGES_SOLO, AgentResult, Ctx, ToolOutput, ToolSpec, run_agent
 from apps.workflows.contracts import Canvas, DesignSpec, ScenarioPackage, snap_canvas
 from apps.workflows.events import step
+from apps.workflows.guards import RunCancelled, guarded
 from apps.workflows.models import Asset, Run, RunMessage
 from apps.workflows.tools_inputs import run_inputs
 from apps.workflows.tools_media import LOOK_TOOL, VIEW_TOOL
@@ -25,6 +26,7 @@ from apps.workflows.workspace import SCOPES, Workspace
 
 SOLO_PROFILE = "chat_agent"
 SOLO_AGENT = "chat"
+SOLO_THREAD = "chat"
 MAX_STEPS = 60  # model turns per message: plan + photos + write/render of about 10 slides
 MAX_TOKENS = 16000  # a large fs_write / set_plan must not be cut off by a gateway default
 MAX_WEB_CALLS = 8  # web_search + read_page together, per message
@@ -33,7 +35,6 @@ FROM_CHAT = {
     "slide_card",
     "view_slide",
     "look_slide",
-    "find_image",
     "list_skills",
     "read_skill",
     "use_template",
@@ -41,10 +42,6 @@ FROM_CHAT = {
     "propose_skill_upgrade",
 }
 NO_REPLY = "کار این نوبت تمام شد ولی گزارشی نوشته نشد؛ فایل‌ها را بررسی کن یا بنویس «ادامه بده»."
-
-
-class RunCancelled(Exception):
-    pass
 
 
 def _plan(run_id) -> dict:
@@ -122,26 +119,13 @@ def solo_tools() -> list[ToolSpec]:
         *[_capped(t) for t in WEB_TOOLS],
         *oc.CHAT_INPUT_TOOLS,
         *[t for t in oc.CHAT_TOOLS if t.name in FROM_CHAT],
+        oc.FIND_IMAGE_TOOL,
         LOOK_TOOL,
         VIEW_TOOL,
     ]
 
 
-def _guarded(generate):
-    """Every turn of the long loop: stop if cancelled, and allow a large reply."""
-
-    def wrapped(profile, messages, **kw):
-        if Run.objects.filter(pk=kw.get("run_id"), status=Run.Status.CANCELLED).exists():
-            raise RunCancelled
-        kw.setdefault("params", {"max_tokens": MAX_TOKENS})
-        return generate(profile, messages, **kw)
-
-    return wrapped
-
-
-def _run(
-    run_id, task, *, inputs, renderer, history=None, canvas_fixed=None, generate=None
-) -> AgentResult:
+def _run(run_id, task, *, inputs, renderer, canvas_fixed=None, generate=None) -> AgentResult:
     bundle = skill_runtime.for_run(run_id, "solo")
     ctx = Ctx(
         run_id,
@@ -160,10 +144,10 @@ def _run(
         profile=SOLO_PROFILE,
         system=prompts.solo_prompt() + bundle.system,
         task=task,
-        history=history,
         tools=[*solo_tools(), *bundle.tools],
+        thread=SOLO_THREAD,
         max_steps=MAX_STEPS,
-        generate=_guarded(generate or router.generate),
+        generate=guarded(generate or router.generate, MAX_TOKENS),
         finalize=oc.FINALIZE_CHAT,
         images=IMAGES_SOLO,
     )
@@ -186,6 +170,7 @@ def _snapshot(run_id) -> dict:
 
 
 def sync_output(run_id) -> None:
+    runner.workspace_root(run_id).mkdir(parents=True, exist_ok=True)  # manifest.json lives here
     out = Run.objects.filter(pk=run_id).values_list("output", flat=True).first() or {}
     Run.objects.filter(pk=run_id).update(output={**out, **_snapshot(run_id)})
 
@@ -193,44 +178,32 @@ def sync_output(run_id) -> None:
 def build(run_id, *, task: str, inputs: dict, canvas_fixed: dict | None, renderer) -> dict:
     """The first turn, run as the graph node `solo`."""
     step(run_id, "ساخت با ایجنت Chat")
-    resumed = ""
-    if plan := _plan(run_id):  # after a server restart the node runs again from its start
-        resumed = (
-            "\n\nRESUMED after an interruption: this plan is saved and some slides may exist. "
-            "Call list_slides first, do what is missing, do not redo finished slides.\n"
-            + json.dumps(plan, ensure_ascii=False)
+    if threads.exists(
+        run_id, SOLO_THREAD
+    ):  # after a server restart the node runs again from its start
+        task = (
+            "RESUMED after an interruption: your conversation so far is above. Call list_slides, do what "
+            "is missing, do not redo finished slides."
         )
     try:
-        res = _run(
-            run_id,
-            task + resumed,
-            inputs=inputs,
-            renderer=renderer,
-            canvas_fixed=canvas_fixed,
-        )
+        res = _run(run_id, task, inputs=inputs, renderer=renderer, canvas_fixed=canvas_fixed)
     except RunCancelled:
         return {"result": {}}  # the runner sees the cancelled status right after this node
     reply = res.text.strip()[:20000] or NO_REPLY
     if not RunMessage.objects.filter(run_id=run_id, role="assistant", content=reply).exists():
         RunMessage.objects.create(run_id=run_id, role="assistant", content=reply)
-    return {"result": {**_snapshot(run_id), "request": task}}
+    return {"result": _snapshot(run_id)}
 
 
-def chat_turn(run: Run, task: str, history: list[dict], *, renderer, generate=None) -> AgentResult:
-    """A later message. The caller (run_turn) owns busy, errors and the RunMessage rows."""
-    out = run.output or {}
-    if out.get("request"):
-        history = [{"role": "user", "content": out["request"]}, *history]
+def chat_turn(run: Run, task: str, *, renderer, generate=None) -> AgentResult:
+    """A later message: the same thread continues. The caller (run_turn) owns busy, errors and the RunMessages."""
     fixed = None
-    if out.get("scenario"):
-        task += "\n\nCURRENT PLAN (saved):\n" + json.dumps(out["scenario"], ensure_ascii=False)
-    elif (run.input or {}).get("canvas_mode") == "fixed":
+    if not (run.output or {}).get("scenario") and (run.input or {}).get("canvas_mode") == "fixed":
         fixed = run.input["canvas"]  # the first turn only asked a question: the choice still holds
     try:
         return _run(
             run.pk,
             task,
-            history=history,
             inputs=run_inputs(run.pk),
             renderer=renderer,
             canvas_fixed=fixed,

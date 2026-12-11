@@ -18,12 +18,9 @@ class Role:
 
 
 ROLES = {
-    "orchestrator_plan": Role("Orchestrator (برنامه‌ریزی)", True),
     "research": Role("پژوهشگر", True),
-    "scenario": Role("نویسنده‌ی سناریو و DesignSpec", False),
     "builder": Role("سازنده‌ی اسلاید", True),
-    "editor": Role("ویرایشگر اسلاید", True),
-    "orchestrator_chat": Role("Orchestrator (گفتگو)", True, interactive=True),
+    "orchestrator_chat": Role("Orchestrator", True, interactive=True),
     "solo": Role("ایجنت Chat (تک‌نفره)", True),
     "skill_author": Role("سازنده‌ی اسکیل قالبی", False),
 }

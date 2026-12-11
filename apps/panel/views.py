@@ -41,17 +41,18 @@ from apps.services.models import ServiceConfig, ServiceKey
 from apps.workflows import assets as workflow_assets
 from apps.workflows import (
     documents,
+    orchestrate,
     render_config,
     runner,
     skill_runtime,
     skills,
     solo,
+    threads,
     tools_inputs,
     uploads,
 )
 from apps.workflows.assets import AssetError
 from apps.workflows.contracts import CANVAS_PRESETS, ScenarioPackage
-from apps.workflows.events import emit
 from apps.workflows.models import (
     Asset,
     FileRevision,
@@ -806,18 +807,13 @@ def tree_version(run) -> str:
 
 
 def _approval_ctx(run) -> dict:
-    if run.status != Run.Status.WAITING:
-        return {}
-    ev = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
-    payload = ((ev.payload.get("payload") or [{}])[0]) if ev else {}
-    kind = payload.get("kind", "")
-    if kind == "ask_user":
-        # The question is already shown as a chat bubble in the flow (flow.py);
-        # no approval card for this kind, the composer handles the free-text reply.
-        return {"interrupt_kind": kind}
-    scenario = payload.get("scenario") if kind == "approve_scenario" else None
-    canvas_key = "4:5"
-    if isinstance(scenario, dict) and "design" in scenario:
+    if run.workflow == "slides":
+        out = run.output or {}
+        if (out.get("approval") or {}).get("status") != "pending" or not out.get("scenario"):
+            return {}
+        scenario = json.loads(
+            json.dumps(out["scenario"])
+        )  # a copy: the card adds a "need" key per scene
         needs = {n["scene_id"]: n for n in scenario.get("asset_needs", [])}
         for s in scenario.get("scenes", []):
             s["need"] = needs.get(s["id"])
@@ -826,16 +822,27 @@ def _approval_ctx(run) -> dict:
             (k for k, wh in CANVAS_PRESETS.items() if wh == (c.get("width"), c.get("height"))),
             "4:5",
         )
-    else:
-        scenario = None
+        return {
+            "approval": True,
+            "interrupt_kind": "approve_scenario",
+            "interrupt_images": [],
+            "scenario": scenario,
+            "canvas_presets": CANVAS_PRESETS,
+            "canvas_key": canvas_key,
+            "interrupt_json": json.dumps(out["scenario"], ensure_ascii=False, indent=1),
+        }
+    if run.status != Run.Status.WAITING:
+        return {}
+    ev = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
+    payload = ((ev.payload.get("payload") or [{}])[0]) if ev else {}
     shown = {k: v for k, v in payload.items() if k != "images"}
     return {
         "approval": True,
-        "interrupt_kind": kind,
+        "interrupt_kind": payload.get("kind", ""),
         "interrupt_images": payload.get("images", []),
-        "scenario": scenario,
+        "scenario": None,
         "canvas_presets": CANVAS_PRESETS,
-        "canvas_key": canvas_key,
+        "canvas_key": "4:5",
         "interrupt_json": json.dumps(shown, ensure_ascii=False, indent=1),
     }
 
@@ -853,8 +860,6 @@ def _flow_for(run):
 def _workspace_ctx(run, *, orphan: bool, v: str, tv: str, tree: bool = True) -> dict:
     approval_ctx = _approval_ctx(run)
     state = flow_mod.composer_state(run, orphan=orphan)
-    if approval_ctx.get("interrupt_kind") == "ask_user":
-        state = "idle"  # same CSS path as post-build idle chat: strip hidden, composer shown
     ctx = {
         "run": run,
         "orphan": orphan,
@@ -863,7 +868,8 @@ def _workspace_ctx(run, *, orphan: bool, v: str, tv: str, tree: bool = True) -> 
         "v": v,
         "tv": tv,
         "active": state == "running",
-        "cancellable": run.status in (Run.Status.QUEUED, Run.Status.RUNNING) and not orphan,
+        "cancellable": (run.status in (Run.Status.QUEUED, Run.Status.RUNNING) or run.busy)
+        and not orphan,
         "has_composer": run.workflow == "slides"
         and run.status not in (Run.Status.FAILED, Run.Status.CANCELLED),
         "status_key": "interrupted" if orphan else run.status,
@@ -983,47 +989,50 @@ def run_download(request, pk):
     )
 
 
+def _answer_approval(request, run):
+    """The user answered the approval card of a slides project: a state change plus ONE message to the Orchestrator."""
+    out = run.output or {}
+    if (out.get("approval") or {}).get("status") != "pending" or run.busy:
+        return toast(HttpResponse(status=409), "سناریویی منتظر تایید نیست", "warning")
+    post, original = request.POST, out.get("scenario") or {}
+    if post.get("decision") == "approve":
+        raw = post.get("scenario", "").strip()
+        try:
+            edited = json.loads(raw) if raw else scenario_from_form(original, post)
+            new = ScenarioPackage.model_validate(edited).model_dump()
+        except (json.JSONDecodeError, ValueError) as exc:
+            resp = toast(HttpResponse(status=409), f"سناریو نامعتبر است: {str(exc)[:200]}", "error")
+            resp["HX-Reswap"] = "none"
+            return resp
+        text = orchestrate.approval_message(original, new)
+        orchestrate.apply_plan(run.pk, new)  # also rewrites canvas.json and slide-kit/design.*
+        orchestrate.set_approval(run.pk, "approved")
+    else:
+        feedback = post.get("feedback", "").strip() or "کوتاه‌تر و دقیق‌تر بازنویسی کن"
+        text = orchestrate.rejection_message(feedback)
+        orchestrate.set_approval(run.pk, "rejected", feedback)
+    msg = RunMessage.objects.create(run=run, role="user", content=text)
+    Run.objects.filter(pk=run.pk).update(busy=True)  # before the thread starts: no double submit
+    runner.start_chat(run.id, text, user_message_id=msg.pk)
+    return _flow_response(request, run, force=True)
+
+
 @staff
 @require_POST
 def run_resume(request, pk):
     run = get_object_or_404(Run, pk=pk)
-    if run.status != Run.Status.WAITING:
+    if run.workflow == "slides":
+        return _answer_approval(request, run)
+    if (
+        run.status != Run.Status.WAITING
+    ):  # other workflows (approve_skill) still pause on a LangGraph interrupt
         return toast(HttpResponse(status=409), "این اجرا منتظر تایید نیست", "warning")
-    post = request.POST
-    interrupt = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
-    payload = ((interrupt.payload.get("payload") or [{}])[0]) if interrupt else {}
-    kind = payload.get("kind", "")
-    if kind == "ask_user":
-        return toast(
-            HttpResponse(status=409),
-            "این اجرا منتظر پاسخ به یک پرسش است؛ از کادر پیام استفاده کن",
-            "warning",
-        )
-    original = payload.get("scenario")
-    if post.get("decision") == "approve":
+    if request.POST.get("decision") == "approve":
         value: dict = {"approved": True}
-        raw = post.get("scenario", "").strip()
-        if raw or (
-            kind == "approve_scenario"
-            and original
-            and "scenes" in original
-            and "design" in original
-        ):
-            try:
-                edited = json.loads(raw) if raw else scenario_from_form(original, post)
-                ScenarioPackage.model_validate(edited)
-            except (json.JSONDecodeError, ValueError) as exc:
-                resp = toast(
-                    HttpResponse(status=409), f"سناریو نامعتبر است: {str(exc)[:200]}", "error"
-                )
-                resp["HX-Reswap"] = "none"
-                return resp
-            if edited != original:
-                value["scenario"] = edited
     else:
         value = {
             "approved": False,
-            "feedback": post.get("feedback", "").strip() or "کوتاه‌تر و دقیق‌تر بازنویسی کن",
+            "feedback": request.POST.get("feedback", "").strip() or "کوتاه‌تر و دقیق‌تر بازنویسی کن",
         }
     Run.objects.filter(pk=run.pk, status=Run.Status.WAITING).update(status=Run.Status.RUNNING)
     runner.start(run.id, resume=value)
@@ -1033,7 +1042,11 @@ def run_resume(request, pk):
 @staff
 @require_POST
 def run_cancel(request, pk):
-    Run.objects.filter(pk=pk).exclude(status__in=["done", "failed"]).update(status="cancelled")
+    run = get_object_or_404(Run, pk=pk)
+    if run.busy or run.status in (Run.Status.QUEUED, Run.Status.RUNNING, Run.Status.WAITING):
+        Run.objects.filter(pk=pk).update(
+            status=Run.Status.CANCELLED
+        )  # guarded() stops before the next model call
     return HttpResponse(status=204)
 
 
@@ -1041,9 +1054,23 @@ def run_cancel(request, pk):
 @require_POST
 def run_continue(request, pk):
     run = get_object_or_404(Run, pk=pk)
+    runner.heal_busy(run)
+    if run.workflow == "slides" and run.status in (Run.Status.FAILED, Run.Status.CANCELLED):
+        key = solo.SOLO_THREAD if run.is_solo else orchestrate.THREAD
+        if not threads.exists(run.pk, key):
+            return toast(
+                HttpResponse(status=409), "چیزی برای ادامه نیست؛ پروژه‌ی جدید بساز", "warning"
+            )
+        Run.objects.filter(pk=run.pk).update(status=Run.Status.DONE, error="")
+        msg = RunMessage.objects.create(run=run, role="user", content="ادامه بده")
+        Run.objects.filter(pk=run.pk).update(busy=True)
+        runner.start_chat(run.id, "ادامه بده", user_message_id=msg.pk)
+        return _flow_response(request, run, force=True)
     if not runner.is_orphan(run):
         return toast(HttpResponse(status=409), "این اجرا نیاز به ادامه ندارد", "warning")
-    runner.start(run.id, continue_=True)
+    runner.start(
+        run.id, continue_=True
+    )  # the node resumes from the LangGraph checkpoint and finds its thread
     return _flow_response(request, run, force=True)
 
 
@@ -1072,39 +1099,12 @@ def run_chat(request, pk):
     ids = [u for u in (_uuid_or_none(x) for x in request.POST.getlist("upload")) if u]
     if not text and not ids:
         return HttpResponse(status=204)
-    if run.status == Run.Status.WAITING:
-        ev = RunEvent.objects.filter(run=run, type="interrupt").order_by("-id").first()
-        payload = ((ev.payload.get("payload") or [{}])[0]) if ev else {}
-        if payload.get("kind") != "ask_user":
-            return toast(
-                HttpResponse(status=409),
-                "این اجرا منتظر تایید سناریو است؛ از کارت بالا استفاده کن",
-                "warning",
-            )
-        ups = list(Upload.objects.filter(pk__in=ids))
-        bad = [u.original_name for u in ups if u.kind in (Upload.Kind.IMAGE, Upload.Kind.LOGO)]
-        if bad:
-            return toast(
-                HttpResponse(status=422),
-                f"در پاسخ به این پرسش فقط سند یا صوت را می‌توان پیوست کرد: {', '.join(bad)}",
-                "error",
-            )
-        emit(
-            run.id,
-            "user_answer",
-            agent="orchestrator:plan",
-            text=text,
-            attachments=[str(u.pk) for u in ups],
-        )
-        Run.objects.filter(pk=run.pk, status=Run.Status.WAITING).update(status=Run.Status.RUNNING)
-        runner.start(run.id, resume={"text": text, "uploads": [str(u.pk) for u in ups]})
-        return _flow_response(request, run, force=True)
     if run.busy or run.status != Run.Status.DONE:
         return toast(HttpResponse(status=409), "اجرا هنوز مشغول است", "warning")
     order = {i: n for n, i in enumerate(ids)}
     ups = sorted(Upload.objects.filter(pk__in=ids), key=lambda u: order[str(u.pk)])
     if not request.POST.get("confirm_stale"):
-        st = chat.cache_state(run.pk, agent=solo.SOLO_AGENT if run.is_solo else "orchestrator")
+        st = chat.cache_state(run.pk, agent=solo.SOLO_AGENT if run.is_solo else orchestrate.AGENT)
         if st and st["stale"]:
             resp = render(
                 request,

@@ -38,6 +38,7 @@
 | ۲۶ | بریف اصلاحی: خطای `look`، حافظه‌ی دیدن و چرخه‌ی Orchestrator | رفع `generate=None` در `tools_media`، `view_slide`/`look_slide` چنداسلایدی با یادداشت متنی vision، قطع‌کننده‌ی خرابی سیستم و `finalize` در چت | [phase-26](phases/phase-26-vision-loop.md) |
 | ۲۷ | حالت تک‌نفره (ایجنت Chat) | انتخاب چند نفره/تک‌نفره، نود `solo`، ابزار `set_plan`، ویرایش مستقیم در چت | [phase-27](phases/phase-27-solo-mode.md) |
 | ۲۸ | زیرساخت: `AgentThread`، پنجره‌ی تصویر، هزینه‌ی cache‌دار | `AgentThread` و `threads.py`، پنجره‌ی لغزان تصویر و یادداشت خودکار، `price_cached_per_m` | [phase-28](phases/phase-28.md) |
+| ۲۹ | Orchestrator با رشته‌ی پایدار | یک گفتگوی واحد `orchestrate`، سازنده‌ی پایدار هر اسلاید، ایجنت تصویر، تایید به‌عنوان وضعیت | [phase-29](phases/phase-29.md) |
 | — | معماری ایجنت‌ها | فایل، ویرایش، رندر، جابه‌جایی تصویر | [architecture-agents](architecture-agents.md) |
 
 ## وضعیت کد مرجع

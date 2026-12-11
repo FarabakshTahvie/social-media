@@ -16,6 +16,7 @@ from PIL import Image
 from apps.llm.types import ChatResult, ToolCall, Usage
 from apps.services import clients
 from apps.workflows import (
+    builders,
     image_finder,
     runner,
     skill_author,
@@ -367,11 +368,11 @@ def test_bundle_inline_for_no_tool_role_and_index_for_tool_role(settings, tmp_pa
     v, _ = skills.ingest_playbook("SKILL.md", UNSLOP_MD.encode())
     skills.set_status(v, "approved")
     # Even if delivery is accidentally "index" for a no-tool role, bundle delivers inline + no tools
-    SkillBinding.objects.create(skill=v.skill, agent="scenario", delivery="index", enabled=True)
+    SkillBinding.objects.create(skill=v.skill, agent="skill_author", delivery="index", enabled=True)
     SkillBinding.objects.create(skill=v.skill, agent="builder", delivery="index", enabled=True)
     run = Run.objects.create(workflow="slides", skills=skill_runtime.snapshot())
 
-    b_scen = skill_runtime.for_run(run.id, "scenario")
+    b_scen = skill_runtime.for_run(run.id, "skill_author")
     assert b_scen.tools == []
     assert "Use sharp contrast" in b_scen.system
     assert b_scen.allowed == {"unslop": 1}
@@ -387,7 +388,9 @@ def test_bundle_is_frozen_by_run_snapshot_even_if_binding_changes_later(settings
     settings.MEDIA_ROOT = tmp_path
     v1, _ = skills.ingest_playbook("SKILL.md", UNSLOP_MD.encode())
     skills.set_status(v1, "approved")
-    SkillBinding.objects.create(skill=v1.skill, agent="scenario", delivery="inline", enabled=True)
+    SkillBinding.objects.create(
+        skill=v1.skill, agent="skill_author", delivery="inline", enabled=True
+    )
     run = Run.objects.create(workflow="slides", skills=skill_runtime.snapshot())
 
     # Upload & approve v2, then disable binding altogether
@@ -395,7 +398,7 @@ def test_bundle_is_frozen_by_run_snapshot_even_if_binding_changes_later(settings
     skills.set_status(v2, "approved")
     SkillBinding.objects.filter(skill=v1.skill).update(enabled=False)
 
-    b = skill_runtime.for_run(run.id, "scenario")
+    b = skill_runtime.for_run(run.id, "skill_author")
     assert b.allowed == {"unslop": 1}
     assert "Use sharp contrast" in b.system
     assert "V2 ONLY" not in b.system
@@ -456,23 +459,24 @@ def test_skill_read_is_text_only_and_line_numbered(settings, tmp_path):
     assert "   2 | beta" in out and "   3 | gamma" in out and "alpha" not in out
 
 
-def test_scenario_system_prompt_contains_inline_skill_text(e2e):
-    llm = e2e
+def test_orchestrator_system_prompt_contains_inline_skill_text(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
     v, _ = skills.ingest_playbook("SKILL.md", UNSLOP_MD.encode())
     skills.set_status(v, "approved")
-    SkillBinding.objects.create(skill=v.skill, agent="scenario", delivery="inline", enabled=True)
+    SkillBinding.objects.create(
+        skill=v.skill, agent="orchestrator_chat", delivery="inline", enabled=True
+    )
 
     run = Run.objects.create(
         workflow="slides", input={"topic": "x"}, skills=skill_runtime.snapshot()
     )
-    runner.execute(run.id)
-    orch_systems = [sys for _p, ag, sys, _m in llm.calls if ag == "orchestrator"]
-    assert orch_systems and "Use sharp contrast" in orch_systems[0]
-    assert "autonomous step in a pipeline" in orch_systems[0]
+    b = skill_runtime.for_run(run.id, "orchestrator_chat")
+    assert "Use sharp contrast" in b.system
+    assert "You may ask the user where a skill says to." in b.system  # the interactive preamble
 
 
-def test_builder_gets_skill_tools_and_can_read_a_reference(e2e):
-    llm = e2e
+def test_builder_gets_skill_tools_and_can_read_a_reference(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
     z = make_zip(
         {
             "SKILL.md": UNSLOP_MD.encode(),
@@ -486,19 +490,23 @@ def test_builder_gets_skill_tools_and_can_read_a_reference(e2e):
     run = Run.objects.create(
         workflow="slides", input={"topic": "x"}, skills=skill_runtime.snapshot()
     )
-    runner.execute(run.id)
-    runner.execute(run.id, resume={"approved": True})
-    run.refresh_from_db()
-    assert run.status == "done", run.error
-    assert "skill_read" in llm.tools_seen.get("builder:s1", [])
-    assert "--brand-ink: #101010" in (llm.read_ref_output or "")
+    tools_slides.init_workspace(runner.workspace_root(run.id), {"width": 1080, "height": 1350})
+    seen = {}
+
+    def fake(profile, messages, *, tools=None, **kw):
+        seen["tools"] = [t["function"]["name"] for t in tools or []]
+        seen["system"] = messages[0]["content"]
+        return _reply("slides/main/s1.html")
+
+    builders.run_builder(
+        run.id, "s1", "BUILD slides/main/s1.html", renderer=_fake_renderer, generate=fake
+    )
+    assert "skill_read" in seen["tools"] and "`unslop`" in seen["system"]
     # Research wasn't bound, so it does NOT get skill_tools
-    assert "skill_read" not in llm.tools_seen.get("research", [])
+    assert skill_runtime.for_run(run.id, "research").tools == []
 
 
-def test_orchestrator_chat_and_delegate_edit_and_skill_author_receive_bound_skills(
-    settings, tmp_path, monkeypatch
-):
+def test_orchestrator_chat_and_skill_author_receive_bound_skills(settings, tmp_path, monkeypatch):
     settings.MEDIA_ROOT = tmp_path
     z = make_zip({"SKILL.md": UNSLOP_MD.encode(), "references/tokens.md": b"--accent: #123;\n"})
     v, _ = skills.ingest_playbook("unslop.zip", z)
@@ -506,7 +514,6 @@ def test_orchestrator_chat_and_delegate_edit_and_skill_author_receive_bound_skil
     SkillBinding.objects.create(
         skill=v.skill, agent="orchestrator_chat", delivery="index", enabled=True
     )
-    SkillBinding.objects.create(skill=v.skill, agent="editor", delivery="index", enabled=True)
     SkillBinding.objects.create(
         skill=v.skill, agent="skill_author", delivery="inline", enabled=True
     )
@@ -536,19 +543,13 @@ def test_orchestrator_chat_and_delegate_edit_and_skill_author_receive_bound_skil
 
     def fake_gen(profile, messages, *, tools=None, params=None, run_id=None, agent="", effort=""):
         seen.append((agent, messages[0]["content"], [t["function"]["name"] for t in (tools or [])]))
-        if agent == "orchestrator" and len([x for x in seen if x[0] == "orchestrator"]) == 1:
-            return _reply(
-                calls=[ToolCall("e1", "delegate_edit", {"scene": "s1", "instruction": "تغییر بده"})]
-            )
         return _reply("انجام شد")
 
     monkeypatch.setattr("apps.llm.router.generate", fake_gen)
     reply = oc.run_turn(run.id, "ویرایش کن", renderer=_fake_renderer, generate=fake_gen)
     assert reply == "انجام شد"
     orch_entry = next(x for x in seen if x[0] == "orchestrator")
-    edit_entry = next(x for x in seen if x[0] == "editor:s1")
     assert "skill_read" in orch_entry[2] and "`unslop`" in orch_entry[1]
-    assert "skill_read" in edit_entry[2] and "`unslop`" in edit_entry[1]
 
     # skill_author inherits run.skills and receives inline skill text
     sa_seen = []
@@ -615,11 +616,11 @@ def test_matrix_toggle_and_delivery_persist(c):
     # For a no-tool role, delivery is forced to inline
     r2 = c.post(
         "/panel/skills/unslop/bind/",
-        {"agent": "scenario", "enabled": "1", "delivery": "index"},
+        {"agent": "skill_author", "enabled": "1", "delivery": "index"},
         **HX,
     )
     assert r2.status_code == 200
-    b_scen = SkillBinding.objects.get(skill=v.skill, agent="scenario")
+    b_scen = SkillBinding.objects.get(skill=v.skill, agent="skill_author")
     assert b_scen.enabled is True and b_scen.delivery == "inline"
 
     # Unchecked checkbox omits 'enabled' -> disables binding
@@ -680,7 +681,9 @@ def test_studio_shows_active_playbooks_and_run_new_snapshots_selection(c):
     )
     skills.set_status(v2, "approved")
     SkillBinding.objects.create(skill=v1.skill, agent="builder", delivery="index", enabled=True)
-    SkillBinding.objects.create(skill=v2.skill, agent="scenario", delivery="inline", enabled=True)
+    SkillBinding.objects.create(
+        skill=v2.skill, agent="skill_author", delivery="inline", enabled=True
+    )
 
     page = c.get("/panel/").content.decode()
     assert "اسکیل‌ها" in page and "unslop" in page and "copy-guide" in page

@@ -17,6 +17,7 @@ REQUIRED = {
     "search_agent": "پژوهش و خلاصه‌ی پژوهش",
     "orchestrator": "سناریو و گفتگوی Orchestrator",
     "builder": "ساخت و ویرایش اسلاید",
+    "image_agent": "ایجنت تصویر (جستجو و توصیف عکس)",
     "web_cleaner": "فیلتر محتوای صفحه‌های وب",
     "image_query": "گسترش جستجوی تصویر",
     "vision": "انتخاب تصویر",

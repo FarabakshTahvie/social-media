@@ -1,6 +1,4 @@
 import json
-import threading
-from collections import defaultdict
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -8,9 +6,9 @@ from django.test import Client
 from PIL import Image
 from pydantic import ValidationError
 
-from apps.llm.types import ChatResult, ToolCall, Usage
+from apps.llm.types import ChatResult, Usage
+from apps.workflows import orchestrate, runner, tools_slides
 from apps.workflows import orchestrator_chat as oc
-from apps.workflows import runner, tools_slides
 from apps.workflows.agent_loop import Ctx
 from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage
 from apps.workflows.render import RenderReport
@@ -158,131 +156,11 @@ def reply(text="", calls=None):
     )
 
 
-class FakeLLM:
-    """Orchestrator: look (card+picture) -> delegate_edit -> verify (picture) -> answer.  Editor: edit -> render."""
-
-    def __init__(self):
-        self.n, self.lock = defaultdict(int), threading.Lock()
-        self.orch_images, self.orch_history, self.orch_systems = [], [], []
-
-    def __call__(
-        self, profile, messages, *, tools=None, params=None, run_id=None, agent="", effort=""
-    ):
-        with self.lock:
-            n = self.n[agent]
-            self.n[agent] += 1
-        if agent == "orchestrator":
-            imgs = sum(
-                1
-                for m in messages
-                if isinstance(m["content"], list)
-                for p in m["content"]
-                if p["type"] == "image_url"
-            )
-            self.orch_images.append(imgs)
-            self.orch_history.append(
-                [
-                    m["content"]
-                    for m in messages
-                    if m["role"] in ("user", "assistant") and isinstance(m["content"], str)
-                ]
-            )
-            self.orch_systems.append(messages[0]["content"])
-            if n == 0:
-                return reply(
-                    calls=[
-                        ToolCall("1", "list_slides", {}),
-                        ToolCall("2", "slide_card", {"scene": "s2"}),
-                        ToolCall("3", "view_slide", {"scene": "s2"}),
-                    ]
-                )
-            if n == 1:
-                return reply(
-                    calls=[
-                        ToolCall(
-                            "4",
-                            "delegate_edit",
-                            {
-                                "scene": "s2",
-                                "instruction": "reduce the h1 font-size from 84px to 64px; keep everything else",
-                            },
-                        )
-                    ]
-                )
-            if n == 2:
-                return reply(calls=[ToolCall("5", "view_slide", {"scene": "s2"})])
-            if n == 3:
-                return reply("عنوان اسلاید ۲ از ۸۴ به ۶۴ پیکسل کوچک شد و بررسی‌ها سبز است.")
-            return reply("بله، قبلاً کوچکش کردم.")  # second turn
-        if agent == "editor:s2":
-            if n == 0:
-                return reply(
-                    calls=[
-                        ToolCall(
-                            "e1",
-                            "fs_edit",
-                            {
-                                "path": "slides/main/s2.html",
-                                "old_str": "font-size:84px",
-                                "new_str": "font-size:64px",
-                            },
-                        )
-                    ]
-                )
-            if n == 1:
-                return reply(
-                    calls=[ToolCall("e2", "render_slide", {"path": "slides/main/s2.html"})]
-                )
-            return reply("h1 font-size 84px -> 64px; checks pass")
-        if profile == "vision":
-            return reply("s2: heading at top")
-        raise AssertionError(f"unexpected agent {agent}")
-
-
-def ok_renderer(root, html_rel, out_rel, *, width, height):
+def ok_renderer(root, html_rel, out_rel, *, width, height, **kw):
     out = root / out_rel
     out.parent.mkdir(parents=True, exist_ok=True)
     Image.new("RGB", (width // 8, height // 8), "#556677").save(out)
     return RenderReport(out_rel, width, height, out.stat().st_size, "x", issues=[])
-
-
-def test_a_user_request_becomes_look_then_precise_delegation_then_verification(deck, monkeypatch):
-    run, root, _ = deck
-    llm = FakeLLM()
-    monkeypatch.setattr("apps.llm.router.generate", llm)
-    answer = oc.run_turn(run.id, "عنوان اسلاید ۲ بزرگه، کوچیکش کن", renderer=ok_renderer)
-    assert "کوچک شد" in answer
-    # the Orchestrator saw the slide BEFORE deciding, and verified AFTER the edit
-    assert (
-        "view_slide"
-        in [
-            e.payload["tool"]
-            for e in RunEvent.objects.filter(run=run, type="tool_call", agent="orchestrator")
-        ][:3]
-    )
-    # pictures stay in the sliding window: 0 before first view, 1 after view, 1 during edit, 2 after verify
-    assert llm.orch_images == [0, 1, 1, 2]
-    # the editor, not the Orchestrator, touched the file; the change is real and re-rendered
-    assert "font-size:64px" in (root / "slides/main/s2.html").read_text()
-    assert (
-        FileRevision.objects.filter(run=run, path="slides/main/s2.html", agent="editor:s2").count()
-        == 1
-    )
-    assert (
-        "status=ok"
-        in oc.list_slides(
-            Ctx(run.id, "o", Workspace(root, SCOPES["orchestrator"]), {}), oc.NoArgs()
-        ).text.split("\n")[1]
-    )
-    # conversation is persisted as plain text; the turn is not left busy
-    assert [m.role for m in run.messages.all()] == ["user", "assistant"]
-    run.refresh_from_db()
-    assert run.busy is False
-    assert "MUST look" in llm.orch_systems[0] and "precise" in llm.orch_systems[0].lower()
-    # a follow-up turn gets the earlier conversation as history
-    oc.run_turn(run.id, "و اسلاید اول؟", renderer=ok_renderer)
-    assert "عنوان اسلاید ۲ بزرگه، کوچیکش کن" in llm.orch_history[-1]
-    assert any("کوچک شد" in str(x) for x in llm.orch_history[-1])
 
 
 def test_failed_turn_still_answers_and_clears_busy(deck, monkeypatch):
@@ -291,7 +169,7 @@ def test_failed_turn_still_answers_and_clears_busy(deck, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("provider exploded")
 
-    monkeypatch.setattr("apps.llm.router.generate", boom)
+    monkeypatch.setattr(orchestrate, "turn", boom)
     reply_text = oc.run_turn(run.id, "سلام", renderer=ok_renderer)
     assert "خطا" in reply_text and "provider exploded" in reply_text
     run.refresh_from_db()
@@ -300,7 +178,11 @@ def test_failed_turn_still_answers_and_clears_busy(deck, monkeypatch):
 
 def test_panel_chat_flow(deck, monkeypatch):
     run, root, _ = deck
-    monkeypatch.setattr("apps.llm.router.generate", FakeLLM())
+    monkeypatch.setattr(
+        orchestrate,
+        "turn",
+        lambda *a, **k: type("R", (), {"text": "انجام شد.", "stopped": "final"})(),
+    )
     monkeypatch.setattr(
         runner,
         "start_chat",

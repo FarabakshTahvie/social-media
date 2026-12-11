@@ -129,7 +129,6 @@ def test_solo_run_is_built_by_one_agent_and_leaves_the_chat_open(monkeypatch):
     assert run.output["slides"] == ["renders/main/s1.png"]
     assert run.output["failed"] == [] and run.output["attention"] == []
     assert run.output["scenario"]["scenes"][0]["id"] == "s1"
-    assert run.output["request"].startswith("USER MESSAGE: x")
     assert run.messages.get().content == "یک اسلاید ساختم."
     assert flow.composer_state(run, orphan=False) == "idle"
     assert {c["agent"] for c in script.calls} == {solo.SOLO_AGENT}
@@ -163,9 +162,13 @@ def test_a_later_message_goes_to_the_same_agent_with_history_and_plan(monkeypatc
     msg = RunMessage.objects.create(run=run, role="user", content="عنوان را عوض کن")
     assert oc.run_turn(run.id, msg.content, user_message_id=msg.pk) == "عنوان عوض شد."
     sent = script.calls[0]["messages"]
-    assert [m["role"] for m in sent] == ["system", "user", "assistant", "user"]
-    assert sent[1]["content"].startswith("USER MESSAGE: x")
-    assert "CURRENT PLAN" in sent[-1]["content"]
+    assert sent[0]["role"] == "system" and sent[-1]["role"] == "user"
+    assert sent[1]["content"].startswith("USER MESSAGE: x")  # the first task is still in the thread
+    assert any(m["role"] == "tool" for m in sent)  # and so are the tool results of the first build
+    assert (
+        sent[-1]["content"].startswith("عنوان را عوض کن")
+        and "CURRENT PLAN" not in sent[-1]["content"]
+    )
     assert {c["agent"] for c in script.calls} == {solo.SOLO_AGENT}
     html = runner.workspace_root(run.id) / "slides/main/s1.html"
     assert "درود" in html.read_text(encoding="utf-8")
@@ -255,5 +258,5 @@ def test_profile_role_labels_and_routing():
     assert [s.model.slug for s in steps] == ["claude-sonnet-5-5", "gemini-3-6-flash"]
     assert "solo" in skill_runtime.ROLES
     assert labels.agent_label("chat:look") == "ایجنت Chat · پرسش بصری"
-    assert slides_graph.route_agents({}) == "plan"
+    assert slides_graph.route_agents({}) == "orchestrate"
     assert slides_graph.route_agents({"agent_mode": "solo"}) == "solo"

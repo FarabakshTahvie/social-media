@@ -2,8 +2,8 @@ import pytest
 
 from apps.llm.types import ChatResult, ToolCall, Usage
 from apps.panel import labels
+from apps.workflows import orchestrate, prompts
 from apps.workflows import orchestrator_chat as oc
-from apps.workflows import prompts
 from apps.workflows.models import Run, RunMessage
 
 pytestmark = pytest.mark.django_db
@@ -11,8 +11,9 @@ pytestmark = pytest.mark.django_db
 SUMMARY = "دو اسلاید را دیدم؛ هنوز خط طلایی پیدا نشد؛ لطفاً بگو دقیقاً کدام قسمت است."
 
 
-def test_a_chat_turn_that_runs_out_of_steps_still_answers_the_user(tmp_path, settings):
+def test_a_chat_turn_that_runs_out_of_steps_still_answers_the_user(tmp_path, settings, monkeypatch):
     settings.MEDIA_ROOT = tmp_path
+    monkeypatch.setattr(orchestrate, "MAX_STEPS", 3)
     run = Run.objects.create(
         workflow="slides",
         status=Run.Status.DONE,
@@ -52,15 +53,15 @@ def test_a_chat_turn_that_runs_out_of_steps_still_answers_the_user(tmp_path, set
 
     reply = oc.run_turn(run.id, "خط طلایی را پیدا کن", renderer=lambda *a, **k: None, generate=fake)
     assert reply == SUMMARY
-    assert len(seen) == 17 and seen.count(True) == 1  # 16 steps + one finalize turn
+    assert len(seen) == 4 and seen.count(True) == 1  # 3 steps + one finalize turn
     assert RunMessage.objects.filter(run=run, role="assistant").last().content == SUMMARY
     run.refresh_from_db()
     assert run.busy is False
 
 
 def test_prompt_teaches_the_memory_rules_without_reopening_code_access():
-    p = prompts.ORCHESTRATOR_CHAT
-    for needle in ("NOT memory", "look_slide", "STOP and ask", "system fault"):
+    p = prompts.ORCHESTRATOR
+    for needle in ("NOT MEMORY", "look_slide", "STOP and ask", "system fault"):
         assert needle in p
     assert "read_slide" not in p
 

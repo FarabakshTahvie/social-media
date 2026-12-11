@@ -75,8 +75,12 @@ def test_poll_is_204_until_something_changes(staff):
 
 def test_approval_card_is_sent_only_when_it_appears(staff):
     sc = ScenarioPackage(title="t", scenes=[SceneSpec(id="s1", text="a")]).model_dump()
-    run = Run.objects.create(workflow="slides", status="waiting_input", input={"topic": "x"})
-    emit(run.id, "interrupt", payload=[{"kind": "approve_scenario", "scenario": sc}])
+    run = Run.objects.create(
+        workflow="slides",
+        status="done",
+        input={"topic": "x"},
+        output={"scenario": sc, "approval": {"status": "pending", "feedback": ""}},
+    )
     url = reverse("panel-run-flow", args=[run.pk])
     assert 'id="approval-card"' in staff.get(url, {"v": "0", "tv": "0", "ap": ""}).content.decode()
     assert (

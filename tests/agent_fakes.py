@@ -1,6 +1,8 @@
 import itertools
 import json
 
+from PIL import Image
+
 from apps.llm.types import ChatResult, ToolCall, Usage
 
 _ids = itertools.count(1)
@@ -51,3 +53,95 @@ class Script:
         if isinstance(item, Exception):
             raise item
         return item
+
+
+HTML = (
+    '<!doctype html><html lang="fa" dir="rtl"><head>'
+    '<link rel="stylesheet" href="../../slide-kit/base.css">'
+    '<link rel="stylesheet" href="../../slide-kit/design.css"></head>'
+    '<body><div class="slide layout-hero-top"><h1>سلام</h1></div></body></html>'
+)
+
+
+def fake_renderer(root, html_rel, out_rel, *, width, height, **kw):
+    from apps.workflows.render import RenderReport
+
+    out = root / out_rel
+    out.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (width // 8, height // 8), "#123456").save(out)
+    return RenderReport(out_rel, width, height, out.stat().st_size, "x", [], [])
+
+
+class ByAgent:
+    """A fake router.generate: every agent has its own Script (matched by the exact agent name).
+
+    Calls with the `vision` profile (notes, look, blind_qa) get the fixed text `vision`.
+    """
+
+    def __init__(self, scripts: dict, vision: str = "a short visual note"):
+        self.scripts, self.vision, self.calls = scripts, vision, []
+
+    def __call__(self, profile, messages, **kw):
+        agent = kw.get("agent", "")
+        self.calls.append((profile, agent))
+        if profile == "vision":
+            return say(self.vision)
+        return self.scripts[agent](profile, messages, **kw)
+
+
+def make_deck(n: int = 2, logos=(), approval: str = "approved"):
+    """A DONE slides run with a saved plan (n scenes), its workspace and design files."""
+    from apps.workflows import runner
+    from apps.workflows.contracts import ScenarioPackage
+    from apps.workflows.models import Run
+    from apps.workflows.tools_slides import init_workspace, write_design
+
+    pkg = ScenarioPackage(
+        title="t",
+        scenes=[
+            {"id": f"s{i}", "role": "hook" if i == 1 else "body", "text": f"متن {i}"}
+            for i in range(1, n + 1)
+        ],
+    )
+    pkg.design.logo_asset_ids = list(logos)
+    data = pkg.model_dump()
+    run = Run.objects.create(
+        workflow="slides",
+        status=Run.Status.DONE,
+        input={"topic": "x"},
+        output={"scenario": data, "approval": {"status": approval, "feedback": ""}},
+    )
+    root = runner.workspace_root(run.id)
+    init_workspace(root, data["canvas"])
+    write_design(root, data["design"], data["canvas"])
+    return run
+
+
+def make_asset(
+    run,
+    asset_id: str = "img_aaaa0001",
+    color: str = "#336699",
+    alt: str = "",
+    found_by="image_agent",
+):
+    from apps.workflows import runner
+    from apps.workflows.models import Asset
+
+    root = runner.workspace_root(run.id)
+    rel = f"assets/{asset_id}.jpg"
+    (root / "assets").mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (1600, 1000), color).save(root / rel)
+    return Asset.objects.create(
+        run=run,
+        asset_id=asset_id,
+        path=rel,
+        sha256=asset_id,
+        mime="image/jpeg",
+        width=1600,
+        height=1000,
+        size_bytes=1000,
+        source_url=f"https://x/{asset_id}",
+        alt=alt,
+        found_by=found_by,
+        meta={"luminance": 0.4, "lum_top": 0.4, "lum_bottom": 0.4},
+    )

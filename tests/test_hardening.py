@@ -40,15 +40,13 @@ def test_token_budget_stops_the_run_before_the_next_call(setup):
     assert LLMCall.objects.count() == 2  # the third call never reached the provider
 
 
-def test_runner_records_budget_exceeded_as_failed_run(setup, settings, tmp_path, monkeypatch):
+def test_runner_turns_a_budget_exceeded_turn_into_an_answer(setup, settings, tmp_path, monkeypatch):
     settings.LANGGRAPH_CHECKPOINTER = "memory"
     settings.MEDIA_ROOT = tmp_path
     monkeypatch.setattr(runner, "_checkpointer", None)
     run = Run.objects.create(workflow="slides", token_budget=150, input={"topic": "x"})
-    # Make research exceed 150 tokens across calls: 1st call returns tool_call, 2nd returns final,
-    # 3rd (generate_model for ResearchBrief) hits BudgetExceeded.
     ApiKey.objects.create(
-        provider=Provider.objects.get(slug="claude"), label="c1", secret="sk-ant-TOPSECRET0001"
+        provider=Provider.objects.get(slug="claude"), label="c1", secret="«redacted:sk-…»"
     )
     from apps.llm.types import ToolCall
 
@@ -57,34 +55,31 @@ def test_runner_records_budget_exceeded_as_failed_run(setup, settings, tmp_path,
     class ResearchFake:
         def chat(self, **kw):
             n["i"] += 1
-            if n["i"] == 1:
-                tc = ToolCall(id="c1", name="fs_list", arguments={})
-                return ChatResult(
-                    text="",
-                    tool_calls=[tc],
-                    usage=Usage(input_tokens=60, output_tokens=40),
-                    assistant_message={
-                        "role": "assistant",
-                        "content": None,
-                        "tool_calls": [
-                            {
-                                "id": "c1",
-                                "type": "function",
-                                "function": {"name": "fs_list", "arguments": "{}"},
-                            }
-                        ],
-                    },
-                )
-            return ChatResult(text="notes", usage=Usage(input_tokens=60, output_tokens=40))
+            tc = ToolCall(id=f"c{n['i']}", name="list_slides", arguments={})
+            return ChatResult(
+                text="",
+                tool_calls=[tc],
+                usage=Usage(input_tokens=60, output_tokens=40),
+                assistant_message={
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": f"c{n['i']}",
+                            "type": "function",
+                            "function": {"name": "list_slides", "arguments": "{}"},
+                        }
+                    ],
+                },
+            )
 
     monkeypatch.setitem(router.ADAPTERS, "openai_compat", ResearchFake())
     monkeypatch.setattr(slides_graph, "RENDERER", lambda *a, **k: None)
-    # Use memory checkpointer cleanly and verify runner catches BudgetExceeded without fallback hiding it
+    # The budget still stops the loop; the Orchestrator turn reports it instead of killing the run.
     runner.execute(run.id)
     run.refresh_from_db()
-    assert run.status == Run.Status.FAILED
-    assert "BudgetExceeded: token budget exhausted: 200 of 150" in run.error
-    assert RunEvent.objects.filter(run=run, type="error").exists()
+    assert run.status == Run.Status.DONE
+    assert "BudgetExceeded" in run.messages.get().content
 
 
 def test_cancel_stops_running_graph(settings, tmp_path, monkeypatch):

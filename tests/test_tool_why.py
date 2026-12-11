@@ -3,7 +3,7 @@ from pydantic import BaseModel, ConfigDict
 
 from apps.llm.types import ChatResult, ToolCall
 from apps.workflows import orchestrator_chat
-from apps.workflows.agent_loop import AgentResult, Ctx, ToolOutput, ToolSpec, run_agent
+from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec, run_agent
 from apps.workflows.graphs import slides
 from apps.workflows.models import Run, RunEvent
 from apps.workflows.workspace import SCOPES, Workspace
@@ -95,18 +95,15 @@ def test_finalize_turn_runs_without_tools_on_flat_history(tmp_path):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_plan_never_returns_empty_notes(monkeypatch):
-    run = Run.objects.create(workflow="slides")
-    got = {}
-
-    def fake(**kw):
-        got.update(kw)
-        return AgentResult(text="", steps=24, stopped="max_steps")
-
-    monkeypatch.setattr(slides, "run_agent", fake)
-    out = slides.plan(
-        {"topic": "x", "inputs": [], "user_assets": [], "canvas_mode": "auto"},
-        {"configurable": {"run_id": str(run.id)}},
+def test_plan_task_lists_inputs_and_canvas():
+    task = slides.plan_task(
+        {
+            "topic": "x",
+            "inputs": [{"id": "1", "kind": "document", "name": "a.txt", "chars": 10}],
+            "user_assets": [],
+            "canvas_mode": "auto",
+        }
     )
-    assert out["notes"].startswith("(no notes")
-    assert got["max_steps"] == 24 and got["finalize"]
+    assert task.startswith("USER MESSAGE: x")
+    assert "id=1 kind=document name='a.txt', 10 chars" in task
+    assert "CANVAS: AUTO" in task

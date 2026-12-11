@@ -1,7 +1,8 @@
-"""The Orchestrator after the build: it talks to the user, LOOKS at slides, and delegates edits.
+"""The Orchestrator's eyes and card tools, plus the chat turn entry point.
 
-It never writes files. Its eyes: text cards (always), the HTML, and pictures (one turn at a time).
-Its hands: delegate_edit (an editor agent runs on the existing slide) and find_image (image_finder).
+It never writes files. Its eyes: text cards, the renders, and pictures (one turn at a time).
+Its hands live in apps/workflows/orchestrate.py: build_slides, instruct_builder, ask_builder,
+ask_image_agent and blind_qa. A solo project is answered by its Chat agent (apps/workflows/solo.py).
 """
 
 import json
@@ -9,18 +10,17 @@ import re
 from pathlib import Path
 from typing import Annotated
 
-from django.conf import settings
 from pydantic import BaseModel, Field, model_validator
 
-from apps.workflows import image_finder, prompts, runner, skill_runtime, skills
-from apps.workflows.agent_loop import IMAGES_ORCHESTRATOR, Ctx, ToolOutput, ToolSpec, run_agent
+from apps.workflows import image_finder, runner, skills
+from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec
 from apps.workflows.events import step
 from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage, Skill, Upload
 from apps.workflows.skill_author import SkillInterview
-from apps.workflows.tools_inputs import INPUT_TOOLS, run_inputs
+from apps.workflows.tools_inputs import INPUT_TOOLS
 from apps.workflows.tools_media import LOOK_TOOL, VIEW_TOOL, ask_vision
-from apps.workflows.tools_slides import SLIDE_TOOLS, contact_sheet, slide_status
-from apps.workflows.workspace import SCOPES, Workspace, WorkspaceError
+from apps.workflows.tools_slides import contact_sheet, slide_status
+from apps.workflows.workspace import WorkspaceError
 
 DECK = "main"
 SCENE_ID = Field(pattern=r"^[a-z0-9_-]{1,24}$", description="scene id such as s2")
@@ -54,10 +54,6 @@ class LookSlideArgs(_SeveralScenes):
         min_length=1, max_length=8, description="Slides to ask about, at most 8"
     )
     question: str = Field(description="ONE concrete question, asked about every listed slide")
-
-
-class EditArgs(SceneArgs):
-    instruction: str = Field(description="Precise: element, change, new value, what must stay")
 
 
 class FindArgs(SceneArgs):
@@ -95,6 +91,8 @@ def scene_state(ctx: Ctx, scene: str) -> tuple[str, list[str]]:
     """Live status from files + the latest render event (never stale like a stored report)."""
     html_rel, png_rel = _paths(scene)
     root = ctx.workspace.root
+    if not (root / html_rel).exists() and not (root / png_rel).exists():
+        return "pending", ["not built yet"]
     ev = (
         RunEvent.objects.filter(run_id=ctx.run_id, type="render", payload__path=png_rel)
         .order_by("-id")
@@ -264,57 +262,6 @@ def find_image(ctx: Ctx, a: FindArgs) -> ToolOutput:
     )
     return ToolOutput(
         json.dumps({"report": rep, "asset": brief.brief() if brief else None}, ensure_ascii=False)
-    )
-
-
-def delegate_edit(ctx: Ctx, a: EditArgs) -> ToolOutput:
-    """Run an editor agent on the EXISTING slide. The Orchestrator then verifies by looking."""
-    run = Run.objects.get(pk=ctx.run_id)
-    sc = _require(run, a.scene)
-    html_rel, png_rel = _paths(a.scene)
-    bundle = skill_runtime.for_run(ctx.run_id, "editor")
-    editor = Ctx(
-        ctx.run_id,
-        f"editor:{a.scene}",
-        Workspace(
-            runner.workspace_root(ctx.run_id), SCOPES["builder"], settings.WORKSPACE_MAX_TEXT_BYTES
-        ),
-        {
-            "renderer": ctx.extra["renderer"],
-            "generate": ctx.extra.get("generate"),
-            "skills": bundle.allowed,
-        },
-    )
-    design = (((run.output or {}).get("scenario")) or {}).get("design", {})
-    res = run_agent(
-        ctx=editor,
-        profile="builder",
-        system=prompts.EDITOR + bundle.system,
-        task=(
-            f"Edit {html_rel}\nSCENE: {json.dumps(sc, ensure_ascii=False)}\n"
-            f"DESIGN: {json.dumps(design, ensure_ascii=False)}\nINSTRUCTION: {a.instruction}"
-        ),
-        tools=[*SLIDE_TOOLS, LOOK_TOOL, *bundle.tools],
-        max_steps=12,
-    )
-    root = editor.workspace.root
-    status, problems = slide_status(
-        png=root / png_rel if (root / png_rel).exists() else None,
-        html=root / html_rel,
-        stopped=res.stopped,
-        last_render=editor.extra.get("renders", {}).get(html_rel),
-    )
-    return ToolOutput(
-        json.dumps(
-            {
-                "scene": a.scene,
-                "status": status,
-                "problems": problems,
-                "editor_said": res.text[:400],
-                "steps": res.steps,
-            },
-            ensure_ascii=False,
-        )
     )
 
 
@@ -499,7 +446,13 @@ def propose_skill_upgrade(ctx: Ctx, a: UpgradeArgs) -> ToolOutput:
 
 
 CHAT_INPUT_TOOLS = [t for t in INPUT_TOOLS if t.name != "web_research"]
-# read_slide stays defined but is NOT given to the Orchestrator: the editor reads code, the Orchestrator looks.
+FIND_IMAGE_TOOL = ToolSpec(
+    "find_image",
+    "Find a new photo for a scene (Firecrawl); returns an asset_id.",
+    FindArgs,
+    find_image,
+)
+# read_slide stays defined but is NOT given to the Orchestrator: builders read code, the Orchestrator looks.
 CHAT_TOOLS = [
     ToolSpec(
         "list_slides",
@@ -528,18 +481,6 @@ CHAT_TOOLS = [
         look_slide,
     ),
     ToolSpec("contact_sheet", "One overview picture of the whole deck.", NoArgs, deck_sheet),
-    ToolSpec(
-        "find_image",
-        "Find a new photo for a scene (Firecrawl); returns an asset_id.",
-        FindArgs,
-        find_image,
-    ),
-    ToolSpec(
-        "delegate_edit",
-        "Have the editor change one slide. Give a precise instruction.",
-        EditArgs,
-        delegate_edit,
-    ),
     ToolSpec("list_skills", "All saved skills/templates.", NoArgs, list_skills),
     ToolSpec(
         "read_skill",
@@ -604,80 +545,38 @@ FINALIZE_CHAT = (
 
 
 def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_message_id=None) -> str:
-    """One chat turn. History is text only; tool traces go to the run timeline as events.
+    """One chat turn. The agent's own persistent thread is its memory; RunMessage rows are only the UI record.
 
     The panel saves the user's message first (so it shows at once) and passes its id.
     A solo project is answered by its Chat agent, a team project by the Orchestrator.
     """
-    from apps.workflows import solo  # lazy: solo imports this module
+    from apps.workflows import orchestrate, solo  # lazy: both import this module
+    from apps.workflows.guards import RunCancelled, safe_error
 
     if renderer is None:
         from apps.workflows.graphs import slides as slides_graph
 
         renderer = slides_graph.RENDERER
     run = Run.objects.get(pk=run_id)
-    prior = run.messages.all()
     if user_message_id:
         user_msg = RunMessage.objects.get(pk=user_message_id)
-        prior = prior.filter(id__lt=user_message_id)
     else:
         user_msg = RunMessage.objects.create(run=run, role="user", content=user_text)
-        user_message_id = user_msg.pk
-    history = [
-        {
-            "role": m.role,
-            "content": _format_user_message(m.content, m.attachments, run_id)
-            if m.role == "user"
-            else m.content,
-        }
-        for m in prior
-    ]
     task_text = _format_user_message(user_msg.content or user_text, user_msg.attachments, run_id)
     Run.objects.filter(pk=run_id).update(busy=True)
     step(run_id, "گفتگو با ایجنت Chat" if run.is_solo else "گفتگو با Orchestrator")
     try:
         if run.is_solo:
-            res = solo.chat_turn(run, task_text, history, renderer=renderer, generate=generate)
+            res = solo.chat_turn(run, task_text, renderer=renderer, generate=generate)
         else:
-            bundle = skill_runtime.for_run(run_id, "orchestrator_chat")
-            ctx = Ctx(
-                run_id,
-                "orchestrator",
-                Workspace(
-                    runner.workspace_root(run_id),
-                    SCOPES["orchestrator"],
-                    settings.WORKSPACE_MAX_TEXT_BYTES,
-                ),
-                {
-                    "renderer": renderer,
-                    "generate": generate,
-                    "skills": bundle.allowed,
-                    "inputs": run_inputs(run_id),
-                },
-            )
-            res = run_agent(
-                ctx=ctx,
-                profile="orchestrator",
-                system=prompts.ORCHESTRATOR_CHAT + bundle.system,
-                task=task_text,
-                history=history,
-                tools=[*CHAT_TOOLS, *bundle.tools],
-                max_steps=16,
-                generate=generate,
-                finalize=FINALIZE_CHAT,
-                images=IMAGES_ORCHESTRATOR,
-            )
+            res = orchestrate.turn(run, task_text, renderer=renderer, generate=generate)
         reply = res.text or f"(stopped: {res.stopped})"
+    except RunCancelled:
+        reply = "کار متوقف شد."
     except Exception as exc:  # noqa: BLE001  (a failed turn must still answer, never hang the UI)
-        from apps.llm.models import ApiKey
-        from apps.llm.router import scrub
-        from apps.services.models import ServiceKey
-
-        secrets = list(ApiKey.objects.values_list("secret", flat=True)) + list(
-            ServiceKey.objects.values_list("secret", flat=True)
-        )
-        reply = scrub(f"خطا در این نوبت: {type(exc).__name__}: {str(exc)[:300]}", *secrets)
+        reply = f"خطا در این نوبت: {safe_error(exc)}"
     finally:
         Run.objects.filter(pk=run_id).update(busy=False)
+        Run.objects.filter(pk=run_id, status=Run.Status.CANCELLED).update(status=Run.Status.DONE)
     RunMessage.objects.create(run=run, role="assistant", content=reply)
     return reply

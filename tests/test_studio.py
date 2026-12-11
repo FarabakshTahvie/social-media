@@ -16,9 +16,10 @@ from PIL import Image
 
 from apps.llm.types import ChatResult, ToolCall, Usage
 from apps.services import clients
-from apps.workflows import image_finder, runner, tools_inputs
+from apps.workflows import image_finder, orchestrate, runner, tools_inputs
+from apps.workflows import orchestrator_chat as oc
 from apps.workflows.graphs import slides as slides_graph
-from apps.workflows.models import Asset, Run, RunEvent, Upload
+from apps.workflows.models import Asset, Run, Upload
 from apps.workflows.render import RenderReport
 from apps.workflows.transcript import Segment, TranscriptDoc
 
@@ -116,9 +117,16 @@ def e2e(settings, tmp_path, monkeypatch):
     settings.QA_ENABLED = False
     monkeypatch.setattr(runner, "_checkpointer", None)
     monkeypatch.setattr(runner, "start", lambda rid, resume=None: runner.execute(rid, resume))
+    monkeypatch.setattr(
+        runner,
+        "start_chat",
+        lambda rid, text, user_message_id=None: oc.run_turn(
+            rid, text, user_message_id=user_message_id
+        ),
+    )
     call_command("seed_models")
 
-    state = {"scenario_override": None}
+    state = {"scenario_override": None, "planned": False, "asked": False}
 
     class FakeLLM:
         def __init__(self):
@@ -147,19 +155,27 @@ def e2e(settings, tmp_path, monkeypatch):
                 if "QAReport" in last:
                     return _reply(json.dumps({"consistent": True, "findings": [], "summary": "ok"}))
                 raise AssertionError(f"unexpected structured call: {last[:80]}")
-            if agent == "orchestrator:plan":
+            if agent == "orchestrator":
                 if n == 0:
                     m = re.search(r"id=([0-9a-f-]+)\s+kind=audio", last)
                     if m:
                         return _reply(
                             calls=[ToolCall("p1", "transcribe_audio", {"id": m.group(1)})]
                         )
-                    m_doc = re.search(r"id=([0-9a-f-]+)\s+kind=document", last)
-                    if m_doc:
-                        return _reply(
-                            calls=[ToolCall("p1", "read_document", {"id": m_doc.group(1)})]
-                        )
-                return _reply("notes from orchestrator plan")
+                if not state.get("planned"):
+                    state["planned"] = True
+                    sc = (
+                        state["scenario_override"](messages)
+                        if state["scenario_override"]
+                        else SCENARIO
+                    )
+                    return _reply(calls=[ToolCall("p2", "set_plan", sc)])
+                if not state.get("asked"):
+                    state["asked"] = True
+                    return _reply(
+                        calls=[ToolCall("p3", "request_approval", {"message": "طرح آماده است."})]
+                    )
+                return _reply("طرح آماده است؛ در کارت بررسی کن.")
             if agent == "research":
                 return (
                     _reply(calls=[ToolCall("r1", "web_search", {"query": "برج میلاد"})])
@@ -302,9 +318,10 @@ def test_audio_upload_then_run_uses_transcript_path(c, e2e, monkeypatch):
     run = Run.objects.get()
     assert run.input["files"] == [{"upload": upload_id, "name": "a.mp3", "kind": "audio"}]
     run.refresh_from_db()
-    assert run.status == Run.Status.WAITING
+    assert run.status == Run.Status.DONE  # the turn ends with the approval card, not a dead run
+    assert orchestrate.approval(run.pk)["status"] == "pending"
     agents = {a for _, a, _ in llm.log}
-    assert "research" not in agents and "orchestrator:plan" in agents
+    assert "research" not in agents and "orchestrator" in agents
 
 
 def test_text_source_uses_transcript_path_without_research(c, e2e):
@@ -316,9 +333,9 @@ def test_text_source_uses_transcript_path_without_research(c, e2e):
     )
     assert r.status_code == 204
     run = Run.objects.get()
-    assert run.status == Run.Status.WAITING
+    assert run.status == Run.Status.DONE and orchestrate.approval(run.pk)["status"] == "pending"
     agents = {a for _, a, _ in llm.log}
-    assert "research" not in agents and "orchestrator:plan" in agents
+    assert "research" not in agents and "orchestrator" in agents
 
 
 def test_upload_rejects_fake_image_and_bad_extension(c, tmp_path):
@@ -345,29 +362,17 @@ def test_user_logo_is_referenced_not_searched(c, e2e):
     up = c.post("/panel/uploads/", {"file": SimpleUploadedFile("acme.svg", svg)}, **HX)
     assert up.status_code == 200
     uid = str(Upload.objects.get().pk)
-
-    def make_sc(messages):
-        user_msg = messages[-2]["content"]
-        m = re.search(r"img_[0-9a-f]{8}", user_msg)
-        assert m, f"expected user asset_id in scenario prompt, got: {user_msg}"
-        aid = m.group(0)
-        sc = json.loads(json.dumps(SCENARIO))
-        sc["scenes"][0]["asset_ids"] = [aid]
-        sc["design"]["logo_asset_ids"] = [aid]
-        return sc
-
-    state["scenario_override"] = make_sc
     run = Run.objects.create(
         workflow="slides",
         input={"topic": "x", "refs": [{"upload": uid, "role": "logo", "name": "Acme"}]},
     )
     runner.execute(run.id)
-    runner.execute(run.id, resume={"approved": True})
     run.refresh_from_db()
-    assert run.status == "done", run.error
-    # s1 already has user asset -> only s2 was searched by image_finder
-    found_keys = [r["key"] for r in run.output["images"]]
-    assert found_keys == ["s2"]
+    assert run.status == Run.Status.DONE and orchestrate.approval(run.pk)["status"] == "pending"
+    # the user's logo reached the Orchestrator as an asset_id, and no image was searched
+    task = next(m for _, a, m in llm.log if a == "orchestrator")[-1]
+    assert re.search(r"img_[0-9a-f]{8}", task)
+    assert not Asset.objects.filter(run_id=run.pk, found_by__startswith="image_agent").exists()
 
 
 def test_unknown_asset_ids_from_the_model_are_dropped(e2e):
@@ -383,13 +388,12 @@ def test_unknown_asset_ids_from_the_model_are_dropped(e2e):
     run = Run.objects.create(workflow="slides", input={"topic": "x"})
     runner.execute(run.id)
     run.refresh_from_db()
-    assert run.status == "waiting_input"
-    ev = RunEvent.objects.filter(run=run, type="interrupt").last().payload["payload"][0]
-    assert ev["scenario"]["scenes"][0]["asset_ids"] == []
-    assert ev["scenario"]["design"]["logo_asset_ids"] == []
+    assert run.status == Run.Status.DONE
+    sc = run.output["scenario"]
+    assert sc["scenes"][0]["asset_ids"] == [] and sc["design"]["logo_asset_ids"] == []
 
 
-def test_reject_sends_feedback_to_scenario(c, e2e):
+def test_reject_sends_feedback_to_the_orchestrator(c, e2e):
     llm, _ = e2e
     run = Run.objects.create(workflow="slides", input={"topic": "برج میلاد"})
     runner.execute(run.id)
@@ -403,9 +407,9 @@ def test_reject_sends_feedback_to_scenario(c, e2e):
     )
     assert res.status_code == 200
     run.refresh_from_db()
-    assert run.status == "waiting_input"
-    orch_prompts = [msgs[-2] for _, agent, msgs in llm.log if agent == "orchestrator"]
-    assert len(orch_prompts) == 2 and "کوتاه‌تر بنویس" in orch_prompts[1]
+    assert orchestrate.approval(run.pk) == {"status": "rejected", "feedback": "کوتاه‌تر بنویس"}
+    orch_prompts = [m[-1] for _, agent, m in llm.log if agent == "orchestrator"]
+    assert "کوتاه‌تر بنویس" in orch_prompts[-1] and "عیناً" in orch_prompts[-1]
 
 
 def test_scenario_form_edit_is_merged_and_validated(c, e2e):
@@ -414,7 +418,7 @@ def test_scenario_form_edit_is_merged_and_validated(c, e2e):
     page = c.get(f"/panel/runs/{run.pk}/").content.decode()
     assert "قرارداد طراحی" in page and "pal-bg" in page and "title-s1" in page
 
-    # Invalid hex rejected with 409 and run stays waiting_input
+    # Invalid hex rejected with 409 and the card stays pending
     bad = c.post(
         f"/panel/runs/{run.pk}/resume/",
         {
@@ -430,8 +434,7 @@ def test_scenario_form_edit_is_merged_and_validated(c, e2e):
         **HX,
     )
     assert bad.status_code == 409 and bad["HX-Reswap"] == "none"
-    run.refresh_from_db()
-    assert run.status == "waiting_input"
+    assert orchestrate.approval(run.pk)["status"] == "pending"
 
     # Valid edit: delete s2, update title/text of s1, change bg color
     ok = c.post(
@@ -449,7 +452,7 @@ def test_scenario_form_edit_is_merged_and_validated(c, e2e):
     )
     assert ok.status_code == 200
     run.refresh_from_db()
-    assert run.status == "done"
+    assert orchestrate.approval(run.pk)["status"] == "approved"
     sc = run.output["scenario"]
     assert [s["id"] for s in sc["scenes"]] == ["s1", "s3"]
     assert sc["scenes"][0]["title"] == "تیتر تازه"
@@ -492,6 +495,6 @@ def test_stage_mapping():
     r.output = {"scenario": {"scenes": []}}
     assert composer_state(r, orphan=False) == "idle"
     r.output = {}
-    assert composer_state(r, orphan=False) == "closed"
+    assert composer_state(r, orphan=False) == "idle"
     r.status = "failed"
     assert composer_state(r, orphan=False) == "failed"
