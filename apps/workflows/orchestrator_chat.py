@@ -6,9 +6,11 @@ Its hands: delegate_edit (an editor agent runs on the existing slide) and find_i
 
 import json
 import re
+from pathlib import Path
+from typing import Annotated
 
 from django.conf import settings
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from apps.workflows import image_finder, prompts, runner, skill_runtime, skills
 from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec, run_agent
@@ -16,21 +18,42 @@ from apps.workflows.events import step
 from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage, Skill, Upload
 from apps.workflows.skill_author import SkillInterview
 from apps.workflows.tools_inputs import INPUT_TOOLS, run_inputs
-from apps.workflows.tools_media import LOOK_TOOL, VIEW_TOOL
+from apps.workflows.tools_media import LOOK_TOOL, VIEW_TOOL, ask_vision
 from apps.workflows.tools_slides import SLIDE_TOOLS, contact_sheet, slide_status
 from apps.workflows.workspace import SCOPES, Workspace, WorkspaceError
 
 DECK = "main"
 SCENE_ID = Field(pattern=r"^[a-z0-9_-]{1,24}$", description="scene id such as s2")
 IMG_REF = re.compile(r"img_[0-9a-f]{8}|img_\w+")
+SceneId = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,24}$", description="scene id such as s2")]
 
 
 class SceneArgs(BaseModel):
     scene: str = SCENE_ID
 
 
-class LookArgs(SceneArgs):
-    question: str
+class _SeveralScenes(BaseModel):
+    """Also accepts the old single-scene shape: models and old histories still send {"scene": "s2"}."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _old_shape(cls, data):
+        if isinstance(data, dict) and "scenes" not in data and "scene" in data:
+            data = {**{k: v for k, v in data.items() if k != "scene"}, "scenes": [data["scene"]]}
+        return data
+
+
+class ViewSlideArgs(_SeveralScenes):
+    scenes: list[SceneId] = Field(
+        min_length=1, max_length=4, description="Slides to see together, at most 4"
+    )
+
+
+class LookSlideArgs(_SeveralScenes):
+    scenes: list[SceneId] = Field(
+        min_length=1, max_length=8, description="Slides to ask about, at most 8"
+    )
+    question: str = Field(description="ONE concrete question, asked about every listed slide")
 
 
 class EditArgs(SceneArgs):
@@ -146,20 +169,76 @@ def read_slide(ctx: Ctx, a: SceneArgs) -> ToolOutput:
     return ToolOutput(ctx.workspace.read(_paths(a.scene)[0]))
 
 
-def view_slide(ctx: Ctx, a: SceneArgs) -> ToolOutput:
-    _require(Run.objects.get(pk=ctx.run_id), a.scene)
-    png = ctx.workspace.root / _paths(a.scene)[1]
-    if not png.exists():
-        return ToolOutput(f"ERROR: {a.scene} has no render yet")
-    return ToolOutput(f"picture of {a.scene} (shown for this turn only)", [png])
+SLIDES_SYSTEM = (
+    "You look at rendered slides. Every image is announced by a line 'image: <scene id>'. "
+    "Answer the question for EACH slide separately: one short line per slide that starts with its "
+    "scene id and a colon. Be concrete (place, color, size, text). If the thing asked about is not "
+    "there, say 'absent' for that slide. Never guess and never judge taste."
+)
+DESCRIBE_SLIDES = (
+    "Describe each slide with FACTS only, two short lines: every visible element with its place "
+    "(top/middle/bottom, left/right/center) and color, any line, divider, dot row, icon or logo, "
+    "and the headline text if readable. No opinions and no advice."
+)
 
 
-def look_slide(ctx: Ctx, a: LookArgs) -> ToolOutput:
-    from apps.workflows.tools_media import LookArgs as MediaLook
-    from apps.workflows.tools_media import look
+def _renders(ctx: Ctx, scenes: list[str]) -> tuple[list[tuple[str, Path]], list[str]]:
+    """([(scene, png)] for slides that have a render, [scene ids that have none])."""
+    have: list[tuple[str, Path]] = []
+    missing: list[str] = []
+    for sid in scenes:
+        png = ctx.workspace.root / _paths(sid)[1]
+        if png.exists():
+            have.append((sid, png))
+        else:
+            missing.append(sid)
+    return have, missing
 
-    _require(Run.objects.get(pk=ctx.run_id), a.scene)
-    return look(ctx, MediaLook(target=_paths(a.scene)[1], question=a.question))
+
+def _checked(ctx: Ctx, scenes: list[str]) -> list[str]:
+    run = Run.objects.get(pk=ctx.run_id)
+    unique = list(dict.fromkeys(scenes))
+    for sid in unique:
+        _require(run, sid)
+    return unique
+
+
+def view_slide(ctx: Ctx, a: ViewSlideArgs) -> ToolOutput:
+    """Pictures for ONE turn (up to 4 slides together) plus a SAVED text description of each."""
+    have, missing = _renders(ctx, _checked(ctx, a.scenes))
+    if not have:
+        return ToolOutput(f"ERROR: no render yet for {', '.join(missing)}")
+    lines = [
+        f"picture of {', '.join(s for s, _ in have)} (shown for this turn only)",
+        "The pictures are attached to your NEXT message and then gone: in that message write what "
+        "you see, one line per slide, before any tool call.",
+    ]
+    if missing:
+        lines.append(f"no render yet: {', '.join(missing)}")
+    try:
+        notes = ask_vision(
+            ctx, have, DESCRIBE_SLIDES, system=SLIDES_SYSTEM, suffix="notes", labels=True
+        )
+    except Exception:  # noqa: BLE001  (the description is a bonus: it must never break a view)
+        notes = ""
+    if notes:
+        lines.append("VISION NOTES (saved text, they stay in the conversation):\n" + notes)
+    return ToolOutput("\n".join(lines), [png for _, png in have])
+
+
+def look_slide(ctx: Ctx, a: LookSlideArgs) -> ToolOutput:
+    """ONE vision call about many slides; the answer is saved text, one line per slide."""
+    scenes = _checked(ctx, a.scenes)
+    have, missing = _renders(ctx, scenes)
+    if not have:
+        return ToolOutput(f"ERROR: no render yet for {', '.join(missing)}")
+    answer = ask_vision(ctx, have, a.question, system=SLIDES_SYSTEM, suffix="look", labels=True)
+    if not answer:
+        return ToolOutput(
+            "ERROR: the vision model returned an empty answer; ask it again more simply"
+        )
+    tail = f"\n(no render yet: {', '.join(missing)})" if missing else ""
+    return ToolOutput(answer + tail)
 
 
 def deck_sheet(ctx: Ctx, a: NoArgs) -> ToolOutput:
@@ -436,14 +515,16 @@ CHAT_TOOLS = [
     ),
     ToolSpec(
         "view_slide",
-        "SEE the slide's render (picture shown for this turn only).",
-        SceneArgs,
+        "SEE the renders of up to 4 slides together (pictures for ONE turn only; a saved text "
+        "description of each is returned too).",
+        ViewSlideArgs,
         view_slide,
     ),
     ToolSpec(
         "look_slide",
-        "Ask a vision model a question about the slide; text answer.",
-        LookArgs,
+        "Ask a vision model ONE question about up to 8 slides at once; returns one saved text line "
+        "per slide. The best way to FIND something among slides.",
+        LookSlideArgs,
         look_slide,
     ),
     ToolSpec("contact_sheet", "One overview picture of the whole deck.", NoArgs, deck_sheet),
@@ -515,6 +596,13 @@ def _format_user_message(content: str, attachments: list[str], run_id) -> str:
     return "\n".join(lines)
 
 
+FINALIZE_CHAT = (
+    "Stop calling tools now. Reply to the user in their language, in two to four short sentences: "
+    "what you checked, what you found, what you changed, and what is still open or what you need "
+    "from them. No technical terms."
+)
+
+
 def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_message_id=None) -> str:
     """One chat turn. History is text only; tool traces go to the run timeline as events.
 
@@ -570,6 +658,7 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
             tools=[*CHAT_TOOLS, *bundle.tools],
             max_steps=16,
             generate=generate,
+            finalize=FINALIZE_CHAT,
         )
         reply = res.text or f"(stopped: {res.stopped})"
     except Exception as exc:  # noqa: BLE001  (a failed turn must still answer, never hang the UI)

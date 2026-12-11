@@ -63,7 +63,9 @@ tests/
 24. **فضای کار پروژه:** فرم ورودی و کارت تایید هرگز در پولینگ جایگزین نمی‌شوند. پیش‌نمایش فایل فقط از `tree.preview_ctx` و با همان قواعد مسیر `Workspace` انجام می‌شود. Firecrawl فقط از `clients.firecrawl_post` (REST، نه SDK).
 25. **رونویسی با API اختصاصی (Whisper و مشابه):** فقط با `LLMModel.api="transcriptions"` و از همان `router.generate` (گامش در پروفایل `transcript` کنار مدل‌های چندرسانه‌ای می‌نشیند)؛ آداپتر از `adapters/transcription.py` استفاده می‌کند. گام رونویسی که نمی‌تواند سرویس بدهد (بدون صوت، قالب `aac`، آداپتر بدون `transcribe`) **رد (skip)** می‌شود، نه خطا. زبان از `input_audio.language` می‌آید و `clean_messages` آن را از API چت حذف می‌کند. `ChatResult.json_text` را فقط آداپتر رونویسی پر می‌کند.
 26. **پرسش شفاف‌ساز Orchestrator:** فقط نود `plan` می‌تواند با ابزار `ask_user` (`agent_loop.ASK_USER_TOOL`, `ToolSpec.pauses`) حداکثر یک‌بار از کاربر بپرسد؛ پاسخ فقط سند/صوت می‌پذیرد نه عکس/لوگو. خروجی ساختاریافته (`generate_model`) همیشه یک `max_tokens` پیش‌فرض (۸۰۰۰، تا سقف ۱۶۰۰۰) می‌فرستد و قطع‌شدن را از خرابی JSON جدا تشخیص می‌دهد.
-27. **اسکرول روند کار:** جریان زنده هیچ‌وقت اسکرول کاربر را نمی‌پراند. فقط `settle()` در `panel.js` موقعیت `#flow-scroll` را می‌نویسد (دنبال‌کردن ته صفحه، یا نگه‌داشتن لنگر)؛ هیچ `scrollTop` یا `scrollIntoView` دیگری برای رویدادهای جریان نیست. حالت فقط با اسکرول خود کاربر عوض می‌شود و `#flow-scroll` باید `overflow-anchor: none` داشته باشد.
+- **۲۷. اسکرول روند کار:** جریان زنده هیچ‌وقت اسکرول کاربر را نمی‌پراند. فقط `settle()` در `panel.js` موقعیت `#flow-scroll` را می‌نویسد (دنبال‌کردن ته صفحه، یا نگه‌داشتن لنگر)؛ هیچ `scrollTop` یا `scrollIntoView` دیگری برای رویدادهای جریان نیست. حالت فقط با اسکرول خود کاربر عوض می‌شود و `#flow-scroll` باید `overflow-anchor: none` داشته باشد.
+- **۲۸. دیدن و حافظه:** پیکسل فقط یک نوبت می‌ماند؛ حافظه‌ی Orchestrator متن است. `view_slide` (تا ۴ اسلاید) همیشه یک توضیح متنی vision هم برمی‌گرداند، `look_slide` (تا ۸ اسلاید) چند اسلاید را در یک تماس می‌پرسد، و هر نوبتی که تصویر دارد با `agent_loop.IMAGE_TURN_RULE` شروع می‌شود. هر تماس vision از `tools_media.ask_vision` می‌گذرد. ابزار یادداشت یا حافظه‌ی دیگری برای Orchestrator ساخته نمی‌شود.
+- **۲۹. خرابی سیستمی ابزار:** هر استثنای غیرمنتظره‌ی ابزار (جز `ValidationError` و `WorkspaceError`) «system fault» است؛ بعد از `FAULT_LIMIT` بار پیاپی همان ابزار تا پایان همان `run_agent` خاموش می‌شود. hookهای اختیاری `ctx.extra` فقط با `ctx.extra.get(k) or default` خوانده می‌شوند. هر نوبت چت Orchestrator `finalize` دارد.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.
@@ -88,3 +90,4 @@ tests/
 - `Provider.cache_ttl_seconds` عدد تقریبی است؛ با `cached_tokens` واقعی تنظیمش کن.
 - مقدار `lucide` و متغیرهای daisyUI را بعد از هر ارتقا در مرورگر وارسی کن.
 - Whisper با ثانیه حساب می‌شود؛ توکن و هزینه‌اش صفر ثبت می‌شود. `gpt-4o-transcribe` فقط `response_format=json` می‌پذیرد.
+- `dict.get(key, default)` وقتی کلید با مقدار `None` موجود است `None` برمی‌گرداند (باگ فاز ۲۶: `look` در چت پروژه). برای `ctx.extra["generate"]` همیشه `or`.

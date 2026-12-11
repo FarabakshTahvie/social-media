@@ -3,6 +3,7 @@
 Supports:
   * typed tool arguments via Pydantic (ToolSpec)
   * tool errors returned as text to the model (never crashing the loop)
+  * system faults (unexpected exceptions) switch a tool off after FAULT_LIMIT in a row
   * ToolOutput.images attached ONLY for the next turn (and stripped on subsequent turns
     without mutating earlier prefix messages, preserving provider prompt caches)
   * RunEvent logging (llm, tool_call, tool_result)
@@ -24,6 +25,13 @@ WHY_DESC = "One short Persian sentence for the user: what you are doing now and 
 WHY_RULE = (
     "\n\nEvery tool call must include `why`: one short Persian sentence (under 15 words) "
     "telling the user what you are doing and why."
+)
+FAULT_LIMIT = 2  # system faults in a row before a tool is switched off for the rest of the task
+IMAGE_TURN_RULE = (
+    "Attached images (this turn only). They disappear after your next reply and you will NOT see "
+    "them again, so BEFORE any tool call write in plain text what you see: one short line per image "
+    "(its name, then the elements, positions and problems that matter, or 'nothing wrong'). "
+    "That text is your memory. Then continue the task."
 )
 
 
@@ -113,6 +121,22 @@ def _flatten_tools(messages: list[dict]) -> list[dict]:
     return out
 
 
+def _fault_text(exc: Exception) -> str:
+    """Unexpected exception of a tool: same first line as before, plus a hint that it is not the model's fault."""
+    return (
+        f"ERROR: {type(exc).__name__}: {exc}\n"
+        "(system fault: this is not a mistake in your arguments. Do not repeat the same call; "
+        "use another tool, or tell the user what you could not check.)"
+    )
+
+
+def _switched_off_text(name: str) -> str:
+    return (
+        f"ERROR: {name} is switched off for the rest of this task after {FAULT_LIMIT} system faults "
+        "in a row. Do not call it again; use another tool, or tell the user what you could not check."
+    )
+
+
 def run_agent(
     *,
     ctx: Ctx,
@@ -136,6 +160,7 @@ def run_agent(
 
     totals = {"input": 0, "output": 0, "reasoning": 0, "cached": 0}
     pending_images: list[Path] = []
+    faults: dict[str, int] = {}  # tool name -> system faults in a row
     last_text = ""
 
     for step in range(1, max_steps + 1):
@@ -143,8 +168,9 @@ def run_agent(
         if pending_images:
             # Strip any older images from the prefix and attach current turn images as the LAST message.
             call_messages = _strip_old_images(call_messages)
-            parts: list[dict] = [{"type": "text", "text": "Attached images (this turn only):"}]
-            for p in pending_images:
+            parts: list[dict] = [{"type": "text", "text": IMAGE_TURN_RULE}]
+            for p in dict.fromkeys(pending_images):
+                parts.append({"type": "text", "text": f"image: {p.stem}"})
                 parts.append({"type": "image_url", "image_url": {"url": image_data_url(p)}})
             call_messages.append({"role": "user", "content": parts})
             pending_images = []
@@ -191,8 +217,9 @@ def run_agent(
             emit(ctx.run_id, "tool_call", agent=ctx.agent, tool=tc.name, why=why, args=raw)
             spec = tool_map.get(tc.name)
             if spec is None:
-                out_text = f"ERROR: unknown tool {tc.name}"
-                ok = False
+                out_text, ok = f"ERROR: unknown tool {tc.name}", False
+            elif faults.get(tc.name, 0) >= FAULT_LIMIT:
+                out_text, ok = _switched_off_text(tc.name), False
             else:
                 try:
                     parsed = spec.args.model_validate(raw)
@@ -203,12 +230,12 @@ def run_agent(
                     ok = not out_text.startswith("ERROR:")
                     if result.images:
                         pending_images.extend(result.images)
+                    faults.pop(tc.name, None)  # a clean run ends the streak
                 except (ValidationError, WorkspaceError) as exc:
-                    out_text = f"ERROR: {exc}"
-                    ok = False
+                    out_text, ok = f"ERROR: {exc}", False
                 except Exception as exc:  # noqa: BLE001
-                    out_text = f"ERROR: {type(exc).__name__}: {exc}"
-                    ok = False
+                    faults[tc.name] = faults.get(tc.name, 0) + 1
+                    out_text, ok = _fault_text(exc), False
 
             emit(
                 ctx.run_id,

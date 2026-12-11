@@ -35,6 +35,7 @@
 | ۲۲ | فضای کار پروژه و جریان کار زنده | رابط سه‌ستونه (منو، روند کار، درخت فایل)، پولر واحد flow، ورودی یکپارچه با ضبط صوت و REST Firecrawl | [phase-22](phases/phase-22.md) |
 | ۲۳ | رونویسی با API اختصاصی (Whisper) | `LLMModel.api`، متد `transcribe` آداپتر، گام رونویسی در پروفایل `transcript` کنار مدل چندرسانه‌ای | [phase-23](phases/phase-23-whisper-transcription.md) |
 | ۲۵ | بریف اصلاحی: مرز Orchestrator و اسکرول پایدار | حذف `read_slide` از Orchestrator و شفاف‌کردن پرامپت‌ها؛ `settle()` با ResizeObserver و دکمه‌ی رفتن به آخرین رویداد | [phase-25](phases/phase-25-corrections.md) |
+| ۲۶ | بریف اصلاحی: خطای `look`، حافظه‌ی دیدن و چرخه‌ی Orchestrator | رفع `generate=None` در `tools_media`، `view_slide`/`look_slide` چنداسلایدی با یادداشت متنی vision، قطع‌کننده‌ی خرابی سیستم و `finalize` در چت | [phase-26](phases/phase-26-vision-loop.md) |
 | — | معماری ایجنت‌ها | فایل، ویرایش، رندر، جابه‌جایی تصویر | [architecture-agents](architecture-agents.md) |
 
 ## وضعیت کد مرجع

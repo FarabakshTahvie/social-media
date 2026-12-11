@@ -1,5 +1,7 @@
 """Seeing images: `look` (text answer from a vision model) and `view_image` (pixels, one turn)."""
 
+from pathlib import Path
+
 from pydantic import BaseModel, Field
 
 from apps.llm import router
@@ -7,6 +9,9 @@ from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec
 from apps.workflows.assets import image_data_url
 from apps.workflows.models import Asset
 from apps.workflows.workspace import WorkspaceError
+
+LOOK_SIDE = 1280  # detail matters: a thin line must survive the downscale
+LOOK_SYSTEM = "Answer about the image briefly and concretely."
 
 
 class LookArgs(BaseModel):
@@ -32,25 +37,55 @@ def resolve_image(ctx: Ctx, target: str):
     return path
 
 
+def generate_for(ctx: Ctx):
+    """The generate function of this ctx.
+
+    `ctx.extra["generate"]` is a test hook and the key can exist with the value None (the chat passes
+    generate=None). `.get(key, default)` would then return None and crash with
+    "'NoneType' object is not callable": always combine with `or`.
+    """
+    return ctx.extra.get("generate") or router.generate
+
+
+def ask_vision(
+    ctx: Ctx,
+    images: list[tuple[str, Path]],
+    question: str,
+    *,
+    system: str = LOOK_SYSTEM,
+    suffix: str = "look",
+    labels: bool | None = None,
+) -> str:
+    """ONE vision call over one or more images; returns the text answer.
+
+    images: [(name, path)]. With several images (or labels=True) every image is announced by a text
+    part `image: <name>`, so the answer can be tied to the right one. The pixels live only inside
+    this call; the caller keeps the returned TEXT.
+    """
+    named = len(images) > 1 if labels is None else labels
+    parts: list[dict] = [{"type": "text", "text": question}]
+    for name, path in images:
+        if named:
+            parts.append({"type": "text", "text": f"image: {name}"})
+        parts.append(
+            {"type": "image_url", "image_url": {"url": image_data_url(path, max_side=LOOK_SIDE)}}
+        )
+    res = generate_for(ctx)(
+        "vision",
+        [{"role": "system", "content": system}, {"role": "user", "content": parts}],
+        run_id=ctx.run_id,
+        agent=f"{ctx.agent}:{suffix}",
+    )
+    return (res.text or "").strip()
+
+
 def look(ctx: Ctx, a: LookArgs):
     img = resolve_image(ctx, a.target)
-    generate = ctx.extra.get("generate", router.generate)
-    res = generate(
-        "vision",
-        [
-            {"role": "system", "content": "Answer about the image briefly and concretely."},
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": a.question},
-                    {"type": "image_url", "image_url": {"url": image_data_url(img)}},
-                ],
-            },
-        ],
-        run_id=ctx.run_id,
-        agent=f"{ctx.agent}:look",
+    text = ask_vision(ctx, [(a.target, img)], a.question)
+    return ToolOutput(
+        text
+        or "ERROR: the vision model returned an empty answer; ask it more simply or use view_image"
     )
-    return ToolOutput(res.text)
 
 
 def view_image(ctx: Ctx, a: ViewArgs):

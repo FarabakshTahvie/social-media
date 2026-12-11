@@ -112,7 +112,7 @@ def test_cards_tell_the_orchestrator_what_a_slide_is_about_without_seeing_it(dec
     card2 = json.loads(oc.slide_card(ctx, oc.SceneArgs(scene="s2")).text)
     assert card2["assets_used"] == [] and card2["problems"] == ["outside canvas: h1"]
     assert "font-size:84px" in oc.read_slide(ctx, oc.SceneArgs(scene="s2")).text
-    out = oc.view_slide(ctx, oc.SceneArgs(scene="s2"))
+    out = oc.view_slide(ctx, oc.ViewSlideArgs(scenes=["s2"]))
     assert out.images and out.images[0].name == "s2.png"
 
 
@@ -234,6 +234,8 @@ class FakeLLM:
                     calls=[ToolCall("e2", "render_slide", {"path": "slides/main/s2.html"})]
                 )
             return reply("h1 font-size 84px -> 64px; checks pass")
+        if profile == "vision":
+            return reply("s2: heading at top")
         raise AssertionError(f"unexpected agent {agent}")
 
 

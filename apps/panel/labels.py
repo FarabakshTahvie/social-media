@@ -67,7 +67,12 @@ def profile_order(slug: str) -> int:
     return PROFILE_ORDER.index(slug) if slug in PROFILE_ORDER else len(PROFILE_ORDER)
 
 
-SUFFIX_FA = {"plan": "برنامه‌ریزی", "review": "بازبینی"}
+SUFFIX_FA = {
+    "plan": "برنامه‌ریزی",
+    "review": "بازبینی",
+    "look": "پرسش بصری",
+    "notes": "یادداشت بصری",
+}
 
 
 def agent_label(agent: str) -> str:
@@ -98,8 +103,8 @@ TOOL_FA = {
     "list_slides": "فهرست اسلایدها",
     "slide_card": "بررسی اسلاید",
     "read_slide": "خواندن کد اسلاید",
-    "view_slide": "دیدن اسلاید",
-    "look_slide": "پرسش از مدل بینایی",
+    "view_slide": "دیدن اسلایدها",
+    "look_slide": "پرسش از مدل بینایی درباره‌ی اسلایدها",
     "find_image": "یافتن تصویر",
     "delegate_edit": "سپردن ویرایش به ویرایشگر",
     "list_skills": "فهرست اسکیل‌ها",
