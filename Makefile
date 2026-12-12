@@ -1,4 +1,5 @@
 .PHONY: up down run run-stable migrate test lint
+export PYTHONUTF8 := 1
 up:      ; docker compose up -d db
 down:    ; docker compose down
 migrate: ; uv run python manage.py migrate

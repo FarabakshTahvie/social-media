@@ -257,7 +257,9 @@ def draft_for(item: dict, req: dict, run_id, canvas: dict, renderer=None, genera
 
 def _canvas(req: dict) -> dict:
     p = runner.workspace_root(req["source_run_id"]) / "canvas.json"
-    return json.loads(p.read_text()) if p.exists() else {"width": 1080, "height": 1350}
+    return (
+        json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"width": 1080, "height": 1350}
+    )
 
 
 @_node
@@ -372,7 +374,7 @@ def save(state: State, config):
         req["description"],
         templates=templates,
         assets=assets,
-        design=json.loads(design_p.read_text()) if design_p.exists() else {},
+        design=json.loads(design_p.read_text(encoding="utf-8")) if design_p.exists() else {},
         interview=req["interview"],
         source_run=req["source_run_id"],
         examples=examples,

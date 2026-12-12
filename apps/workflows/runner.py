@@ -8,7 +8,6 @@ from django.utils import timezone
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from apps.llm.router import scrub
 from apps.workflows import registry
 from apps.workflows.events import emit
 from apps.workflows.models import Run
@@ -75,17 +74,9 @@ def _set(run: Run, status: str, **fields):
 
 
 def _scrub_error(exc: Exception) -> str:
-    msg = f"{type(exc).__name__}: {exc}"[:2000]
-    try:
-        from apps.llm.models import ApiKey
-        from apps.services.models import ServiceKey
+    from apps.workflows.guards import failure_text  # lazy: guards imports the models
 
-        secrets = list(ApiKey.objects.values_list("secret", flat=True)) + list(
-            ServiceKey.objects.values_list("secret", flat=True)
-        )
-        return scrub(msg, *secrets)
-    except Exception:  # noqa: BLE001
-        return msg
+    return failure_text(exc, "run", limit=2000)
 
 
 def execute(run_id, resume=None, *, continue_: bool = False) -> None:

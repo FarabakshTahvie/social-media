@@ -315,7 +315,9 @@ pre code {
 .act-thumb { width: 24px; height: 24px; flex: none; border-radius: 4px; object-fit: cover; border: 1px solid var(--color-base-300); }
 .act-body { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; padding: 12px; border-radius: 8px; background: var(--raised); font-size: .8125rem; }
 .act-body pre { max-height: 320px; overflow: auto; font-size: .75rem; }
-.note { padding: 4px 8px; font-size: .8125rem; color: var(--text-2); }
+.note { margin: 4px 0; padding: 4px 12px; border-inline-start: 2px solid var(--color-base-300); font-size: .875rem; line-height: 1.8; color: var(--color-base-content); }
+.note .markdown-body > :first-child { margin-top: 0; }
+.note .markdown-body > :last-child { margin-bottom: 0; }
 
 /* current step + composer: the same box, never both */
 .strip { display: flex; align-items: center; gap: 12px; min-height: 112px; padding: 16px; }

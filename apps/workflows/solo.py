@@ -16,7 +16,7 @@ from apps.workflows import prompts, runner, skill_runtime, threads
 from apps.workflows.agent_loop import IMAGES_SOLO, AgentResult, Ctx, ToolOutput, ToolSpec, run_agent
 from apps.workflows.contracts import Canvas, DesignSpec, ScenarioPackage, snap_canvas
 from apps.workflows.events import step
-from apps.workflows.guards import RunCancelled, guarded
+from apps.workflows.guards import RunCancelled, failure_text, guarded
 from apps.workflows.models import Asset, Run, RunMessage
 from apps.workflows.tools_inputs import run_inputs
 from apps.workflows.tools_media import LOOK_TOOL, VIEW_TOOL
@@ -69,7 +69,7 @@ def set_plan(ctx: Ctx, pkg: ScenarioPackage) -> ToolOutput:
 
     data = pkg.model_dump()
     root = ctx.workspace.root
-    (root / "canvas.json").write_text(json.dumps(data["canvas"]))
+    (root / "canvas.json").write_text(json.dumps(data["canvas"]), encoding="utf-8")
     write_design(root, data["design"], data["canvas"])
     Run.objects.filter(pk=ctx.run_id).update(output={**(run.output or {}), "scenario": data})
 
@@ -157,6 +157,7 @@ def _snapshot(run_id) -> dict:
     """Live state of the workspace in the same shape the panel already reads from Run.output."""
     run = Run.objects.get(pk=run_id)
     root = runner.workspace_root(run_id)
+    root.mkdir(parents=True, exist_ok=True)
     ctx = Ctx(run_id, SOLO_AGENT, Workspace(root, SCOPES["solo"]), {})
     states = {sid: oc.scene_state(ctx, sid)[0] for sid in oc._scenes(run)}
     out = {
@@ -169,10 +170,22 @@ def _snapshot(run_id) -> dict:
     return out
 
 
-def sync_output(run_id) -> None:
-    runner.workspace_root(run_id).mkdir(parents=True, exist_ok=True)  # manifest.json lives here
+def safe_snapshot(run_id) -> dict:
+    """Run.output merged with the live slide state. NEVER raises.
+
+    A failure here must not erase an answer the agent already gave, and must not wipe the plan or the
+    approval state (the runner stores this dict as the new Run.output): on failure the current output stays.
+    """
     out = Run.objects.filter(pk=run_id).values_list("output", flat=True).first() or {}
-    Run.objects.filter(pk=run_id).update(output={**out, **_snapshot(run_id)})
+    try:
+        return {**out, **_snapshot(run_id)}
+    except Exception as exc:  # noqa: BLE001
+        failure_text(exc, f"snapshot of run {run_id}")
+        return out
+
+
+def sync_output(run_id) -> None:
+    Run.objects.filter(pk=run_id).update(output=safe_snapshot(run_id))
 
 
 def build(run_id, *, task: str, inputs: dict, canvas_fixed: dict | None, renderer) -> dict:
@@ -192,7 +205,7 @@ def build(run_id, *, task: str, inputs: dict, canvas_fixed: dict | None, rendere
     reply = res.text.strip()[:20000] or NO_REPLY
     if not RunMessage.objects.filter(run_id=run_id, role="assistant", content=reply).exists():
         RunMessage.objects.create(run_id=run_id, role="assistant", content=reply)
-    return {"result": _snapshot(run_id)}
+    return {"result": safe_snapshot(run_id)}
 
 
 def chat_turn(run: Run, task: str, *, renderer, generate=None) -> AgentResult:

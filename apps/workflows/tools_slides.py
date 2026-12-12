@@ -21,7 +21,7 @@ KIT_DIR = Path(__file__).parent / "slide_kit"
 def init_workspace(root: Path, canvas: dict) -> None:
     """Called once per run: copy the kit and write the canvas so slides can use it."""
     shutil.copytree(KIT_DIR, Path(root) / "slide-kit", dirs_exist_ok=True)  # base.css + fonts/
-    (Path(root) / "canvas.json").write_text(json.dumps(canvas))
+    (Path(root) / "canvas.json").write_text(json.dumps(canvas), encoding="utf-8")
 
 
 def design_css(design: dict, canvas: dict) -> str:
@@ -77,7 +77,7 @@ def slide_status(
 
 
 def _canvas(ctx: Ctx) -> dict:
-    return json.loads((ctx.workspace.root / "canvas.json").read_text())
+    return json.loads((ctx.workspace.root / "canvas.json").read_text(encoding="utf-8"))
 
 
 def _lint_path(ctx: Ctx, rel: str) -> list[str]:
@@ -177,7 +177,9 @@ def build_manifest(run_id, root: Path) -> dict:
         )
     assets = [a.brief() | {"source_url": a.source_url} for a in Asset.objects.filter(run_id=run_id)]
     manifest = {"run_id": str(run_id), "renders": items, "assets": assets}
-    (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
+    (root / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
     return manifest
 
 

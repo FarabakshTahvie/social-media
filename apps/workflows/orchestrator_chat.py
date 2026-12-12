@@ -551,7 +551,7 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
     A solo project is answered by its Chat agent, a team project by the Orchestrator.
     """
     from apps.workflows import orchestrate, solo  # lazy: both import this module
-    from apps.workflows.guards import RunCancelled, safe_error
+    from apps.workflows.guards import RunCancelled, failure_text
 
     if renderer is None:
         from apps.workflows.graphs import slides as slides_graph
@@ -574,7 +574,7 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
     except RunCancelled:
         reply = "کار متوقف شد."
     except Exception as exc:  # noqa: BLE001  (a failed turn must still answer, never hang the UI)
-        reply = f"خطا در این نوبت: {safe_error(exc)}"
+        reply = f"خطا در این نوبت: {failure_text(exc, 'chat turn')}"
     finally:
         Run.objects.filter(pk=run_id).update(busy=False)
         Run.objects.filter(pk=run_id, status=Run.Status.CANCELLED).update(status=Run.Status.DONE)

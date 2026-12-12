@@ -14,14 +14,7 @@
   </div>
 </details>
 {% elif it.kind == "note" %}
-  {% if it.text|length > 240 %}
-  <details class="note" id="n-{{ it.id }}" data-keep>
-    <summary class="truncate">{{ it.text|truncatechars:140 }}</summary>
-    <div class="markdown-body mt-1" data-md>{{ it.text }}</div>
-  </details>
-  {% else %}
-  <div class="note whitespace-pre-wrap">{{ it.text }}</div>
-  {% endif %}
+<div class="note" id="n-{{ it.id }}"><div class="markdown-body" data-md>{{ it.text }}</div></div>
 {% elif it.kind == "qa" %}
 <div class="act-body">
   <div class="flex items-center gap-2 text-sm">

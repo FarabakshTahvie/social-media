@@ -144,6 +144,7 @@ def build_flow(
     phase: Phase | None = None
     open_: dict[str, Action] = {}
     last_action: Action | None = None
+    last_note: tuple[Phase, str, Note] | None = None
 
     def new_phase(label: str, ev_id: int, at: datetime) -> Phase:
         nonlocal phase, last_action
@@ -162,6 +163,14 @@ def build_flow(
 
     for at, kind, _, obj in rows:
         if kind == 1:  # RunMessage: فاز جاری بسته می‌شود
+            if obj.role == "assistant" and last_note:
+                ph, key, note = last_note
+                ln = ph.lanes.get(key)
+                if ln and note in ln.items and obj.content.strip().startswith(note.text.strip()):
+                    ln.items.remove(note)  # the same text is shown below as the reply itself
+                    if not ln.items:
+                        del ph.lanes[key]
+            last_note = None
             phase, last_action = None, None
             open_.clear()
             chips = [names.get(str(x), str(x)) for x in (obj.attachments or [])]
@@ -174,10 +183,13 @@ def build_flow(
             new_phase(p.get("label", ""), e.id, at)
         elif t == "error":
             flow.items.append(Failure(e.id, p.get("error", "")))
-        elif t == "llm":  # پاسخ بدون ابزار = یادداشت/جواب نهایی ایجنت
+        elif t == "llm":  # پاسخ بدون ابزار = گزارش یا جواب نهایی ایجنت
             text = (p.get("text") or "").strip()
             if text and not p.get("tool_calls"):
-                lane(e.agent, at).items.append(Note(e.id, text))
+                ln = lane(e.agent, at)
+                note = Note(e.id, text)
+                ln.items.append(note)
+                last_note = (phase, ln.agent, note)
         elif t == "tool_call":
             args = p.get("args") or {}
             if p.get("tool") == "ask_user":

@@ -103,7 +103,7 @@ class RequestCache:
         meta, body = self._paths(url)
         if not (meta.exists() and body.exists()):
             return None
-        return {**json.loads(meta.read_text()), "body": body.read_bytes()}
+        return {**json.loads(meta.read_text(encoding="utf-8")), "body": body.read_bytes()}
 
     def put(self, url: str, status: int, content_type: str, body: bytes) -> bool:
         if status != 200 or len(body) > self.max_bytes or content_type.startswith("text/html"):
@@ -111,5 +111,8 @@ class RequestCache:
         self.dir.mkdir(parents=True, exist_ok=True)
         meta, binf = self._paths(url)
         binf.write_bytes(body)
-        meta.write_text(json.dumps({"url": url, "status": status, "content_type": content_type}))
+        meta.write_text(
+            json.dumps({"url": url, "status": status, "content_type": content_type}),
+            encoding="utf-8",
+        )
         return True

@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-12 · **فاز جاری:** ۲۹ (Orchestrator با رشته‌ی پایدار) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `319 passed` (فاز ۲۹: ۴ فایل تست جدید + بازنویسی تست‌های قدیمی و حذف ۵ فایل تست رفتار حذف‌شده؛ `ruff` OK، در `doctor` فقط Chromium محلی نصب نیست)
+**آخرین به‌روزرسانی:** 2026-12-12 · **فاز جاری:** ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `328 passed` (فاز ۳۰: ۳ فایل تست جدید؛ `ruff` OK؛ همه‌ی چک‌های `doctor` از جمله Chromium محلی OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -36,7 +36,8 @@
 | ۲۶ | بریف اصلاحی: خطای `look`، حافظه‌ی دیدن و چرخه‌ی Orchestrator | ⚠ تمام ولی مورد باز دارد | `tools_media.ask_vision` و `generate_for` (`ctx.extra.get("generate") or router.generate` با `LOOK_SIDE=1280`)؛ `view_slide` (تا ۴ اسلاید) و `look_slide` (تا ۸ اسلاید) با سازگاری شکل قدیمی `{"scene": ...}` و یادداشت متنی خودکار vision در `view_slide`؛ `FAULT_LIMIT=2` و `IMAGE_TURN_RULE` با برچسب `image: <name>` در `agent_loop.py`؛ `FINALIZE_CHAT` و `finalize` در `run_turn`؛ قانون‌های ۲۸ و ۲۹ و دام جدید در `CLAUDE.md`؛ برچسب‌های `look`/`notes` در `labels.py`؛ ۳ فایل تست جدید (`test_vision_tools.py`، `test_agent_loop_guards.py`، `test_chat_turn_guards.py`، ۱۵ تست سبز) و به‌روزرسانی `test_orchestrator_chat.py` (`283 passed`) |
 | ۲۷ | حالت تک‌نفره (ایجنت Chat) | ⚠ تمام ولی مورد باز دارد | `solo.py`، پروفایل `chat_agent`، ابزار `set_plan`، یال شرطی بعد از `init`، هدایت `run_turn`، انتخاب حالت در استودیو، `tests/test_solo_mode.py` (`290 passed`) |
 | ۲۸ | زیرساخت: `AgentThread`، پنجره‌ی تصویر، هزینه‌ی cache‌دار | ⚠ تمام ولی مورد باز دارد | `price_cached_per_m` و `_cost` و `unpriced`، `AgentThread` و `threads.py`، پنجره‌ی لغزان تصویر و `_auto_notes` و بودجه و `VIEW_SIDE=768` در `agent_loop.py`، `describe_images`/`list_assets` در `tools_media.py`، سیم‌کشی `IMAGES_SOLO`/`IMAGES_ORCHESTRATOR` و ۳ فایل تست جدید (`305 passed`) |
-| ۲۹ | Orchestrator با رشته‌ی پایدار | ⚠ تمام ولی مورد باز دارد | `guards.py` (`RunCancelled`/`guarded`/`safe_error`)، `builders.py` (یک رشته‌ی پایدار برای هر اسلاید، موازی با سقف ۴، `NEEDS IMAGE`)، `image_agent.py` (پروفایل `image_agent`، رشته‌ی `image`)، `orchestrate.py` (تایید به‌عنوان وضعیت، `build_slides`/`instruct_builder`/`ask_builder`/`blind_qa`)، گراف `init → (orchestrate \| solo) → END`، حذف `delegate_edit`/`editor`/`ask_user`/`interrupt` و نودهای `plan`/`scenario`/`approval`/`prep_assets`/`dispatch`/`build_slide`/`visual_qa`/`review`/`assemble`، تک‌نفره روی رشته‌ی `chat`، «ادامه» برای failed/cancelled، ۴ فایل تست جدید (`319 passed`) |
+| ۲۹ | Orchestrator با رشته‌ی پایدار | ⚠ تمام ولی مورد باز دارد | `guards.py` (`RunCancelled`/`guarded`/`safe_error`)، `builders.py` (یک رشته‌ی پایدار برای هر اسلاید، موازی با سقف ۴، `NEEDS IMAGE`)، `image_agent.py` (پروفایل `image_agent`، رشته‌ی `image`)، `orchestrate.py` (تایید به‌عنوان وضعیت در `Run.output["approval"]`، `build_slides`/`instruct_builder`/`ask_builder`/`blind_qa`)، گراف `init → (orchestrate \| solo) → END`، حذف `delegate_edit`/`editor`/`ask_user`/`interrupt` و نودهای `plan`/`scenario`/`approval`/`prep_assets`/`dispatch`/`build_slide`/`visual_qa`/`review`/`assemble`، تک‌نفره روی رشته‌ی `chat`، «ادامه» برای failed/cancelled، ۴ فایل تست جدید (`319 passed`) |
+| ۳۰ | رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها | ⚠ تمام ولی مورد باز دارد | `encoding="utf-8"` صریح در ۶ فایل + `PYTHONUTF8 := 1` در `Makefile` و تست AST (`test_utf8_io.py`)، `guards.failure_text` (محل `@ فایل:خط` + لاگ traceback بدون کلید)، `solo.safe_snapshot` برای حفظ پاسخ تمام‌شده و `Run.output`، گزارش ایجنت‌ها (`Note`) باز و کامل با markdown و بیرون از `<details>` + حذف تکرار پیام نهایی در `flow.py`، ۳ فایل تست جدید (`328 passed`) |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -78,6 +79,7 @@
 - [ ] **روی ماشین خودت (فاز ۲۹ — خطا):** وسط ساخت شبکه را قطع کن. پروژه نباید `failed` شود؛ اسلایدهای خراب `NOT BUILT` باشند، پیام فارسی بیاید و «ادامه» بقیه را بسازد. همین را با «لغو» و بعد «ادامه» امتحان کن.
 - [ ] **روی ماشین خودت (فاز ۲۹ — مقایسه‌ی منصفانه):** همان موضوع و پیوست‌ها را در حالت تک‌نفره و چند نفره بساز؛ هزینه، `cached_tokens`، زمان و کیفیت را اینجا ثبت کن و سهم Orchestrator را از جدول «هر ایجنت» جدا بخوان.
 - [ ] **روی ماشین خودت (فاز ۲۹ — DeepSeek):** در آزمایشگاه به پروفایل `orchestrator` با DeepSeek یک عکس بده؛ اگر نمی‌بیند، Orchestrator باید فقط با `look_slide` و یادداشت vision کار کند.
+- [ ] **روی ماشین خودت (فاز ۳۰):** (۱) پروژه‌ی قبلی را باز کن و بنویس «گزارش نهایی را دوباره بنویس»؛ نباید خطا بیاید. (۲) یک ساخت کامل جدید با جستجوی تصویر و ادامه‌ی چند نوبت؛ `manifest.json` را در `media/jobs/<run>/` با ویرایشگر UTF-8 باز کن. (۳) در روند کار گزارش سازنده‌ها و ایجنت تصویر بدون باز کردن هیچ بخشی دیده شود و با اسکرول بالا در حین اجرای زنده صفحه نپرد. (دستور وارسی `Asset` در DB واقعی تأیید شد: `['img_78aca1e5', 'img_0ec4da07', 'img_35fdec6c']`.)
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -90,7 +92,14 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار) و فاز ۲۹ (Orchestrator با رشته‌ی پایدار) پیاده شده‌اند (`319 passed`؛ `ruff` OK؛ در `doctor` تنها Chromium محلی نیاز به `uv run playwright install chromium` دارد). موارد «روی ماشین خودت» فازهای ۲۴ تا ۲۹ هنوز باز است.
+همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار)، فاز ۲۹ (Orchestrator با رشته‌ی پایدار) و فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها) پیاده شده‌اند (`328 passed`؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK). موارد «روی ماشین خودت» فازهای ۲۴ تا ۳۰ هنوز باز است.
+
+یافته‌های فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها):
+- تمام `read_text`/`write_text`های جاافتاده (`tools_slides.py`، `solo.py`، `orchestrate.py`، `render_policy.py`، `skill_author.py`) به `encoding="utf-8"` مجهز شدند و `export PYTHONUTF8 := 1` در `Makefile` گذاشته شد؛ تست AST (`tests/test_utf8_io.py`) تأیید کرد هیچ فایل دیگری در `apps/` و `config/` بدون `encoding` نیست.
+- در `guards.py`، تابع `failure_text(exc, label)` اضافه شد تا محل خطا در کد پروژه (`@ path:line in func`) را برگرداند و traceback کاملِ `scrub`‌شده را با `logging` در کنسول چاپ کند (`orchestrate.py`، `builders.py`، `orchestrator_chat.py`، `runner.py` و `solo.py` به آن متصل شدند).
+- `solo.safe_snapshot` اضافه شد تا خطای حسابداری بعد از نوبت هرگز استثنا ندهد و `Run.output` قبلی (`scenario`، `approval`) را نگه دارد (`orchestrate.snapshot` و `solo.build`/`sync_output` از آن استفاده می‌کنند؛ در `_snapshot` نیز ساخت پوشه‌ی run پیش از `build_manifest` تضمین شد).
+- در `apps/panel/flow.py` (`build_flow`) و قالب‌های `_flow_item.html`/`_flow_lanes.html` و `panel.css`، گزارش‌های `Note` همیشه باز و کامل با markdown رندر می‌شوند، در حالت چندلانه بیرون از `<details>` قرار می‌گیرند و تکرار گزارش نهایی Orchestrator با `RunMessage` دستیار حذف می‌شود (و lane خالیِ پس از حذف نگه داشته نمی‌شود).
+- **موارد باز برای بررسی روی ماشین خودت:** بازاجرای پروژه‌ی قبلی («گزارش نهایی را دوباره بنویس»)، ساخت کامل جدید و تایید رندر چشمی گزارش‌های باز در مرورگر زنده (دستور وارسی `Asset` در DB واقعی تایید شد: `['img_78aca1e5', 'img_0ec4da07', 'img_35fdec6c']` کاراکترهای خارج از `cp1252` داشتند).
 
 یافته‌های فاز ۲۹ (Orchestrator با رشته‌ی پایدار):
 - گراف `slides` فقط `init → (orchestrate | solo) → END` است. نودهای `plan`، `scenario`، `approval`، `prep_assets`، `image_finder` (به‌عنوان زیرگراف)، `dispatch`، `build_slide`، `visual_qa`، `review` و `assemble` حذف شدند؛ گراف `image_finder` standalone دست‌نخورده ماند.

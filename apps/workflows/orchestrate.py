@@ -24,7 +24,7 @@ from apps.workflows.agent_loop import (
 )
 from apps.workflows.contracts import ScenarioPackage
 from apps.workflows.events import emit, step
-from apps.workflows.guards import RunCancelled, guarded, safe_error
+from apps.workflows.guards import RunCancelled, failure_text, guarded
 from apps.workflows.models import Run, RunMessage
 from apps.workflows.orchestrator_chat import NoArgs, SceneId
 from apps.workflows.tools_inputs import INPUT_TOOLS, run_inputs
@@ -64,7 +64,7 @@ def apply_plan(run_id, plan: dict) -> None:
     data = ScenarioPackage.model_validate(plan).model_dump()
     root = runner.workspace_root(run_id)
     root.mkdir(parents=True, exist_ok=True)
-    (root / "canvas.json").write_text(json.dumps(data["canvas"]))
+    (root / "canvas.json").write_text(json.dumps(data["canvas"]), encoding="utf-8")
     write_design(root, data["design"], data["canvas"])
     out = Run.objects.filter(pk=run_id).values_list("output", flat=True).first() or {}
     Run.objects.filter(pk=run_id).update(output={**out, "scenario": data})
@@ -363,8 +363,9 @@ def tools() -> list[ToolSpec]:
 
 # ------------------------------------------------------------------ turns
 def snapshot(run_id) -> dict:
-    solo.sync_output(run_id)  # live slide lists merged into Run.output (scenario and approval stay)
-    return Run.objects.filter(pk=run_id).values_list("output", flat=True).first() or {}
+    return solo.safe_snapshot(
+        run_id
+    )  # live slide lists merged into Run.output; plan and approval stay
 
 
 def _run(run_id, task, *, inputs, renderer, canvas_fixed=None, generate=None) -> AgentResult:
@@ -410,7 +411,10 @@ def build(run_id, *, task: str, inputs: dict, canvas_fixed: dict | None, rendere
             "result": snapshot(run_id)
         }  # the runner sees the cancelled status right after this node
     except Exception as exc:  # noqa: BLE001
-        reply = f"خطا در این نوبت: {safe_error(exc)}\nبنویس «ادامه بده» تا از همین‌جا ادامه دهد."
+        reply = (
+            f"خطا در این نوبت: {failure_text(exc, 'orchestrate.build')}\n"
+            "بنویس «ادامه بده» تا از همین‌جا ادامه دهد."
+        )
     if not RunMessage.objects.filter(run_id=run_id, role="assistant", content=reply).exists():
         RunMessage.objects.create(run_id=run_id, role="assistant", content=reply)
     return {"result": snapshot(run_id)}

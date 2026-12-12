@@ -17,7 +17,7 @@ from apps.workflows import orchestrator_chat as oc
 from apps.workflows import prompts, runner, skill_runtime, threads
 from apps.workflows.agent_loop import IMAGES_BUILDER, Ctx, ToolOutput, ToolSpec, run_agent
 from apps.workflows.contracts import ScenarioPackage
-from apps.workflows.guards import RunCancelled, guarded, safe_error
+from apps.workflows.guards import RunCancelled, failure_text, guarded
 from apps.workflows.models import Asset, Run
 from apps.workflows.tools_media import LOOK_TOOL, VIEW_TOOL
 from apps.workflows.tools_slides import SLIDE_TOOLS
@@ -184,7 +184,7 @@ def _safe(fn, scene: str) -> dict:
     except RunCancelled:
         raise
     except Exception as exc:  # noqa: BLE001  (a failed slide is a result, not a dead run)
-        return {"scene": scene, "error": safe_error(exc), "retry": True}
+        return {"scene": scene, "error": failure_text(exc, f"builder {scene}"), "retry": True}
     finally:
         close_old_connections()
 
