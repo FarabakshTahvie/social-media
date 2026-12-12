@@ -36,6 +36,17 @@ class Run(models.Model):
     def is_solo(self) -> bool:  # one "Chat" agent does everything; missing key = team
         return (self.input or {}).get("agent_mode") == "solo"
 
+    @property
+    def agent_mode(
+        self,
+    ) -> str:  # solo | one_builder | team (a missing or unknown key is the old team mode)
+        mode = (self.input or {}).get("agent_mode")
+        return mode if mode in ("solo", "one_builder") else "team"
+
+    @property
+    def one_builder(self) -> bool:  # the whole deck is built by ONE builder with ONE conversation
+        return self.agent_mode == "one_builder"
+
 
 class RunEvent(models.Model):
     """Append-only timeline. Order by id; the panel polls/streams `id > last_id`."""

@@ -329,7 +329,8 @@ def tools() -> list[ToolSpec]:
         _gated(
             ToolSpec(
                 "build_slides",
-                "Have builders (one per slide, in parallel) write and render slides. A builder has no image "
+                "Have the builder write and render slides: in team mode one builder per slide in parallel, in "
+                "one-builder mode one builder working through the list in order. A builder has no image "
                 "search and knows no image unless you list its asset_ids in `assets` (design logos are automatic).",
                 builders.BuildSlidesArgs,
                 build_slides,
@@ -338,7 +339,7 @@ def tools() -> list[ToolSpec]:
         _gated(
             ToolSpec(
                 "instruct_builder",
-                "Tell the builder of ONE slide what to change, in visible terms. It remembers its own slide.",
+                "Tell the builder what to change in ONE slide, in visible terms. It remembers what it built.",
                 InstructArgs,
                 instruct_builder,
             )
@@ -387,7 +388,7 @@ def _run(run_id, task, *, inputs, renderer, canvas_fixed=None, generate=None) ->
     return run_agent(
         ctx=ctx,
         profile=PROFILE,
-        system=prompts.ORCHESTRATOR + bundle.system,
+        system=prompts.orchestrator_prompt(builders.single(run_id)) + bundle.system,
         task=task,
         tools=[*tools(), *bundle.tools],
         thread=THREAD,

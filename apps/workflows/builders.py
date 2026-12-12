@@ -1,4 +1,9 @@
-"""Builders: one persistent thread per slide. A builder remembers its own slide and nothing else.
+"""Builders: persistent threads. A builder remembers what it built and nothing else.
+
+Two modes (Run.input["agent_mode"]):
+  team         one thread per slide (builder:<scene>), slides built in parallel
+  one_builder  ONE thread for the whole deck (builder:deck), slides built one after another,
+               so every small detail of slide k is copied from slides 1..k-1
 
 A builder has NO image search and does not know that any image exists: it only gets the asset_ids the
 Orchestrator hands over (plus the logos of the design contract).
@@ -26,9 +31,17 @@ from apps.workflows.workspace import SCOPES, Workspace
 PROFILE = "builder"
 MAX_STEPS = 14
 MAX_PARALLEL = 4
+DECK_THREAD = "builder:deck"
 NEEDS = re.compile(r"NEEDS IMAGE:\s*(.+)", re.I)
 WRITERS = {"fs_write", "fs_edit", "render_slide"}
 QUESTION_REFUSAL = "ERROR: this message is a QUESTION: answer in words, change nothing."
+DECK_CONSISTENCY = (
+    "DECK CONSISTENCY: you build every slide of this deck in this conversation. For the same kind of element "
+    "(card, divider, tag, icon, number block, quote, footer, logo row) reuse, character for character, the markup "
+    "and CSS you already wrote in earlier slides: same classes, sizes, radii, shadows, line widths, icon size and "
+    "spacing. A new detail is allowed only when no earlier slide has anything like it; then write it so that "
+    "later slides can copy it."
+)
 
 
 class BuildItem(BaseModel):
@@ -51,17 +64,31 @@ class BuildSlidesArgs(BaseModel):
     )
 
 
+def single(run_id) -> bool:
+    """True when this project uses ONE builder (one conversation) for the whole deck."""
+    inp = Run.objects.filter(pk=run_id).values_list("input", flat=True).first() or {}
+    return inp.get("agent_mode") == "one_builder"
+
+
 def plan_of(run_id) -> ScenarioPackage | None:
     out = Run.objects.filter(pk=run_id).values_list("output", flat=True).first() or {}
     return ScenarioPackage.model_validate(out["scenario"]) if out.get("scenario") else None
 
 
-def thread_key(scene: str) -> str:
-    return f"builder:{scene}"
+def thread_key(run_id, scene: str) -> str:
+    return DECK_THREAD if single(run_id) else f"builder:{scene}"
 
 
 def has_thread(run_id, scene: str) -> bool:
-    return threads.exists(run_id, thread_key(scene))
+    """Does the builder remember this slide? (team: its own thread exists; one_builder: the deck
+    thread exists AND this slide's file was part of it. A slide made from a template has no memory.)"""
+    key = thread_key(run_id, scene)
+    if not threads.exists(run_id, key):
+        return False
+    if key != DECK_THREAD:
+        return True
+    needle = f"slides/main/{scene}.html"
+    return any(needle in json.dumps(m, ensure_ascii=False) for m in threads.load(run_id, key))
 
 
 def _briefs(run_id, ids: list[str]) -> tuple[list[dict], list[str]]:
@@ -70,7 +97,13 @@ def _briefs(run_id, ids: list[str]) -> tuple[list[dict], list[str]]:
 
 
 def build_task(
-    pkg, scene_id: str, briefs: list[dict], note: str, reference: str, rebuild: bool = False
+    pkg,
+    scene_id: str,
+    briefs: list[dict],
+    note: str,
+    reference: str,
+    rebuild: bool = False,
+    deck: bool = False,
 ) -> str:
     scene = next(s for s in pkg.scenes if s.id == scene_id)
     lines = []
@@ -91,7 +124,9 @@ def build_task(
     ]
     if note:
         lines.append("PLACEMENT NOTE from the Orchestrator: " + note)
-    if reference:
+    if deck:  # the builder remembers the earlier slides: no `reference` needed
+        lines.append(DECK_CONSISTENCY)
+    elif reference:
         lines.append(
             f"REFERENCE: slides/main/{reference}.html is already built: fs_read it first and keep its "
             "structure, rhythm and spacing so the deck stays one family."
@@ -117,7 +152,8 @@ def run_builder(
     run_id, scene_id: str, task: str, *, renderer, generate=None, readonly: bool = False
 ):
     bundle = skill_runtime.for_run(run_id, "builder")
-    key = thread_key(scene_id)
+    key = thread_key(run_id, scene_id)
+    rules = prompts.BUILDER_DECK_THREAD if key == DECK_THREAD else prompts.BUILDER_THREAD
     ctx = Ctx(
         run_id,
         key,
@@ -129,7 +165,7 @@ def run_builder(
     res = run_agent(
         ctx=ctx,
         profile=PROFILE,
-        system=prompts.builder_prompt() + prompts.BUILDER_THREAD + bundle.system,
+        system=prompts.builder_prompt() + rules + bundle.system,
         task=task,
         tools=[*base_tools(readonly), *bundle.tools],
         thread=key,
@@ -159,7 +195,9 @@ def _report(ctx: Ctx, scene_id: str, res, given: list[str]) -> dict:
     }
 
 
-def build_one(run_id, pkg, item: BuildItem, *, reference, renderer, generate=None) -> dict:
+def build_one(
+    run_id, pkg, item: BuildItem, *, reference, renderer, generate=None, deck: bool = False
+) -> dict:
     ids = list(
         dict.fromkeys([*item.assets, *pkg.design.logo_asset_ids])
     )  # design logos are automatic
@@ -171,20 +209,31 @@ def build_one(run_id, pkg, item: BuildItem, *, reference, renderer, generate=Non
             "retry": False,
         }
     task = build_task(
-        pkg, item.scene, briefs, item.note, reference, rebuild=has_thread(run_id, item.scene)
+        pkg,
+        item.scene,
+        briefs,
+        item.note,
+        reference,
+        rebuild=has_thread(run_id, item.scene),
+        deck=deck,
     )
     ctx, res = run_builder(run_id, item.scene, task, renderer=renderer, generate=generate)
     return _report(ctx, item.scene, res, given=item.assets)
 
 
-def _safe(fn, scene: str) -> dict:
-    close_old_connections()  # these run in worker threads
+def _attempt(fn, scene: str) -> dict:
     try:
         return fn()
     except RunCancelled:
         raise
     except Exception as exc:  # noqa: BLE001  (a failed slide is a result, not a dead run)
         return {"scene": scene, "error": failure_text(exc, f"builder {scene}"), "retry": True}
+
+
+def _safe(fn, scene: str) -> dict:
+    close_old_connections()  # these run in worker threads
+    try:
+        return _attempt(fn, scene)
     finally:
         close_old_connections()
 
@@ -192,17 +241,23 @@ def _safe(fn, scene: str) -> dict:
 def build_many(
     run_id, pkg, items: list[BuildItem], *, reference, renderer, generate=None
 ) -> list[dict]:
+    deck = single(run_id)
+
+    def job(it: BuildItem):
+        return lambda: build_one(
+            run_id,
+            pkg,
+            it,
+            reference="" if deck else reference,
+            renderer=renderer,
+            generate=generate,
+            deck=deck,
+        )
+
+    if deck:  # ONE conversation: slide k is built with everything the builder made in slides 1..k-1
+        return [_attempt(job(it), it.scene) for it in items]
     with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(items))) as pool:
-        futures = [
-            pool.submit(
-                _safe,
-                lambda it=it: build_one(
-                    run_id, pkg, it, reference=reference, renderer=renderer, generate=generate
-                ),
-                it.scene,
-            )
-            for it in items
-        ]
+        futures = [pool.submit(_safe, job(it), it.scene) for it in items]
         return [f.result() for f in futures]
 
 
@@ -281,13 +336,13 @@ def instruct(
 def ask(run_id, scene: str, question: str, *, generate=None) -> str:
     if not has_thread(run_id, scene):
         return (
-            f"ERROR: slide {scene} has no builder yet (not built, or made from a template). "
+            f"ERROR: slide {scene} has no builder memory yet (not built, or made from a template). "
             "Use slide_card / view_slide / look_slide."
         )
     _, res = run_builder(
         run_id,
         scene,
-        f"QUESTION (answer in words; change, write and render NOTHING):\n{question}",
+        f"QUESTION about slides/main/{scene}.html (answer in words; change, write and render NOTHING):\n{question}",
         renderer=None,
         generate=generate,
         readonly=True,

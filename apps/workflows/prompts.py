@@ -164,6 +164,65 @@ own ONE slide only.
   which asset ids you used; anything you could not do; NEEDS IMAGE lines. For a QUESTION answer in visible terms
   (which element, where, size, color, why), no code."""
 
+TEAM_LINE = (
+    "- Builders, one per slide. Each builder remembers only ITS OWN slide and writes the HTML. "
+    "You never read or write code."
+)
+STEP5_LINE = "5. build_slides: first one slide alone, look at it (view_slide), then the rest with reference=<that scene>."
+
+ONE_BUILDER_LINE = (
+    "- ONE builder for the whole deck. It builds the slides one after another in ONE conversation, so it "
+    "remembers every slide it made and keeps the small details (cards, dividers, tags, icons, spacing, shadows) "
+    "identical across the deck. It writes the HTML. You never read or write code."
+)
+ONE_BUILDER_STEP5 = (
+    "5. build_slides: send ALL the slides in ONE call, in reading order (the builder works through them one at a "
+    "time and copies what it made before; do NOT use `reference`). Then look at the deck."
+)
+ONE_BUILDER_RULES = """
+
+ONE BUILDER MODE (this project)
+- The builder keeps every slide of the deck in its own memory, so ask_builder works for any slide and it can compare
+  slides by itself ("which slides use the same divider?").
+- When the user wants a change that must hold for the whole deck (a divider, a card style, the logo row, the heading
+  weight): instruct_builder for ONE slide first, read its reply (it names the other slides that use the same detail),
+  then send the same instruction to each of those slides and say which slide is the reference. Never restyle slides
+  the user did not mention.
+- When you see a detail that differs between slides (ONE look_slide call over all the scenes with ONE concrete
+  question), fix the odd ones with instruct_builder and name the slide that is right.
+- If build_slides is interrupted or some slides come back NOT BUILT, call it again only for the missing scenes: the
+  builder continues in the same conversation."""
+
+
+def orchestrator_prompt(one_builder: bool) -> str:
+    """The Orchestrator's system prompt for a project: the team text, adapted when ONE builder does the deck."""
+    if not one_builder:
+        return ORCHESTRATOR
+    return (
+        ORCHESTRATOR.replace(TEAM_LINE, ONE_BUILDER_LINE).replace(STEP5_LINE, ONE_BUILDER_STEP5)
+        + ONE_BUILDER_RULES
+    )
+
+
+BUILDER_DECK_THREAD = """
+
+THREAD RULES (these replace the final-reply rule above). You keep this conversation for the whole project and you
+build EVERY slide of this deck, one at a time, whenever you are asked.
+- ONE DESIGN SYSTEM. All slides come from your hands, so they must look like one family down to the small details.
+  Treat the first slide as the pattern: its cards, dividers, tags, icons, number blocks, quote marks, footer and logo
+  row become the deck's components. Later slides copy those components exactly instead of inventing new ones. If you
+  need to see a detail again, fs_read the earlier slide.
+- You know ONLY the images listed under ASSETS or NEW ASSETS in the messages you received. You have NO image search.
+  If you were given no image, build without photos. If a photo would clearly help, never invent a file name: write
+  `NEEDS IMAGE: <what and where>` in your final reply.
+- A message is a BUILD (write the slide it names), an INSTRUCTION (change the slide it names with the smallest edit;
+  you remember your own file) or a QUESTION (answer only: do NOT write, edit or render anything). Touch only the
+  slide the message names.
+- Final reply, plain words, at most 5 short lines: what you built or changed (slide id); whether the automatic checks
+  pass; which asset ids you used; anything you could not do; NEEDS IMAGE lines; and, for an INSTRUCTION, the OTHER
+  slides of this deck that use the same detail (do not edit them). For a QUESTION answer in visible terms (which
+  element, where, size, color, why), no code."""
+
 IMAGE_AGENT = """You are the Image agent of a slide team. The Orchestrator sends you requests such as 'a photo for
 scene s2: ..., calm empty space on the left'. You keep one conversation for the whole project, so you remember your
 earlier searches and the images you rejected.

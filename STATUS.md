@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-12 · **فاز جاری:** ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `328 passed` (فاز ۳۰: ۳ فایل تست جدید؛ `ruff` OK؛ همه‌ی چک‌های `doctor` از جمله Chromium محلی OK)
+**آخرین به‌روزرسانی:** 2026-12-13 · **فاز جاری:** ۳۱ (حالت سازنده‌ی واحد: یک سازنده با یک رشته‌ی پایدار برای کل دک) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `339 passed, 1 failed` (فاز ۳۱: ۱۲ تست جدید سبز؛ `test_fetch_image_bytes_wraps_httpx_errors` از قبل قرمز؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -37,7 +37,8 @@
 | ۲۷ | حالت تک‌نفره (ایجنت Chat) | ⚠ تمام ولی مورد باز دارد | `solo.py`، پروفایل `chat_agent`، ابزار `set_plan`، یال شرطی بعد از `init`، هدایت `run_turn`، انتخاب حالت در استودیو، `tests/test_solo_mode.py` (`290 passed`) |
 | ۲۸ | زیرساخت: `AgentThread`، پنجره‌ی تصویر، هزینه‌ی cache‌دار | ⚠ تمام ولی مورد باز دارد | `price_cached_per_m` و `_cost` و `unpriced`، `AgentThread` و `threads.py`، پنجره‌ی لغزان تصویر و `_auto_notes` و بودجه و `VIEW_SIDE=768` در `agent_loop.py`، `describe_images`/`list_assets` در `tools_media.py`، سیم‌کشی `IMAGES_SOLO`/`IMAGES_ORCHESTRATOR` و ۳ فایل تست جدید (`305 passed`) |
 | ۲۹ | Orchestrator با رشته‌ی پایدار | ⚠ تمام ولی مورد باز دارد | `guards.py` (`RunCancelled`/`guarded`/`safe_error`)، `builders.py` (یک رشته‌ی پایدار برای هر اسلاید، موازی با سقف ۴، `NEEDS IMAGE`)، `image_agent.py` (پروفایل `image_agent`، رشته‌ی `image`)، `orchestrate.py` (تایید به‌عنوان وضعیت در `Run.output["approval"]`، `build_slides`/`instruct_builder`/`ask_builder`/`blind_qa`)، گراف `init → (orchestrate \| solo) → END`، حذف `delegate_edit`/`editor`/`ask_user`/`interrupt` و نودهای `plan`/`scenario`/`approval`/`prep_assets`/`dispatch`/`build_slide`/`visual_qa`/`review`/`assemble`، تک‌نفره روی رشته‌ی `chat`، «ادامه» برای failed/cancelled، ۴ فایل تست جدید (`319 passed`) |
-| ۳۰ | رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها | ⚠ تمام ولی مورد باز دارد | `encoding="utf-8"` صریح در ۶ فایل + `PYTHONUTF8 := 1` در `Makefile` و تست AST (`test_utf8_io.py`)، `guards.failure_text` (محل `@ فایل:خط` + لاگ traceback بدون کلید)، `solo.safe_snapshot` برای حفظ پاسخ تمام‌شده و `Run.output`، گزارش ایجنت‌ها (`Note`) باز و کامل با markdown و بیرون از `<details>` + حذف تکرار پیام نهایی در `flow.py`، ۳ فایل تست جدید (`328 passed`) |
+| ۳۰ | رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها | ⚠ تمام ولی مورد باز دارد | `encoding="utf-8"` همه‌جا + `PYTHONUTF8 := 1` و تست AST (`test_utf8_io.py`)، `guards.failure_text` (محل `@ فایل:خط` + لاگ traceback بدون کلید)، `solo.safe_snapshot` برای حفظ پاسخ تمام‌شده و `Run.output`، گزارش ایجنت‌ها (`Note`) باز و کامل با markdown و بیرون از `<details>` + حذف تکرار پیام نهایی در `flow.py`، ۳ فایل تست جدید (`328 passed`) |
+| ۳۱ | حالت سازنده‌ی واحد | ⚠ تمام ولی مورد باز دارد | `Run.agent_mode`/`Run.one_builder`، `orchestrator_prompt` و `BUILDER_DECK_THREAD`، `builders.single`/`DECK_THREAD`/`thread_key(run_id, scene)`/`build_many` ترتیبی و `DECK_CONSISTENCY`، گزینه‌ی پیش‌فرض فرم و نشان «سازنده‌ی واحد» و برچسب `deck` («کل دک»)، ۱۲ تست جدید (`tests/test_one_builder.py`، `339 passed, 1 pre-existing failed`) |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -80,6 +81,12 @@
 - [ ] **روی ماشین خودت (فاز ۲۹ — مقایسه‌ی منصفانه):** همان موضوع و پیوست‌ها را در حالت تک‌نفره و چند نفره بساز؛ هزینه، `cached_tokens`، زمان و کیفیت را اینجا ثبت کن و سهم Orchestrator را از جدول «هر ایجنت» جدا بخوان.
 - [ ] **روی ماشین خودت (فاز ۲۹ — DeepSeek):** در آزمایشگاه به پروفایل `orchestrator` با DeepSeek یک عکس بده؛ اگر نمی‌بیند، Orchestrator باید فقط با `look_slide` و یادداشت vision کار کند.
 - [ ] **روی ماشین خودت (فاز ۳۰):** (۱) پروژه‌ی قبلی را باز کن و بنویس «گزارش نهایی را دوباره بنویس»؛ نباید خطا بیاید. (۲) یک ساخت کامل جدید با جستجوی تصویر و ادامه‌ی چند نوبت؛ `manifest.json` را در `media/jobs/<run>/` با ویرایشگر UTF-8 باز کن. (۳) در روند کار گزارش سازنده‌ها و ایجنت تصویر بدون باز کردن هیچ بخشی دیده شود و با اسکرول بالا در حین اجرای زنده صفحه نپرد. (دستور وارسی `Asset` در DB واقعی تأیید شد: `['img_78aca1e5', 'img_0ec4da07', 'img_35fdec6c']`.)
+- [ ] **روی ماشین خودت (فاز ۳۱ — فرم):** صفحه‌ی `/panel/` گزینه‌ی «چند نفره با یک سازنده (پیشنهادی)» را انتخاب‌شده نشان بدهد. پروژه‌ی ساخته‌شده نشان «سازنده‌ی واحد» دارد و `Run.input["agent_mode"] == "one_builder"` است.
+- [ ] **روی ماشین خودت (فاز ۳۱ — رفتار):** در روند کار فقط یک lane با عنوان «سازنده · کل دک» باشد (نه یک lane برای هر اسلاید) و `build_slides` اسلایدها را پشت‌سرهم بسازد. در `/panel/usage/` ایجنت `builder:deck` یک ردیف است.
+- [ ] **روی ماشین خودت (فاز ۳۱ — کیفیت):** همان موضوع، پیوست و اسکیل را یک بار در `one_builder` و یک بار در `team` بساز. در هر دو بنویس: «ضخامت و رنگ خط جداکننده، شعاع کارت‌ها، اندازه‌ی آیکون و سایه را در همه‌ی اسلایدها با هم مقایسه کن». یک `look_slide` روی همه‌ی اسلایدها در `one_builder` باید جزئیات یکسان‌تری بدهد. نتیجه را اینجا بنویس.
+- [ ] **روی ماشین خودت (فاز ۳۱ — ویرایش سراسری):** در `one_builder` بنویس «ضخامت خط‌های جداکننده را در همه‌ی اسلایدها نصف کن». Orchestrator باید یک `instruct_builder`، بعد برای هر اسلایدی که سازنده نام برد یک `instruct_builder` بدهد و بقیه را دست نزند.
+- [ ] **روی ماشین خودت (فاز ۳۱ — خطا و ادامه):** وسط ساخت اینترنت را قطع کن. اسلایدهای تمام‌شده باید بمانند، اسلاید قطع‌شده `NOT BUILT` بگیرد و «ادامه بده» همان رشته را ادامه دهد (تسک `RE-BUILD`).
+- [ ] **روی ماشین خودت (فاز ۳۱ — هزینه و زمان):** هزینه (با `price_cached_per_m`)، `cached_tokens` سازنده در آخر ساخت، و زمان کل را در دو حالت ثبت کن.
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -92,7 +99,16 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار)، فاز ۲۹ (Orchestrator با رشته‌ی پایدار) و فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها) پیاده شده‌اند (`328 passed`؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK). موارد «روی ماشین خودت» فازهای ۲۴ تا ۳۰ هنوز باز است.
+همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار)، فاز ۲۹ (Orchestrator با رشته‌ی پایدار)، فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها) و فاز ۳۱ (حالت سازنده‌ی واحد) پیاده شده‌اند (`339 passed, 1 pre-existing failed`؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK). موارد «روی ماشین خودت» فازهای ۲۴ تا ۳۱ هنوز باز است.
+
+یافته‌های فاز ۳۱ (حالت سازنده‌ی واحد):
+- در `apps/workflows/models.py`، propertyهای `Run.agent_mode` (`solo` | `one_builder` | `team`، کلید غایب/ناشناخته = `team`) و `Run.one_builder` اضافه شد (بدون migration).
+- در `apps/workflows/prompts.py`، ثابت‌های `TEAM_LINE`، `STEP5_LINE`، `ONE_BUILDER_LINE`، `ONE_BUILDER_STEP5`، `ONE_BUILDER_RULES`، تابع `orchestrator_prompt(one_builder)` و پرامپت `BUILDER_DECK_THREAD` اضافه شدند.
+- در `apps/workflows/builders.py`، حالت `one_builder` پیاده شد: `DECK_THREAD = "builder:deck"`، `single(run_id)`، `thread_key(run_id, scene)`، `has_thread(run_id, scene)` (در حالت `one_builder` بررسی می‌کند `slides/main/<scene>.html` در رشته‌ی دک آمده باشد)، `DECK_CONSISTENCY` و نادیده‌گرفتن `reference` در `build_task`/`build_many`، و اجرای ترتیبی (`_attempt`) در `build_many` بدون `ThreadPoolExecutor`.
+- در `apps/workflows/orchestrate.py`، پرامپت سیستم از `prompts.orchestrator_prompt(builders.single(run_id))` خوانده می‌شود و متن توضیح `build_slides` و `instruct_builder` به‌روزرسانی شدند.
+- در پنل: `views.run_new` مقدار `agent_mode` را برای سه حالت ذخیره می‌کند (فرم بدون فیلد همچنان `team` می‌ماند)، `_composer.html` گزینه‌ی پیش‌فرض «چند نفره با یک سازنده (پیشنهادی)» (`one_builder`) را دارد، `_run_head.html` و `runs.html` نشان «سازنده‌ی واحد» را نمایش می‌دهند و `SUFFIX_FA["deck"] = "کل دک"` در `labels.py` افزوده شد.
+- تست‌ها: `tests/agent_fakes.py` (`make_deck(..., mode="")`) به‌روزرسانی شد و `tests/test_one_builder.py` با ۱۲ تست سبز اضافه شد. تست‌های قدیمی نیازی به تغییر نداشتند و همگی سبز ماندند. در اجرای کامل (`339 passed, 1 failed`)، تنها خطای `tests/test_image_finder.py::test_fetch_image_bytes_wraps_httpx_errors` ناشی از وجود نداشتن این تست در کد تغییریافته نیست و روی HEAD قبل از فاز ۳۱ هم عیناً همین خطا رخ می‌داد (`download failed: HTTP 502` به‌جای `network error:` از آدرس خارجی واقعی یا mock نامنطبق).
+- **موارد باز برای بررسی روی ماشین خودت:** تایید رفتار فرم و نشان «سازنده‌ی واحد»، یک lane با عنوان «سازنده · کل دک»، مقایسه‌ی کیفیت یکدستی با `team`، ویرایش سراسری اسلاید به اسلاید، خطا/ادامه با `RE-BUILD` و ثبت هزینه/زمان/`cached_tokens` در دو حالت.
 
 یافته‌های فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها):
 - تمام `read_text`/`write_text`های جاافتاده (`tools_slides.py`، `solo.py`، `orchestrate.py`، `render_policy.py`، `skill_author.py`) به `encoding="utf-8"` مجهز شدند و `export PYTHONUTF8 := 1` در `Makefile` گذاشته شد؛ تست AST (`tests/test_utf8_io.py`) تأیید کرد هیچ فایل دیگری در `apps/` و `config/` بدون `encoding` نیست.

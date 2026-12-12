@@ -665,8 +665,8 @@ def run_new(request):
         return resp
     key = p.get("canvas", "auto")
     data: dict = {"topic": topic, "files": [], "refs": []}
-    if solo_mode:
-        data["agent_mode"] = "solo"
+    if p.get("agent_mode") in ("solo", "one_builder", "team"):
+        data["agent_mode"] = p["agent_mode"]  # a form without the field keeps the old meaning: team
     if key in CANVAS_PRESETS:
         w, h = CANVAS_PRESETS[key]
         data.update(canvas={"width": w, "height": h}, canvas_mode="fixed")

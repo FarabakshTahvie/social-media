@@ -40,6 +40,7 @@
 | ۲۸ | زیرساخت: `AgentThread`، پنجره‌ی تصویر، هزینه‌ی cache‌دار | `AgentThread` و `threads.py`، پنجره‌ی لغزان تصویر و یادداشت خودکار، `price_cached_per_m` | [phase-28](phases/phase-28.md) |
 | ۲۹ | Orchestrator با رشته‌ی پایدار | یک گفتگوی واحد `orchestrate`، سازنده‌ی پایدار هر اسلاید، ایجنت تصویر، تایید به‌عنوان وضعیت | [phase-29](phases/phase-29.md) |
 | ۳۰ | رفع `UnicodeEncodeError` و نمایش گزارش‌ها | `encoding="utf-8"` همه‌جا + تست AST، `guards.failure_text` (محل خطا + لاگ بدون کلید)، `safe_snapshot`، گزارش ایجنت‌ها باز و بدون تکرار | [phase-30](phases/phase-30.md) |
+| ۳۱ | حالت سازنده‌ی واحد | `agent_mode="one_builder"`: یک سازنده‌ی پایدار (`builder:deck`) همه‌ی اسلایدها را پشت‌سرهم می‌سازد؛ پیش‌فرض فرم؛ `team` و `solo` بدون تغییر | [phase-31](phases/phase-31.md) |
 | — | معماری ایجنت‌ها | فایل، ویرایش، رندر، جابه‌جایی تصویر | [architecture-agents](architecture-agents.md) |
 
 ## وضعیت کد مرجع

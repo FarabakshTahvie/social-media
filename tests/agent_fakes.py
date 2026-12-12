@@ -89,7 +89,7 @@ class ByAgent:
         return self.scripts[agent](profile, messages, **kw)
 
 
-def make_deck(n: int = 2, logos=(), approval: str = "approved"):
+def make_deck(n: int = 2, logos=(), approval: str = "approved", mode: str = ""):
     """A DONE slides run with a saved plan (n scenes), its workspace and design files."""
     from apps.workflows import runner
     from apps.workflows.contracts import ScenarioPackage
@@ -108,7 +108,7 @@ def make_deck(n: int = 2, logos=(), approval: str = "approved"):
     run = Run.objects.create(
         workflow="slides",
         status=Run.Status.DONE,
-        input={"topic": "x"},
+        input={"topic": "x", **({"agent_mode": mode} if mode else {})},
         output={"scenario": data, "approval": {"status": approval, "feedback": ""}},
     )
     root = runner.workspace_root(run.id)
