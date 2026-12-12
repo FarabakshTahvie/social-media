@@ -173,6 +173,10 @@ def _anything_built(ctx: Ctx) -> bool:
 
 def set_plan(ctx: Ctx, pkg: ScenarioPackage) -> ToolOutput:
     out = solo.set_plan(ctx, pkg)
+    out.text = out.text.replace(
+        "render_slide every existing slide again",
+        "tell the builder of every existing slide to rebuild it with the new design (instruct_builder)",
+    )
     if not _anything_built(ctx):
         set_approval(ctx.run_id, "none")
         out.text += "\nNothing is built yet, so the plan needs the user's approval: call request_approval and stop."

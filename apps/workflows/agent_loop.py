@@ -190,6 +190,9 @@ def run_agent(
     tool_map = {t.name: t for t in tools}
     tool_schemas = [t.schema() for t in tools] or None
     prior = threads.load(ctx.run_id, thread) if thread else list(history or [])
+    if thread and prior and prior[-1].get("role") == "user" and isinstance(prior[-1].get("content"), str):
+        # the previous call died before the model answered: one user message, not two in a row
+        task = prior.pop()["content"] + "\n\n" + task
     messages: list[dict] = [
         {"role": "system", "content": system + (WHY_RULE if tools else "")},
         *prior,

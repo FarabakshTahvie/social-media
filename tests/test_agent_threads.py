@@ -82,3 +82,12 @@ def test_pixels_are_never_stored(ctx, tmp_path):
 def test_history_and_thread_are_exclusive(ctx):
     with pytest.raises(ValueError):
         go(ctx, Script(say("x")), thread="t", history=[{"role": "user", "content": "h"}])
+
+
+def test_a_failed_first_call_does_not_leave_two_user_messages_in_a_row(ctx):
+    with pytest.raises(RuntimeError):
+        go(ctx, Script(RuntimeError("down")), "one", thread="t")
+    ok = Script(say("a"))
+    go(ctx, ok, "two", thread="t")
+    assert [m["role"] for m in ok.seen[0]] == ["system", "user"]
+    assert "one" in ok.seen[0][1]["content"] and "two" in ok.seen[0][1]["content"]

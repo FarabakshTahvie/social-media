@@ -78,8 +78,14 @@ def test_changing_the_plan_asks_again_only_while_nothing_is_built():
     html = runner.workspace_root(run.id) / "slides/main/s1.html"
     html.parent.mkdir(parents=True, exist_ok=True)
     html.write_text(HTML, encoding="utf-8")
-    spec("set_plan").fn(ctx_for(run), pkg)
+    pkg_new_bg = ScenarioPackage(
+        title="t2",
+        scenes=[{"id": "s1", "text": "a"}],
+        design={"palette": {"bg": "#112233"}},
+    )
+    out2 = spec("set_plan").fn(ctx_for(run), pkg_new_bg)
     assert orchestrate.approval(run.id)["status"] == "approved"
+    assert "render_slide" not in out2.text and "instruct_builder" in out2.text
 
 
 def test_the_users_edits_in_the_card_become_a_short_message_and_are_applied():
