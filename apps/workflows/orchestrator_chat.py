@@ -8,18 +8,20 @@ ask_image_agent and blind_qa. A solo project is answered by its Chat agent (apps
 import json
 import re
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from apps.llm.structured import StructuredOutputError
 from apps.workflows import image_finder, runner, skills
 from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec
 from apps.workflows.events import step
 from apps.workflows.models import Asset, FileRevision, Run, RunEvent, RunMessage, Skill, Upload
 from apps.workflows.skill_author import SkillInterview
 from apps.workflows.tools_inputs import INPUT_TOOLS
-from apps.workflows.tools_media import LOOK_TOOL, VIEW_TOOL, ask_vision
+from apps.workflows.tools_media import LOOK_TOOL, VIEW_TOOL, ask_images_for, ask_vision
 from apps.workflows.tools_slides import contact_sheet, slide_status
+from apps.workflows.vision_multi import Item
 from apps.workflows.workspace import WorkspaceError
 
 DECK = "main"
@@ -54,6 +56,13 @@ class LookSlideArgs(_SeveralScenes):
         min_length=1, max_length=8, description="Slides to ask about, at most 8"
     )
     question: str = Field(description="ONE concrete question, asked about every listed slide")
+    mode: Literal["each", "compare"] = Field(
+        "each",
+        description=(
+            "each = one answer per slide (YES/NO/UNCLEAR for a yes/no question); "
+            "compare = needs 2+ slides: what is the same and what differs, with the value in each slide"
+        ),
+    )
 
 
 class FindArgs(SceneArgs):
@@ -225,18 +234,22 @@ def view_slide(ctx: Ctx, a: ViewSlideArgs) -> ToolOutput:
 
 
 def look_slide(ctx: Ctx, a: LookSlideArgs) -> ToolOutput:
-    """ONE vision call about many slides; the answer is saved text, one line per slide."""
+    """ONE vision call about many slides; the answer is saved text, addressed by scene id."""
     scenes = _checked(ctx, a.scenes)
     have, missing = _renders(ctx, scenes)
     if not have:
         return ToolOutput(f"ERROR: no render yet for {', '.join(missing)}")
-    answer = ask_vision(ctx, have, a.question, system=SLIDES_SYSTEM, suffix="look", labels=True)
-    if not answer:
-        return ToolOutput(
-            "ERROR: the vision model returned an empty answer; ask it again more simply"
-        )
     tail = f"\n(no render yet: {', '.join(missing)})" if missing else ""
-    return ToolOutput(answer + tail)
+    if a.mode == "compare" and len(have) < 2:
+        return ToolOutput("ERROR: mode='compare' needs at least 2 slides that have a render" + tail)
+    items = [Item(sid, png) for sid, png in have]
+    try:
+        text = ask_images_for(ctx, items, a.question, mode=a.mode)
+    except StructuredOutputError:
+        return ToolOutput(
+            "ERROR: the vision model gave no usable answer; ask again more simply or with fewer slides"
+        )
+    return ToolOutput(text + tail)
 
 
 def deck_sheet(ctx: Ctx, a: NoArgs) -> ToolOutput:
@@ -475,8 +488,10 @@ CHAT_TOOLS = [
     ),
     ToolSpec(
         "look_slide",
-        "Ask a vision model ONE question about up to 8 slides at once; returns one saved text line "
-        "per slide. The best way to FIND something among slides.",
+        "Ask a vision model ONE question about up to 8 slides at once. mode='each': one line per slide "
+        "(YES/NO/UNCLEAR for a yes/no question), the best way to FIND something among slides. "
+        "mode='compare' (2+ slides): what is the same and what differs between the slides, with the value "
+        "in each. The answer is saved text addressed by scene id.",
         LookSlideArgs,
         look_slide,
     ),

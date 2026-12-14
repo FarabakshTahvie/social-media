@@ -12,6 +12,7 @@ from apps.workflows import tools_media, tools_web
 from apps.workflows.agent_loop import Ctx
 from apps.workflows.models import Asset, Run
 from apps.workflows.workspace import SCOPES, Workspace, WorkspaceError
+from tests.agent_fakes import fake_vision, vision_ids
 
 pytestmark = pytest.mark.django_db
 
@@ -118,16 +119,13 @@ def test_look_and_view(tmp_path):
         size_bytes=1,
         source_url="http://x",
     )
-    seen = {}
-
-    def gen(profile, messages, **kw):
-        seen["profile"], seen["messages"] = profile, messages
-        return ChatResult(text="a blue square")
-
-    ctx.extra["generate"] = gen
+    seen = []
+    ctx.extra["generate"] = fake_vision(seen=seen)
     out = tools_media.look(ctx, tools_media.LookArgs(target="img_1", question="what color?"))
-    assert out.text == "a blue square" and seen["profile"] == "vision"
-    assert seen["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image/jpeg")
+    assert "img_1: NO - detail for img_1" in out.text
+    assert vision_ids(seen[0]["messages"]) == ["img_1"]
+    imgs = [p for p in seen[0]["messages"][1]["content"] if p.get("type") == "image_url"]
+    assert len(imgs) == 1 and imgs[0]["image_url"]["url"].startswith("data:image/jpeg")
     assert tools_media.view_image(ctx, tools_media.ViewArgs(target="img_1")).images == [p]
     with pytest.raises(WorkspaceError):
         tools_media.resolve_image(ctx, "../../etc/passwd")

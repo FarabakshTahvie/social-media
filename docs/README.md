@@ -41,6 +41,7 @@
 | ۲۹ | Orchestrator با رشته‌ی پایدار | یک گفتگوی واحد `orchestrate`، سازنده‌ی پایدار هر اسلاید، ایجنت تصویر، تایید به‌عنوان وضعیت | [phase-29](phases/phase-29.md) |
 | ۳۰ | رفع `UnicodeEncodeError` و نمایش گزارش‌ها | `encoding="utf-8"` همه‌جا + تست AST، `guards.failure_text` (محل خطا + لاگ بدون کلید)، `safe_snapshot`، گزارش ایجنت‌ها باز و بدون تکرار | [phase-30](phases/phase-30.md) |
 | ۳۱ | حالت سازنده‌ی واحد | `agent_mode="one_builder"`: یک سازنده‌ی پایدار (`builder:deck`) همه‌ی اسلایدها را پشت‌سرهم می‌سازد؛ پیش‌فرض فرم؛ `team` و `solo` بدون تغییر | [phase-31](phases/phase-31.md) |
+| ۳۲ | بینایی چندتصویری | `look`/`look_slide` تا ۸ تصویر با یک سوال؛ شناسه روی پیکسل و در متن؛ جواب JSON اعتبارسنجی‌شده برای هر شناسه؛ حالت مقایسه | [phase-32](phases/phase-32-vision-multi.md) |
 | — | معماری ایجنت‌ها | فایل، ویرایش، رندر، جابه‌جایی تصویر | [architecture-agents](architecture-agents.md) |
 
 ## وضعیت کد مرجع

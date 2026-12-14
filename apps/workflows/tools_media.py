@@ -1,10 +1,13 @@
-"""Seeing images: `look` (text answer from a vision model) and `view_image` (pixels, one turn)."""
+"""Seeing images: `look` (text answers from a vision model, many images, addressed by id) and `view_image`."""
 
 from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from apps.llm import router
+from apps.llm.structured import StructuredOutputError
+from apps.workflows import vision_multi
 from apps.workflows.agent_loop import Ctx, ToolOutput, ToolSpec
 from apps.workflows.assets import image_data_url
 from apps.workflows.models import Asset
@@ -12,11 +15,35 @@ from apps.workflows.workspace import WorkspaceError
 
 LOOK_SIDE = 1280  # detail matters: a thin line must survive the downscale
 LOOK_SYSTEM = "Answer about the image briefly and concretely."
+NO_ANSWER = (
+    "ERROR: the vision model gave no usable answer; ask again more simply, with fewer images, "
+    "or use view_image"
+)
 
 
 class LookArgs(BaseModel):
-    target: str = Field(description="asset_id (img_xxxx) or a render path (renders/...png)")
-    question: str = Field(description="What you want to know about the image")
+    """Also accepts the old single-image shape {"target": ...}: old thread histories still use it."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _old_shape(cls, data):
+        if isinstance(data, dict) and "targets" not in data and "target" in data:
+            data = {**{k: v for k, v in data.items() if k != "target"}, "targets": [data["target"]]}
+        return data
+
+    targets: list[str] = Field(
+        min_length=1,
+        max_length=vision_multi.MAX_IMAGES,
+        description="Images to ask about, at most 8: asset_ids (img_xxxx) or paths under renders/ or assets/",
+    )
+    question: str = Field(description="ONE question, asked about every listed image")
+    mode: Literal["each", "compare"] = Field(
+        "each",
+        description=(
+            "each = an answer for EVERY image (YES/NO/UNCLEAR for a yes/no question); "
+            "compare = needs 2+ images: what is the same and what differs, with the value in each"
+        ),
+    )
 
 
 class ViewArgs(BaseModel):
@@ -56,11 +83,12 @@ def ask_vision(
     suffix: str = "look",
     labels: bool | None = None,
 ) -> str:
-    """ONE vision call over one or more images; returns the text answer.
+    """ONE vision call over one or more images; returns the text answer (free text; see ask_images_for).
 
     images: [(name, path)]. With several images (or labels=True) every image is announced by a text
-    part `image: <name>`, so the answer can be tied to the right one. The pixels live only inside
-    this call; the caller keeps the returned TEXT.
+    part `image: <name>`. The pixels live only inside this call; the caller keeps the returned TEXT.
+    Used for the saved visual NOTES (describe_images, view_slide). Questions about several images, where
+    the answer must be tied to each image, go through ask_images_for.
     """
     named = len(images) > 1 if labels is None else labels
     parts: list[dict] = [{"type": "text", "text": question}]
@@ -77,6 +105,25 @@ def ask_vision(
         agent=f"{ctx.agent}:{suffix}",
     )
     return (res.text or "").strip()
+
+
+def ask_images_for(
+    ctx: Ctx,
+    items: list[vision_multi.Item],
+    question: str,
+    *,
+    mode: Literal["each", "compare"] = "each",
+    suffix: str | None = None,
+) -> str:
+    """ONE vision call about 1..8 pictures; each answer is tied to its id (see vision_multi)."""
+    return vision_multi.ask_images(
+        generate_for(ctx),
+        ctx.run_id,
+        f"{ctx.agent}:{suffix or ('compare' if mode == 'compare' else 'look')}",
+        items,
+        question,
+        mode=mode,
+    )
 
 
 IMAGES_SYSTEM = (
@@ -126,12 +173,14 @@ LIST_ASSETS_TOOL = ToolSpec(
 
 
 def look(ctx: Ctx, a: LookArgs):
-    img = resolve_image(ctx, a.target)
-    text = ask_vision(ctx, [(a.target, img)], a.question)
-    return ToolOutput(
-        text
-        or "ERROR: the vision model returned an empty answer; ask it more simply or use view_image"
-    )
+    targets = list(dict.fromkeys(a.targets))  # the same target twice is one picture
+    if a.mode == "compare" and len(targets) < 2:
+        return ToolOutput("ERROR: mode='compare' needs at least 2 different targets")
+    items = [vision_multi.Item(t, resolve_image(ctx, t)) for t in targets]
+    try:
+        return ToolOutput(ask_images_for(ctx, items, a.question, mode=a.mode))
+    except StructuredOutputError:
+        return ToolOutput(NO_ANSWER)
 
 
 def view_image(ctx: Ctx, a: ViewArgs):
@@ -139,7 +188,14 @@ def view_image(ctx: Ctx, a: ViewArgs):
 
 
 LOOK_TOOL = ToolSpec(
-    "look", "Ask a vision model a question about an image. Cheap, text only.", LookArgs, look
+    "look",
+    "Ask a vision model ONE question about 1 to 8 images at once (targets: asset_ids img_xxxx or paths under "
+    "renders/ or assets/). mode='each' (default): an answer for EVERY image, addressed by the exact target "
+    "you passed, with YES/NO/UNCLEAR when the question is yes/no (use it to find which candidates contain "
+    "something). mode='compare' (2+ images): what is the same and what differs, with the value in each image. "
+    "Text only and saved: your memory of what the pictures show.",
+    LookArgs,
+    look,
 )
 VIEW_TOOL = ToolSpec(
     "view_image",

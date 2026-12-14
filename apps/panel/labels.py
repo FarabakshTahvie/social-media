@@ -80,6 +80,7 @@ SUFFIX_FA = {
     "plan": "برنامه‌ریزی",
     "review": "بازبینی",
     "look": "پرسش بصری",
+    "compare": "مقایسه‌ی بصری",
     "notes": "یادداشت بصری",
     "deck": "کل دک",
 }
@@ -103,7 +104,7 @@ TOOL_FA = {
     "fs_edit": "ویرایش فایل",
     "render_slide": "رندر اسلاید",
     "contact_sheet": "نمای کلی اسلایدها",
-    "look": "نگاه به تصویر",
+    "look": "پرسش بصری از تصویرها",
     "view_image": "دیدن تصویر",
     "web_search": "جست‌وجوی وب",
     "read_page": "خواندن صفحه‌ی وب",
@@ -114,7 +115,7 @@ TOOL_FA = {
     "slide_card": "بررسی اسلاید",
     "read_slide": "خواندن کد اسلاید",
     "view_slide": "دیدن اسلایدها",
-    "look_slide": "پرسش از مدل بینایی درباره‌ی اسلایدها",
+    "look_slide": "پرسش یا مقایسه‌ی اسلایدها با مدل بینایی",
     "find_image": "یافتن تصویر",
     "delegate_edit": "سپردن ویرایش به ویرایشگر",
     "list_skills": "فهرست اسکیل‌ها",
@@ -140,7 +141,11 @@ TOOL_FA = {
     "describe_asset": "ثبت توضیح تصویر",
     "list_assets": "فهرست تصویرها",
 }
-HINT_KEYS = ("path", "scene", "id", "query", "url", "goal", "target", "slug")
+HINT_KEYS = ("path", "scene", "scenes", "targets", "id", "query", "url", "goal", "target", "slug")
+
+
+def _hint(value) -> str:
+    return "، ".join(str(x) for x in value) if isinstance(value, (list, tuple)) else str(value)
 
 
 def action_title(tool: str, args: dict, why: str) -> str:
@@ -148,5 +153,5 @@ def action_title(tool: str, args: dict, why: str) -> str:
     if why:
         return why
     base = TOOL_FA.get(tool, tool)
-    hint = next((str(args[k]) for k in HINT_KEYS if args.get(k)), "")
+    hint = next((_hint(args[k]) for k in HINT_KEYS if args.get(k)), "")
     return f"{base}: {hint}"[:140] if hint else base

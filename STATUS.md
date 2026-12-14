@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-13 · **فاز جاری:** ۳۱ (حالت سازنده‌ی واحد: یک سازنده با یک رشته‌ی پایدار برای کل دک) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `339 passed, 1 failed` (فاز ۳۱: ۱۲ تست جدید سبز؛ `test_fetch_image_bytes_wraps_httpx_errors` از قبل قرمز؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK)
+**آخرین به‌روزرسانی:** 2026-12-14 · **فاز جاری:** ۳۲ (بینایی چندتصویری: یک سوال، چند عکس با شناسه روی پیکسل و JSON بسته، حالت مقایسه) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `375 passed, 1 failed` (فاز ۳۲: ۳۶ تست جدید سبز؛ `test_fetch_image_bytes_wraps_httpx_errors` از قبل قرمز؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -39,6 +39,7 @@
 | ۲۹ | Orchestrator با رشته‌ی پایدار | ⚠ تمام ولی مورد باز دارد | `guards.py` (`RunCancelled`/`guarded`/`safe_error`)، `builders.py` (یک رشته‌ی پایدار برای هر اسلاید، موازی با سقف ۴، `NEEDS IMAGE`)، `image_agent.py` (پروفایل `image_agent`، رشته‌ی `image`)، `orchestrate.py` (تایید به‌عنوان وضعیت در `Run.output["approval"]`، `build_slides`/`instruct_builder`/`ask_builder`/`blind_qa`)، گراف `init → (orchestrate \| solo) → END`، حذف `delegate_edit`/`editor`/`ask_user`/`interrupt` و نودهای `plan`/`scenario`/`approval`/`prep_assets`/`dispatch`/`build_slide`/`visual_qa`/`review`/`assemble`، تک‌نفره روی رشته‌ی `chat`، «ادامه» برای failed/cancelled، ۴ فایل تست جدید (`319 passed`) |
 | ۳۰ | رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها | ⚠ تمام ولی مورد باز دارد | `encoding="utf-8"` همه‌جا + `PYTHONUTF8 := 1` و تست AST (`test_utf8_io.py`)، `guards.failure_text` (محل `@ فایل:خط` + لاگ traceback بدون کلید)، `solo.safe_snapshot` برای حفظ پاسخ تمام‌شده و `Run.output`، گزارش ایجنت‌ها (`Note`) باز و کامل با markdown و بیرون از `<details>` + حذف تکرار پیام نهایی در `flow.py`، ۳ فایل تست جدید (`328 passed`) |
 | ۳۱ | حالت سازنده‌ی واحد | ⚠ تمام ولی مورد باز دارد | `Run.agent_mode`/`Run.one_builder`، `orchestrator_prompt` و `BUILDER_DECK_THREAD`، `builders.single`/`DECK_THREAD`/`thread_key(run_id, scene)`/`build_many` ترتیبی و `DECK_CONSISTENCY`، گزینه‌ی پیش‌فرض فرم و نشان «سازنده‌ی واحد» و برچسب `deck` («کل دک»)، ۱۲ تست جدید (`tests/test_one_builder.py`، `339 passed, 1 pre-existing failed`) |
+| ۳۲ | بینایی چندتصویری | ⚠ تمام ولی مورد باز دارد | `vision_multi.py` (برچسب شناسه روی پیکسل، schema بسته با اعتبارسنجی و ترمیم، متن ساخته‌شده توسط کد)، `look` چندهدفه و `look_slide` با `mode=each|compare`، `SKIPPED` برای SVG، برچسب‌های `مقایسه‌ی بصری`، دو فایل تست تازه |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -87,6 +88,10 @@
 - [ ] **روی ماشین خودت (فاز ۳۱ — ویرایش سراسری):** در `one_builder` بنویس «ضخامت خط‌های جداکننده را در همه‌ی اسلایدها نصف کن». Orchestrator باید یک `instruct_builder`، بعد برای هر اسلایدی که سازنده نام برد یک `instruct_builder` بدهد و بقیه را دست نزند.
 - [ ] **روی ماشین خودت (فاز ۳۱ — خطا و ادامه):** وسط ساخت اینترنت را قطع کن. اسلایدهای تمام‌شده باید بمانند، اسلاید قطع‌شده `NOT BUILT` بگیرد و «ادامه بده» همان رشته را ادامه دهد (تسک `RE-BUILD`).
 - [ ] **روی ماشین خودت (فاز ۳۱ — هزینه و زمان):** هزینه (با `price_cached_per_m`)، `cached_tokens` سازنده در آخر ساخت، و زمان کل را در دو حالت ثبت کن.
+- [ ] **روی ماشین خودت (فاز ۳۲ — آدرس‌دهی):** ۴ عکس واقعی با موضوع معلوم بساز (مثلاً یکی درخت، یکی ماشین، یکی ساختمان، یکی درخت). با `look(targets=[...۴ شناسه...], question="کدام عکس‌ها درخت دارند؟")` بپرس. جواب باید دقیقاً دو شناسه‌ی درست را `YES` بدهد و `NO` بقیه. همان سوال را با ترتیب برعکس و ترتیب درهم هم بپرس؛ مجموعه‌ی `YES` باید یکی بماند.
+- [ ] **روی ماشین خودت (فاز ۳۲ — ایجنت تصویر):** یک پروژه با عکس بخواه؛ در روند کار ایجنت تصویر بعد از `search_images` **یک** `look` با چند `asset_id` بزند (نه یک `look` برای هر عکس) و بر اساس `YES:` کاندیدا را انتخاب و با `describe_asset` ثبت کند.
+- [ ] **روی ماشین خودت (فاز ۳۲ — مقایسه):** دو اسلاید بساز که عمداً در ضخامت خط جداکننده فرق دارند (یکی را با `instruct_builder` عوض کن). بنویس «ضخامت خط جداکننده و شعاع کارت‌ها را در اسلاید ۲ و ۵ مقایسه کن». باید یک `look_slide` با `mode="compare"` ببینی و جوابی که برای هر دو اسلاید مقدار مجزا می‌دهد و شناسه‌ها درست‌اند. یک جفت اسلاید کاملاً یکسان هم امتحان کن: خروجی `DIFFERENCES: none seen` (یا فهرست خالی) باشد، نه تفاوت ساختگی.
+- [ ] **روی ماشین خودت (فاز ۳۲ — SVG، خطا و مصرف):** `look` روی یک لوگوی SVG خطای PIL ندهد و `SKIPPED - SVG logo...` / `ERROR: none of the images can be viewed` بدهد. کلید پروفایل `vision` را موقتاً بردار: خطای provider مثل قبل از شمارنده‌ی `FAULT_LIMIT` رد شود. در `/panel/usage/` ایجنت‌های «ارکستراتور · مقایسه‌ی بصری» و «ارکستراتور · پرسش بصری» (و «ایجنت تصویر · پرسش بصری») دیده شوند و توکن ورودی تماس ۲ عکسه و ۸ عکسه اینجا ثبت شود. (همچنین ابهام‌های فاز ۳۲ درباره‌ی ۸ عکس با `gemini-3-5-flash-lite`، fallback با `retries=1`، تفاوت ساختگی در `compare`، خوانایی برچسب روی عکس‌های زیر ۳۰۰px و `font_size=` در Pillow روی ماشین واقعی بررسی و اینجا ثبت شوند.)
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -99,7 +104,16 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار)، فاز ۲۹ (Orchestrator با رشته‌ی پایدار)، فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها) و فاز ۳۱ (حالت سازنده‌ی واحد) پیاده شده‌اند (`339 passed, 1 pre-existing failed`؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK). موارد «روی ماشین خودت» فازهای ۲۴ تا ۳۱ هنوز باز است.
+همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار)، فاز ۲۹ (Orchestrator با رشته‌ی پایدار)، فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها)، فاز ۳۱ (حالت سازنده‌ی واحد) و فاز ۳۲ (بینایی چندتصویری) پیاده شده‌اند (`375 passed, 1 pre-existing failed`؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK). موارد «روی ماشین خودت» فازهای ۲۴ تا ۳۲ هنوز باز است.
+
+یافته‌های فاز ۳۲ (بینایی چندتصویری):
+- ماژول `apps/workflows/vision_multi.py` اضافه شد: مقیاس تصویر بر اساس تعداد (`SIDE_BY_COUNT`: ۲ ← ۱۲۸۰، ۴ ← ۱۰۲۴، ۸ ← ۷۶۸)، نوار تیره‌ی `#111111` بالای عکس با برچسب `#n  <id>` (`stamp` و `bar_label`) بدون پوشاندن پیکسل‌های تصویر، پیام‌های `build_messages` با خط `image k of n - ID: <id>` و بستن مجموعه‌ی شناسه‌ها، `resolve_id` با تلورانس، schemaهای بسته‌ی `each_schema` و `compare_schema` با `retries=1` در `generate_model`، و قالب‌بندی قطعی `format_each` (به‌علاوه‌ی جمع‌بندی خودکار `YES:`/`NO:`/`UNCLEAR:`) و `format_compare` و ردکردن غیرتهاجمی SVG/فایل ناموجود (`SKIPPED`).
+- `apps/workflows/tools_media.py` به‌روزرسانی شد: `LookArgs` چندهدفه (`targets` تا ۸ مورد، `mode="each"|"compare"`, سازگاری ورودی قدیمی `{"target": ...}`), تابع `ask_images_for`، تبدیل `look` به مسیر `vision_multi` (بازگرداندن متن `ERROR:` هنگام `StructuredOutputError`، بدون خطای سیستم)، و توضیح تازه‌ی `LOOK_TOOL`. `ask_vision` و `describe_images` دست‌نخورده ماندند.
+- `apps/workflows/orchestrator_chat.py` به‌روزرسانی شد: `LookSlideArgs` با `mode: Literal["each", "compare"] = "each"`، بازنویسی `look_slide` روی `ask_images_for` (با پیام‌های خطای مناسب برای نبود رندر یا کمتر از ۲ رندر در `compare` و `StructuredOutputError`) و توضیح تازه‌ی `look_slide` در `CHAT_TOOLS`.
+- `apps/workflows/prompts.py` (افزودن راهنمای `mode='compare'` در `ORCHESTRATOR` و `look` چندتصویری در `IMAGE_AGENT`) و `apps/panel/labels.py` (`SUFFIX_FA["compare"] = "مقایسه‌ی بصری"`، برچسب‌های `look` و `look_slide`، پشتیبانی فهرست در `HINT_KEYS`/`_hint` برای `scenes` و `targets`) به‌روز شدند.
+- تست‌ها: `tests/agent_fakes.py` (`vision_ids`، `fake_vision` و شاخه‌ی `:look`/`:compare` در `ByAgent`)، دو فایل تست تازه `tests/test_vision_multi.py` (۲۶ تست واحد و پارامتریک) و `tests/test_look_tools.py` (۱۰ تست DB)، و بازنویسی تست‌های قدیمی `tests/test_vision_tools.py` و `tests/test_web_tools.py` همگی سبز شدند (`375 passed, 1 pre-existing failed`: تنها شکست از قبل `tests/test_image_finder.py::test_fetch_image_bytes_wraps_httpx_errors`). هیچ migration تازه‌ای ساخته نشد.
+- اسناد `CLAUDE.md` (ساختار + قاعده‌ی ۳۸ + جمله‌ی انتهای قاعده‌ی ۲۸)، `docs/README.md` (ردیف ۳۲) و `docs/architecture-agents.md` (بخش ۱۱.۱۱) به‌روز شدند.
+- **موارد باز برای بررسی روی ماشین خودت:** آزمون حساسیت به ترتیب ۴ عکسی، استفاده‌ی تک‌فراخوانی `look` در ایجنت تصویر، مقایسه‌ی اسلایدها با `mode="compare"` و دو اسلاید یکسان، خطای SVG/نبود کلید، گزارش مصرف `/panel/usage/` و ابهام‌های ۵گانه‌ی `phase-32-vision-multi.md`.
 
 یافته‌های فاز ۳۱ (حالت سازنده‌ی واحد):
 - در `apps/workflows/models.py`، propertyهای `Run.agent_mode` (`solo` | `one_builder` | `team`، کلید غایب/ناشناخته = `team`) و `Run.one_builder` اضافه شد (بدون migration).

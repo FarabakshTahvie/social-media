@@ -1,5 +1,6 @@
 import itertools
 import json
+import re
 
 from PIL import Image
 
@@ -84,6 +85,8 @@ class ByAgent:
     def __call__(self, profile, messages, **kw):
         agent = kw.get("agent", "")
         self.calls.append((profile, agent))
+        if profile == "vision" and agent.endswith((":look", ":compare")):
+            return fake_vision()(profile, messages, **kw)
         if profile == "vision":
             return say(self.vision)
         return self.scripts[agent](profile, messages, **kw)
@@ -145,3 +148,72 @@ def make_asset(
         found_by=found_by,
         meta={"luminance": 0.4, "lum_top": 0.4, "lum_bottom": 0.4},
     )
+
+
+ID_LINE = re.compile(r"^image \d+ of \d+ - ID: (.+)$")
+
+
+def vision_ids(messages: list[dict]) -> list[str]:
+    """The ids a multi-image vision request announced, in order (what a model reads before each picture)."""
+    out: list[str] = []
+    for m in messages:
+        if m["role"] == "user" and isinstance(m["content"], list):
+            for p in m["content"]:
+                if p.get("type") == "text":
+                    hit = ID_LINE.match(p["text"])
+                    if hit:
+                        out.append(hit.group(1))
+    return out
+
+
+def fake_vision(yes=(), raw=None, seen=None):
+    """A `generate` for the vision profile that answers the multi-image schemas.
+
+    yes  - ids that get verdict "yes" in `each` mode (everything else "no")
+    raw  - raw replies to return first, one per call (to test repair and failure)
+    seen - a list that receives {"messages": ..., **kw} of every call
+    """
+    script = list(raw or [])
+
+    def generate(profile, messages, **kw):
+        assert profile == "vision"
+        if seen is not None:
+            seen.append({"messages": messages, **kw})
+        if script:
+            text = script.pop(0)
+        else:
+            ids = vision_ids(messages)
+            ask = next(
+                m["content"]
+                for m in messages
+                if isinstance(m["content"], str) and "JSON Schema" in m["content"]
+            )
+            if '"differences"' in ask:
+                text = json.dumps(
+                    {
+                        "same": ["canvas size"],
+                        "differences": [
+                            {
+                                "aspect": "divider line",
+                                "values": [{"id": i, "value": f"line of {i}"} for i in ids],
+                            }
+                        ],
+                        "summary": "they differ",
+                    }
+                )
+            else:
+                text = json.dumps(
+                    {
+                        "answers": [
+                            {
+                                "id": i,
+                                "verdict": "yes" if i in yes else "no",
+                                "detail": f"detail for {i}",
+                            }
+                            for i in ids
+                        ]
+                    }
+                )
+        return ChatResult(text=text, usage=Usage(10, 5), finish_reason="stop")
+
+    return generate
