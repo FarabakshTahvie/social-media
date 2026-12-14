@@ -1,8 +1,8 @@
-import io
 import json
 import mimetypes
 import re
 import shutil
+import tempfile
 import uuid
 import zipfile
 from pathlib import Path
@@ -674,8 +674,9 @@ def run_new(request):
         data["canvas_mode"] = "auto"
     for u in ups:
         item = {"upload": str(u.pk), "name": u.original_name}
-        if u.kind in (Upload.Kind.IMAGE, Upload.Kind.LOGO):
-            data["refs"].append({**item, "role": "logo" if u.kind == Upload.Kind.LOGO else "photo"})
+        if u.kind in (Upload.Kind.IMAGE, Upload.Kind.LOGO, Upload.Kind.VIDEO):
+            role = {"logo": "logo", "video": "video"}.get(u.kind, "photo")
+            data["refs"].append({**item, "role": role})
         else:
             data["files"].append({**item, "kind": u.kind})
     snap = skill_runtime.snapshot(
@@ -976,7 +977,7 @@ def run_download(request, pk):
         stem = "slides"
     if not files:
         raise Http404
-    buf = io.BytesIO()
+    buf = tempfile.SpooledTemporaryFile(max_size=50 * 1024 * 1024)
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
         for arc, path in files:
             z.write(path, arcname=arc)
@@ -1122,7 +1123,7 @@ def run_chat(request, pk):
     root, attachments = runner.workspace_root(run.id), []
     try:
         for u in ups:
-            if u.kind in (Upload.Kind.IMAGE, Upload.Kind.LOGO):
+            if u.kind in (Upload.Kind.IMAGE, Upload.Kind.LOGO, Upload.Kind.VIDEO):
                 attachments.append(
                     workflow_assets.register_upload(
                         run.id, root, u, caption=u.original_name

@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-14 · **فاز جاری:** ۳۲ (بینایی چندتصویری: یک سوال، چند عکس با شناسه روی پیکسل و JSON بسته، حالت مقایسه) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `375 passed, 1 failed` (فاز ۳۲: ۳۶ تست جدید سبز؛ `test_fetch_image_bytes_wraps_httpx_errors` از قبل قرمز؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK)
+**آخرین به‌روزرسانی:** 2026-12-14 · **فاز جاری:** ۳۳ (مقاله‌نویس با رشته‌ی پایدار، ویدیو به‌عنوان اتچمنت، پیش‌نمای مقاله در پنل، اندپوینت HTTP رونویسی) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `382 passed` (فاز ۳۳: ۶ تست جدید سبز و به‌روزرسانی `test_one_builder.py`؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -40,6 +40,7 @@
 | ۳۰ | رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها | ⚠ تمام ولی مورد باز دارد | `encoding="utf-8"` همه‌جا + `PYTHONUTF8 := 1` و تست AST (`test_utf8_io.py`)، `guards.failure_text` (محل `@ فایل:خط` + لاگ traceback بدون کلید)، `solo.safe_snapshot` برای حفظ پاسخ تمام‌شده و `Run.output`، گزارش ایجنت‌ها (`Note`) باز و کامل با markdown و بیرون از `<details>` + حذف تکرار پیام نهایی در `flow.py`، ۳ فایل تست جدید (`328 passed`) |
 | ۳۱ | حالت سازنده‌ی واحد | ⚠ تمام ولی مورد باز دارد | `Run.agent_mode`/`Run.one_builder`، `orchestrator_prompt` و `BUILDER_DECK_THREAD`، `builders.single`/`DECK_THREAD`/`thread_key(run_id, scene)`/`build_many` ترتیبی و `DECK_CONSISTENCY`، گزینه‌ی پیش‌فرض فرم و نشان «سازنده‌ی واحد» و برچسب `deck` («کل دک»)، ۱۲ تست جدید (`tests/test_one_builder.py`، `339 passed, 1 pre-existing failed`) |
 | ۳۲ | بینایی چندتصویری | ⚠ تمام ولی مورد باز دارد | `vision_multi.py` (برچسب شناسه روی پیکسل، schema بسته با اعتبارسنجی و ترمیم، متن ساخته‌شده توسط کد)، `look` چندهدفه و `look_slide` با `mode=each|compare`، `SKIPPED` برای SVG، برچسب‌های `مقایسه‌ی بصری`، دو فایل تست تازه |
+| ۳۳ | مقاله‌نویس، ویدیو و رونویسی HTTP | ⚠ تمام ولی مورد باز دارد | `articles.py` و `writer.py` (رشته‌های پایدار `writer`، `writer-search`، `writer-image`، پروفایل `writer`، `with_article_lint`، `ask_writer`/`read_article`)، `Upload.Kind.VIDEO` با stream و `vid_<sha8>` + HTTP Range در `media` + `SpooledTemporaryFile`، گروه «مقاله» و رندر DOMPurify/marked در پنل، اندپوینت `POST /api/transcribe/` با `TRANSCRIBE_API_TOKEN` و migration `0009_alter_upload_kind`، ۶ تست تازه سبز (`382 passed`) |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -92,6 +93,12 @@
 - [ ] **روی ماشین خودت (فاز ۳۲ — ایجنت تصویر):** یک پروژه با عکس بخواه؛ در روند کار ایجنت تصویر بعد از `search_images` **یک** `look` با چند `asset_id` بزند (نه یک `look` برای هر عکس) و بر اساس `YES:` کاندیدا را انتخاب و با `describe_asset` ثبت کند.
 - [ ] **روی ماشین خودت (فاز ۳۲ — مقایسه):** دو اسلاید بساز که عمداً در ضخامت خط جداکننده فرق دارند (یکی را با `instruct_builder` عوض کن). بنویس «ضخامت خط جداکننده و شعاع کارت‌ها را در اسلاید ۲ و ۵ مقایسه کن». باید یک `look_slide` با `mode="compare"` ببینی و جوابی که برای هر دو اسلاید مقدار مجزا می‌دهد و شناسه‌ها درست‌اند. یک جفت اسلاید کاملاً یکسان هم امتحان کن: خروجی `DIFFERENCES: none seen` (یا فهرست خالی) باشد، نه تفاوت ساختگی.
 - [ ] **روی ماشین خودت (فاز ۳۲ — SVG، خطا و مصرف):** `look` روی یک لوگوی SVG خطای PIL ندهد و `SKIPPED - SVG logo...` / `ERROR: none of the images can be viewed` بدهد. کلید پروفایل `vision` را موقتاً بردار: خطای provider مثل قبل از شمارنده‌ی `FAULT_LIMIT` رد شود. در `/panel/usage/` ایجنت‌های «ارکستراتور · مقایسه‌ی بصری» و «ارکستراتور · پرسش بصری» (و «ایجنت تصویر · پرسش بصری») دیده شوند و توکن ورودی تماس ۲ عکسه و ۸ عکسه اینجا ثبت شود. (همچنین ابهام‌های فاز ۳۲ درباره‌ی ۸ عکس با `gemini-3-5-flash-lite`، fallback با `retries=1`، تفاوت ساختگی در `compare`، خوانایی برچسب روی عکس‌های زیر ۳۰۰px و `font_size=` در Pillow روی ماشین واقعی بررسی و اینجا ثبت شوند.)
+- [ ] **روی ماشین خودت (فاز ۳۳ — پروفایل):** بعد از `migrate` و `seed_models`، پروفایل «مقاله‌نویس» در `/panel/models/` هست و کلید آماده دارد. نقش‌های `writer*` در ماتریس اسکیل‌ها هستند.
+- [ ] **روی ماشین خودت (فاز ۳۳ — نوشتن):** پروژه‌ی تازه، موضوع «یک مقاله درباره‌ی … بنویس» به‌همراه یک PDF، یک عکس و یک mp4. Orchestrator بدون `set_plan` و بدون کارت تایید `ask_writer` بزند. در روند کار lane «مقاله‌نویس» با `read_document`، `look`، `ask_researcher` و `ask_image_agent` دیده شود و lane جدا برای «پژوهشگر مقاله‌نویس» و «ایجنت تصویر مقاله‌نویس».
+- [ ] **روی ماشین خودت (فاز ۳۳ — پیش‌نمایش):** در درخت چپ، زیر «اسلایدها»، گروه «مقاله» با عنوان، چکیده و کاور باشد. کلیک: مقاله‌ی تمیز با figure، عکس و ویدیوی قابل پخش و جلو/عقب‌شدنی. در تم روشن و تیره، عرض ۳۶۰px، و مقاله‌ی انگلیسی (`dir=auto`) درست است.
+- [ ] **روی ماشین خودت (فاز ۳۳ — گزارش و اصلاح):** در پاسخ Orchestrator کد مقاله بیاید. بنویس «پاراگراف سوم کوتاه‌تر شود»: Orchestrator همان جمله را با `ask_writer` بدهد (بدون دستور فنی)، مقاله‌نویس با `fs_edit` ویرایش کند و فایل را خود Orchestrator ننویسد.
+- [ ] **روی ماشین خودت (فاز ۳۳ — اسلاید در مقاله):** دک بساز و بنویس «عکس اسلاید ۲ را در مقاله بگذار». `slides=["s2"]` برود و مقاله `../renders/main/s2.png` را figure کند.
+- [ ] **روی ماشین خودت (فاز ۳۳ — رونویسی):** با `curl` به `POST /api/transcribe/`: بدون توکن ۴۰۱؛ با توکن درست متن و سگمنت‌ها؛ فایل `.txt` ۴۰۰؛ پوشه‌ی `media/transcribe-tmp/` بعدش خالی است. از یک پروژه‌ی دیگر روی همان سرور هم امتحان شود. (ابهام‌های فاز ۳۳ درباره‌ی سالم‌ماندن `<video controls>`/`<figure>` در DOMPurify، پذیرش schema ابزار `ask_writer` با `SceneId` دارای `pattern`، اصلاح فایل پس از `LINT` و کفایت `MAX_STEPS=40` نیز روی ماشین واقعی بررسی و اینجا ثبت شوند.)
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -104,7 +111,18 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار)، فاز ۲۹ (Orchestrator با رشته‌ی پایدار)، فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها)، فاز ۳۱ (حالت سازنده‌ی واحد) و فاز ۳۲ (بینایی چندتصویری) پیاده شده‌اند (`375 passed, 1 pre-existing failed`؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK). موارد «روی ماشین خودت» فازهای ۲۴ تا ۳۲ هنوز باز است.
+همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار)، فاز ۲۹ (Orchestrator با رشته‌ی پایدار)، فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها)، فاز ۳۱ (حالت سازنده‌ی واحد)، فاز ۳۲ (بینایی چندتصویری) و فاز ۳۳ (مقاله‌نویس، ویدیو به‌عنوان اتچمنت و اندپوینت رونویسی) پیاده شده‌اند (`382 passed`؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK). موارد «روی ماشین خودت» فازهای ۲۴ تا ۳۳ هنوز باز است.
+
+یافته‌های فاز ۳۳ (مقاله‌نویس، ویدیو و رونویسی HTTP):
+- تنظیمات `TRANSCRIBE_API_TOKEN` در `config/settings.py` و `.env.example` افزوده شد (خالی = ۴۰۴ برای اندپوینت).
+- پشتیبانی ویدیو (`Upload.Kind.VIDEO` با `mp4`/`webm`/`mov` تا ۳۰۰MB و streaming با `f.chunks()` و `os.link` در `assets.py` با شناسه‌ی `vid_<sha8>`) و یک migration تازه (`apps/workflows/migrations/0009_alter_upload_kind.py`) اضافه شد. همچنین `run_download` به `SpooledTemporaryFile` منتقل شد تا فایل‌های ویدیویی در RAM نمانند و `media` در `api_runs.py` از HTTP `Range` (`206 Partial Content`) پشتیبانی می‌کند.
+- نقش‌های اسکیل `writer`، `writer_search` و `writer_image`، اسکوپ `writer` (و خواندن `article/` برای `orchestrator`)، پروفایل `writer` در `seed.py` و `setup.py`، و برچسب‌های فارسی در `labels.py` افزوده شدند.
+- ماژول‌های `apps/workflows/articles.py` (lint، متادیتا، بلوک گزارش تا ۳۰ هزار نویسه) و `apps/workflows/writer.py` (`run_writer` با رشته‌ی پایدار `writer` و ساب‌ایجنت‌های `writer-search` و `writer-image`، فهرست کامل اتچمنت‌ها و `with_article_lint`) اضافه و به ابزارهای `ask_writer` و `read_article` در `orchestrate.py` و پرامپت `ARTICLE_RULES` متصل شدند.
+- در پنل: گروه «مقاله» در درخت فایل زیر اسلایدها (`tree.py`، `_tree.html`، `_preview.html`، `panel.css` و `ARTICLE_OPTS`/`localizeMedia` در `panel.js`) و چیپ/آپلود ویدیو (`_upload_chip.html`، `_composer.html`، `chat.py`) افزوده شدند.
+- اندپوینت `POST /api/transcribe/` در `apps/workflows/views.py` و `config/urls.py` با اعتبارسنجی Bearer (`hmac.compare_digest`) و پاک‌سازی قطعی فایل موقت پیاده شد.
+- تست‌ها: `tests/test_article.py` (۳ تست)، `tests/test_transcribe_api.py` (۳ تست) اضافه شدند و `tests/test_one_builder.py::test_the_orchestrator_prompt_changes_only_where_the_builders_differ` با `ORCHESTRATOR + ARTICLE_RULES` به‌روزرسانی شد؛ کل مجموعه تست‌ها با `382 passed` سبز است.
+- اسناد `CLAUDE.md`، `STATUS.md`، `docs/README.md` و `docs/architecture-agents.md` به‌روز شدند.
+- **موارد باز برای بررسی روی ماشین خودت:** تایید پروفایل «مقاله‌نویس» و ماتریس اسکیل‌ها، جریان کامل نوشتن/ویرایش/اسلاید در مقاله، رندر مرورگری `<video controls>` و `<figure>` زیر DOMPurify و جلو/عقب‌زدن ویدیو با Range، و تست `curl` اندپوینت `/api/transcribe/` (همراه با ۴ ابهام انتهای `phase-33.md`).
 
 یافته‌های فاز ۳۲ (بینایی چندتصویری):
 - ماژول `apps/workflows/vision_multi.py` اضافه شد: مقیاس تصویر بر اساس تعداد (`SIDE_BY_COUNT`: ۲ ← ۱۲۸۰، ۴ ← ۱۰۲۴، ۸ ← ۷۶۸)، نوار تیره‌ی `#111111` بالای عکس با برچسب `#n  <id>` (`stamp` و `bar_label`) بدون پوشاندن پیکسل‌های تصویر، پیام‌های `build_messages` با خط `image k of n - ID: <id>` و بستن مجموعه‌ی شناسه‌ها، `resolve_id` با تلورانس، schemaهای بسته‌ی `each_schema` و `compare_schema` با `retries=1` در `generate_model`، و قالب‌بندی قطعی `format_each` (به‌علاوه‌ی جمع‌بندی خودکار `YES:`/`NO:`/`UNCLEAR:`) و `format_compare` و ردکردن غیرتهاجمی SVG/فایل ناموجود (`SKIPPED`).

@@ -12,6 +12,7 @@ PROFILE_LABELS = {
     "web_cleaner": ("فیلتر صفحه‌های وب", "ارزان و سریع؛ خلاصه‌ی مرتبط از صفحه"),
     "search_agent": ("پژوهشگر", "جستجو، خواندن صفحه‌ها و ساخت خلاصه‌ی پژوهش"),
     "orchestrator": ("Orchestrator", "برنامه‌ریزی، گفتگو و هماهنگی همه‌ی ایجنت‌ها؛ مدل قوی"),
+    "writer": ("مقاله‌نویس", "نوشتن و ویرایش مقاله‌ی Markdown؛ مدل قوی با ابزار و vision"),
     "chat_agent": ("ایجنت Chat (تک‌نفره)", "یک ایجنت همه‌ی کار را می‌کند؛ مدل قوی با ابزار و vision"),
     "builder": ("سازنده و ویرایشگر اسلاید", "کد HTML و رفع خطای رندر؛ بیشترین مصرف توکن"),
     "image_agent": (
@@ -24,6 +25,7 @@ PROFILE_LABELS = {
 }
 PROFILE_ORDER = [
     "orchestrator",
+    "writer",
     "chat_agent",
     "builder",
     "image_agent",
@@ -38,6 +40,9 @@ PROFILE_ORDER = [
 
 AGENT_LABELS = {
     "orchestrator": "ارکستراتور",
+    "writer": "مقاله‌نویس",
+    "writer-search": "پژوهشگر مقاله‌نویس",
+    "writer-image": "ایجنت تصویر مقاله‌نویس",
     "chat": "ایجنت Chat",
     "builder": "سازنده",
     "editor": "ویرایشگر",
@@ -132,6 +137,9 @@ TOOL_FA = {
     "set_plan": "ثبت سناریو و طراحی",
     "request_approval": "درخواست تایید سناریو",
     "ask_image_agent": "درخواست از ایجنت تصویر",
+    "ask_writer": "درخواست از مقاله‌نویس",
+    "ask_researcher": "درخواست از پژوهشگر",
+    "read_article": "خواندن مقاله",
     "build_slides": "ساخت اسلایدها",
     "instruct_builder": "دستور به سازنده",
     "ask_builder": "پرسش از سازنده",
@@ -141,7 +149,19 @@ TOOL_FA = {
     "describe_asset": "ثبت توضیح تصویر",
     "list_assets": "فهرست تصویرها",
 }
-HINT_KEYS = ("path", "scene", "scenes", "targets", "id", "query", "url", "goal", "target", "slug")
+HINT_KEYS = (
+    "path",
+    "scene",
+    "scenes",
+    "targets",
+    "id",
+    "query",
+    "url",
+    "goal",
+    "target",
+    "slug",
+    "request",
+)
 
 
 def _hint(value) -> str:

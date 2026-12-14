@@ -84,11 +84,13 @@ class ResearchArgs(BaseModel):
     )
 
 
-def run_research(run_id, goal: str) -> str:
-    bundle = skill_runtime.for_run(run_id, "research")
+def run_research(
+    run_id, goal: str, *, agent: str = "research", thread: str = "", role: str = "research"
+) -> str:
+    bundle = skill_runtime.for_run(run_id, role)
     ctx = Ctx(
         run_id,
-        "research",
+        agent,
         Workspace(
             runner.workspace_root(run_id), SCOPES["research"], settings.WORKSPACE_MAX_TEXT_BYTES
         ),
@@ -100,6 +102,7 @@ def run_research(run_id, goal: str) -> str:
         system=prompts.RESEARCH + bundle.system,
         task=f"Goal: {goal}",
         tools=[*WEB_TOOLS, *FS_TOOLS[:2], *bundle.tools],
+        thread=thread,
         max_steps=12,
     )
     return res.text

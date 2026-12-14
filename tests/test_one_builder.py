@@ -145,7 +145,7 @@ def test_an_instruction_continues_the_deck_conversation_and_a_template_slide_has
 
 def test_the_orchestrator_prompt_changes_only_where_the_builders_differ():
     team, one = prompts.orchestrator_prompt(False), prompts.orchestrator_prompt(True)
-    assert team == prompts.ORCHESTRATOR
+    assert team == prompts.ORCHESTRATOR + prompts.ARTICLE_RULES
     for old in (
         prompts.TEAM_LINE,
         prompts.STEP5_LINE,

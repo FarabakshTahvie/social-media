@@ -110,7 +110,7 @@ class Asset(models.Model):
             "path": self.path,
             "width": self.width,
             "height": self.height,
-            "aspect": round(self.width / self.height, 3),
+            "aspect": round(self.width / self.height, 3) if self.height else 0,
             "caption": self.caption,
             "alt": self.alt,
             "page_url": self.page_url,
@@ -137,6 +137,7 @@ class Upload(models.Model):
         LOGO = "logo"  # sanitized SVG
         AUDIO = "audio"
         DOCUMENT = "document"
+        VIDEO = "video"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     kind = models.CharField(max_length=10, choices=Kind.choices)

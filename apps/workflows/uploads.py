@@ -29,7 +29,9 @@ def run_upload_ids(run) -> list[str]:
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 DOC_EXT = {".txt", ".md", ".pdf", ".docx"}
+VIDEO_EXT = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
 MAX_IMAGE, MAX_SVG, MAX_DOC = 15 * 1024 * 1024, 5 * 1024 * 1024, 10 * 1024 * 1024
+MAX_VIDEO = 300 * 1024 * 1024
 
 
 class UploadError(Exception):
@@ -59,9 +61,51 @@ def check_document(ext: str, raw: bytes) -> bytes:
     return decode_text(raw).encode("utf-8")  # txt/md همیشه UTF-8 ذخیره می‌شود
 
 
+def _video_head_ok(ext: str, head: bytes) -> bool:
+    if ext == ".webm":
+        return head.startswith(b"\x1a\x45\xdf\xa3")
+    return head[4:8] in (b"ftyp", b"moov", b"mdat", b"free", b"wide", b"skip")
+
+
+def _store_video(f, name: str, ext: str) -> Upload:
+    """Videos are streamed to disk (never read whole into memory) and only sniffed, not decoded."""
+    uid = uuid.uuid4()
+    rel = f"uploads/{timezone.now():%Y%m}/{uid}{ext}"
+    target = Path(settings.MEDIA_ROOT) / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    digest, size, first = hashlib.sha256(), 0, True
+    try:
+        with open(target, "wb") as out:
+            for chunk in f.chunks():
+                if first and not _video_head_ok(ext, chunk[:16]):
+                    raise UploadError("فایل ویدیو معتبر نیست")
+                first = False
+                size += len(chunk)
+                if size > MAX_VIDEO:
+                    raise UploadError("ویدیو بزرگ‌تر از ۳۰۰ مگابایت است")
+                digest.update(chunk)
+                out.write(chunk)
+        if not size:
+            raise UploadError("فایل ویدیو خالی است")
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    return Upload.objects.create(
+        id=uid,
+        kind=Upload.Kind.VIDEO,
+        original_name=name,
+        path=rel,
+        size_bytes=size,
+        sha256=digest.hexdigest(),
+        mime=VIDEO_EXT[ext],
+    )
+
+
 def store_upload(f) -> Upload:
     name = Path(f.name).name[:120] or "file"
     ext = Path(name).suffix.lower()
+    if ext in VIDEO_EXT:
+        return _store_video(f, name, ext)
     raw = f.read()
     w = h = None
     if ext in FORMATS:
@@ -89,7 +133,7 @@ def store_upload(f) -> Upload:
         kind, data, out_ext = "document", check_document(ext, raw), ext
     else:
         raise UploadError(
-            f"پسوند {ext or '؟'} پشتیبانی نمی‌شود (تصویر، SVG، صوت یا سند txt/md/pdf/docx)"
+            f"پسوند {ext or '؟'} پشتیبانی نمی‌شود (تصویر، SVG، صوت، ویدیو یا سند txt/md/pdf/docx)"
         )
     uid = uuid.uuid4()
     rel = f"uploads/{timezone.now():%Y%m}/{uid}{out_ext}"

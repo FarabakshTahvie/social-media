@@ -42,7 +42,15 @@
 | ۳۰ | رفع `UnicodeEncodeError` و نمایش گزارش‌ها | `encoding="utf-8"` همه‌جا + تست AST، `guards.failure_text` (محل خطا + لاگ بدون کلید)، `safe_snapshot`، گزارش ایجنت‌ها باز و بدون تکرار | [phase-30](phases/phase-30.md) |
 | ۳۱ | حالت سازنده‌ی واحد | `agent_mode="one_builder"`: یک سازنده‌ی پایدار (`builder:deck`) همه‌ی اسلایدها را پشت‌سرهم می‌سازد؛ پیش‌فرض فرم؛ `team` و `solo` بدون تغییر | [phase-31](phases/phase-31.md) |
 | ۳۲ | بینایی چندتصویری | `look`/`look_slide` تا ۸ تصویر با یک سوال؛ شناسه روی پیکسل و در متن؛ جواب JSON اعتبارسنجی‌شده برای هر شناسه؛ حالت مقایسه | [phase-32](phases/phase-32-vision-multi.md) |
+| ۳۳ | مقاله‌نویس و اندپوینت رونویسی | ایجنت پایدار مقاله‌نویس با پژوهشگر و ایجنت تصویر خودش، ویدیو به‌عنوان اتچمنت، پیش‌نمای مقاله در درخت فایل، `POST /api/transcribe/` با توکن | [phase-33](phases/phase-33-article-writer.md) |
 | — | معماری ایجنت‌ها | فایل، ویرایش، رندر، جابه‌جایی تصویر | [architecture-agents](architecture-agents.md) |
+
+نحوه‌ی استفاده از اندپوینت رونویسی از پروژه‌ی دیگر روی همین سرور (`TRANSCRIBE_API_TOKEN` در `.env`، تماس هم‌زمان با `timeout` بلند):
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/transcribe/ \
+  -H "Authorization: Bearer $TRANSCRIBE_API_TOKEN" -F file=@a.mp3 -F language=fa
+```
 
 ## وضعیت کد مرجع
 کد داخل فازهای ۰ تا ۸ از یک پیاده‌سازی مرجع آمده که **124 تست رفتاری (از جمله یک تست e2e روی کل گراف اسلاید)** دارد (روی SQLite). تست نشده‌اند چون محیط آزمایش نداشت: اتصال واقعی Postgres و PostgresSaver، تماس واقعی با APIها (Gemini/DeepSeek/Claude/Tavily/Firecrawl)، و رندر Chromium. این‌ها در معیار پذیرش هر فاز با برچسب «روی ماشین خودت» آمده‌اند.

@@ -51,6 +51,8 @@ class ViewArgs(BaseModel):
 
 
 def resolve_image(ctx: Ctx, target: str):
+    if target.startswith("vid_"):
+        raise WorkspaceError("videos cannot be viewed; they are only embedded in articles")
     if target.startswith("img_"):
         asset = Asset.objects.filter(run_id=ctx.run_id, asset_id=target).first()
         if not asset:
@@ -147,12 +149,18 @@ def describe_images(ctx: Ctx, paths: list[Path], hint: str = "") -> str:
 def asset_line(a: Asset) -> str:
     m = a.meta or {}
     who = "user" if a.found_by == "user" else (a.found_by or "found")
+    if a.mime.startswith("video/"):
+        return (
+            f"{a.asset_id} [{who}] VIDEO {a.mime} {a.size_bytes // 1024} KB "
+            f"name={(a.caption or '')[:60]!r} path={a.path}"
+        )
     line = (
         f"{a.asset_id} [{who}] {a.width}x{a.height} aspect={round(a.width / (a.height or 1), 2)} "
         f"lum={m.get('luminance')} top={m.get('lum_top')} bottom={m.get('lum_bottom')} "
         f"caption={(a.caption or '')[:60]!r}"
     )
-    return line + (f" note={a.alt!r}" if a.alt else "")
+    line += f" note={a.alt!r}" if a.alt else ""
+    return f"{line} path={a.path}"
 
 
 class NoArgs(BaseModel):

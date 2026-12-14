@@ -5,6 +5,8 @@
     <span class="raised flex size-10 flex-none items-center justify-center rounded-[6px] border border-base-300">{% icon "file-audio" "size-5 text-2" %}</span>
   {% elif u.kind == "document" %}
     <span class="raised flex size-10 flex-none items-center justify-center rounded-[6px] border border-base-300">{% icon "file-text" "size-5 text-2" %}</span>
+  {% elif u.kind == "video" %}
+    <span class="raised flex size-10 flex-none items-center justify-center rounded-[6px] border border-base-300">{% icon "film" "size-5 text-2" %}</span>
   {% else %}
     <img src="{% url 'panel-upload-file' u.pk %}" alt="{{ u.original_name }}" class="size-10 flex-none rounded-[6px] border border-base-300 object-cover bg-white">
   {% endif %}

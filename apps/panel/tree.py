@@ -5,7 +5,7 @@ import re
 from django.conf import settings
 from django.urls import reverse
 
-from apps.workflows import runner, uploads
+from apps.workflows import articles, runner, uploads
 from apps.workflows.agent_loop import Ctx
 from apps.workflows.models import Asset, FileRevision, Run, RunEvent, Upload
 from apps.workflows.orchestrator_chat import scene_state
@@ -42,11 +42,12 @@ def slide_ids(run: Run) -> list[str]:
 
 
 def _asset_item(run: Run, a: Asset) -> dict:
+    video = a.mime.startswith("video/")
     return {
         "ref": f"asset:{a.asset_id}",
         "label": (a.caption or a.asset_id)[:40],
-        "icon": "image",
-        "thumb": media_url(run, a.path),
+        "icon": "film" if video else "image",
+        "thumb": "" if video else media_url(run, a.path),
         "status": "",
     }
 
@@ -94,6 +95,25 @@ def build_tree(run: Run) -> dict:
                 "thumb": f"{media_url(run, f'renders/main/{sid}.png')}?v={png.stat().st_mtime_ns}"
                 if png.exists()
                 else "",
+            }
+        )
+
+    article_items = []
+    adir = root / articles.DIR
+    for p in sorted(adir.glob("*.md")) if adir.exists() else []:
+        m = articles.meta(root, p.relative_to(root).as_posix())
+        cover = root / m["cover"] if m["cover"] else None
+        article_items.append(
+            {
+                "ref": f"file:{m['path']}",
+                "label": m["title"],
+                "excerpt": m["excerpt"],
+                "words": m["words"],
+                "thumb": f"{media_url(run, m['cover'])}?v={cover.stat().st_mtime_ns}"
+                if cover
+                else "",
+                "icon": "file-text",
+                "status": "",
             }
         )
 
@@ -145,6 +165,14 @@ def build_tree(run: Run) -> dict:
             "items": slides,
         },
         {
+            "key": "article",
+            "label": "مقاله",
+            "icon": "newspaper",
+            "grid": False,
+            "open": True,
+            "items": article_items,
+        },
+        {
             "key": "found",
             "label": "یافته‌های ایجنت‌ها",
             "icon": "images",
@@ -172,7 +200,8 @@ def build_tree(run: Run) -> dict:
     return {
         "groups": [g for g in groups if g["items"]],
         "has_media": bool(
-            found or any(u.kind in ("audio", "document", "image", "logo") for u in ups.values())
+            found
+            or any(u.kind in ("audio", "document", "image", "logo", "video") for u in ups.values())
         ),
         "has_slides": n_png > 0,
     }
@@ -195,6 +224,13 @@ def preview_ctx(run: Run, ref: str) -> dict:
         if not a:
             raise PreviewError("asset")
         url = media_url(run, a.path)
+        if a.mime.startswith("video/"):
+            return {
+                "title": a.caption or a.asset_id,
+                "video": url,
+                "download": url,
+                "meta": [("نوع", a.mime)],
+            }
         return {
             "title": a.caption or a.asset_id,
             "image": url,
@@ -240,6 +276,8 @@ def preview_ctx(run: Run, ref: str) -> dict:
                 : settings.WORKSPACE_MAX_TEXT_BYTES
             ]
             out["markdown"] = ext == ".md"
+            if out["markdown"] and rel.startswith(articles.DIR + "/"):
+                out["article"], out["base"] = True, media_url(run, articles.DIR + "/")
         else:
             raise PreviewError("type")
         m = SLIDE.match(rel)

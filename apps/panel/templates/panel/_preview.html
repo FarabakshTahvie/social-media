@@ -35,10 +35,13 @@
       </div>
       {% elif image %}
       <img src="{{ image }}" alt="{{ title }}" class="mx-auto max-h-[70vh] rounded border border-base-300 bg-white">
+      {% elif video %}
+      <video controls preload="metadata" src="{{ video }}" class="mx-auto max-h-[70vh] rounded border border-base-300"></video>
       {% else %}
         {% if audio %}<audio controls preload="metadata" src="{{ audio }}" class="mb-3 w-full"></audio>{% endif %}
         {% if text %}
-          {% if markdown %}<div class="markdown-body text-sm" data-md>{{ text }}</div>
+          {% if article %}<article class="article" dir="auto" data-md data-article data-base="{{ base }}">{{ text }}</article>
+          {% elif markdown %}<div class="markdown-body text-sm" data-md>{{ text }}</div>
           {% else %}<pre class="ltr text-xs"><code{% if text|length > 60000 %} data-hl="1"{% endif %}>{{ text }}</code></pre>{% endif %}
         {% elif audio %}
           <p class="text-xs text-3">هنوز متنی از این صوت ساخته نشده است.</p>

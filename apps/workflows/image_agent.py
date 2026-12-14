@@ -6,7 +6,7 @@ from django.conf import settings
 from pydantic import BaseModel, Field
 
 from apps.llm import router
-from apps.workflows import image_finder, prompts, runner
+from apps.workflows import image_finder, prompts, runner, skill_runtime
 from apps.workflows.agent_loop import IMAGES_BUILDER, Ctx, ToolOutput, ToolSpec, run_agent
 from apps.workflows.assets import AssetError, register_image
 from apps.workflows.events import emit
@@ -82,8 +82,10 @@ def compare_images(ctx: Ctx, a: CompareArgs) -> ToolOutput:
     missing = [i for i in a.asset_ids if i not in by]
     if missing:
         return ToolOutput(f"ERROR: unknown asset ids {missing}")
-    if any(by[i].mime == "image/svg+xml" for i in a.asset_ids):
-        return ToolOutput("ERROR: SVG logos cannot be compared on a sheet; use view_image")
+    if any(by[i].mime == "image/svg+xml" or by[i].mime.startswith("video/") for i in a.asset_ids):
+        return ToolOutput(
+            "ERROR: SVG logos and videos cannot be compared on a sheet; use list_assets"
+        )
     paths = [ctx.workspace.root / by[i].path for i in a.asset_ids]
     sheet = image_finder.numbered_sheet(
         paths, ctx.workspace.root / "renders" / "finder" / "compare.jpg"
@@ -122,23 +124,37 @@ TOOLS = [
 ]
 
 
-def run_image_agent(run_id, request: str, *, generate=None) -> str:
-    """One request to the image agent; its thread continues from the previous requests."""
+def run_image_agent(
+    run_id,
+    request: str,
+    *,
+    generate=None,
+    agent: str = AGENT,
+    thread: str = THREAD,
+    system: str = prompts.IMAGE_AGENT,
+    role: str = "",
+) -> str:
+    """One request to an image agent; its thread continues from its previous requests.
+
+    The slide team's agent is the default (agent and thread "image"). The article writer has its own
+    ("writer-image", role "writer_image" for its skills).
+    """
+    bundle = skill_runtime.for_run(run_id, role) if role else skill_runtime.Bundle()
     ctx = Ctx(
         run_id,
-        AGENT,
+        agent,
         Workspace(
             runner.workspace_root(run_id), SCOPES["orchestrator"], settings.WORKSPACE_MAX_TEXT_BYTES
         ),
-        {"generate": generate},
+        {"generate": generate, "skills": bundle.allowed},
     )
     res = run_agent(
         ctx=ctx,
         profile=PROFILE,
-        system=prompts.IMAGE_AGENT,
+        system=system + bundle.system,
         task=request,
-        tools=TOOLS,
-        thread=THREAD,
+        tools=[*TOOLS, *bundle.tools],
+        thread=thread,
         max_steps=MAX_STEPS,
         generate=guarded(generate or router.generate),
         finalize=FINALIZE,

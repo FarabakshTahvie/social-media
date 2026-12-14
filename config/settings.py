@@ -128,6 +128,9 @@ LANGGRAPH_CHECKPOINTER = env("LANGGRAPH_CHECKPOINTER", default="postgres")  # 'p
 MEDIA_ROOT = BASE_DIR / "media"  # workspace هر اجرا: media/jobs/<run_id>/
 WORKSPACE_MAX_TEXT_BYTES = env.int("WORKSPACE_MAX_TEXT_BYTES", default=200_000)
 CACHE_WARN_MIN_TOKENS = env.int("CACHE_WARN_MIN_TOKENS", default=3000)
+TRANSCRIBE_API_TOKEN = env(
+    "TRANSCRIBE_API_TOKEN", default=""
+)  # empty = POST /api/transcribe/ does not exist
 LAB_PROFILES = ("chat", "vision", "transcript")
 
 # رندر اسلاید: offline | allowlist (پیش‌فرض) | open

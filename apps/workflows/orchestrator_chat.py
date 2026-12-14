@@ -540,6 +540,12 @@ def _format_user_message(content: str, attachments: list[str], run_id) -> str:
     lines = [content] if content else []
     for aid in attachments:
         if a := by_id.get(aid):
+            if a.mime.startswith("video/"):
+                lines.append(
+                    f'ATTACHED: {a.asset_id} (video, "{a.caption or a.path}"; nobody can watch it, '
+                    "only the article writer can embed it)"
+                )
+                continue
             role = "logo" if a.mime == "image/svg+xml" else "image"
             lines.append(
                 f'ATTACHED: {a.asset_id} ({role}, "{a.caption or a.path}", {a.width}x{a.height})'

@@ -32,7 +32,7 @@ apps/core/         رمزنگاری، دستور doctor
 apps/llm/          Provider, ApiKey, LLMModel, Profile, router, adapters, structured output
 apps/services/     ServiceKey (Tavily/Firecrawl) و کلاینت‌ها و keytest
 apps/workflows/    Run/Event، workspace فایل، assetها، uploads.py، image_finder، حلقه‌ی ایجنت، ابزارها، رندر، skill_runtime.py، گراف‌ها، runner
-                   orchestrate.py (Orchestrator تیم)، builders.py (سازنده به‌ازای هر اسلاید)، image_agent.py (ایجنت تصویر)، threads.py (رشته‌ی پایدار)، guards.py (لغو و scrub)، vision_multi.py (بینایی چندتصویری: برچسب روی پیکسل، schema بسته، متن خروجی)
+                   orchestrate.py (Orchestrator تیم)، builders.py (سازنده به‌ازای هر اسلاید)، image_agent.py (ایجنت تصویر)، writer.py (مقاله‌نویس)، articles.py (lint و متادیتای مقاله)، views.py (اندپوینت رونویسی)، threads.py (رشته‌ی پایدار)، guards.py (لغو و scrub)، vision_multi.py (بینایی چندتصویری: برچسب روی پیکسل، schema بسته، متن خروجی)
 apps/panel/        پنل (مدل‌های گفتگو، view + قالب htmx، static/panel/، setup.py، labels.py) و API (DRF)
 tests/
 ```
@@ -48,7 +48,7 @@ tests/
 8. خروجی ساختاریافته‌ی LLM فقط با `generate_model` (JSON + validate + repair) تا روی همه‌ی providerها کار کند.
 9. قالب‌های پنل: متن مدل را فقط به‌صورت متن (auto-escape) در `[data-md]` بگذار؛ `|safe` روی داده‌ی مدل/کاربر ممنوع.
 10. **رندر:** CDN و حالت شبکه فقط از `render_config.get_policy()` (نسخه‌ی pin‌شده، هرگز `latest`)؛ تصویر در اسلاید **فقط محلی** (`assets/img_*.jpg`)؛ هر درخواست رندر از `render_policy.decide()` می‌گذرد. آدرس خصوصی/loopback همیشه بسته است.
-11. **Orchestrator فایل نمی‌نویسد و کد نمی‌خواند.** چشم‌هایش: `list_slides`، `slide_card`، `view_slide`، `look_slide`، `contact_sheet`، `list_assets`، `view_image`، `look`. دست‌هایش: `build_slides`، `instruct_builder`، `ask_builder`، `ask_image_agent`، `blind_qa`، `set_plan`، `request_approval`. با سازنده‌ی همان اسلاید حرف می‌زند و دستورش به زبان چیزهای دیدنی است (المان به زبان ساده، مشکل، مقدار هدف، چه چیزی دست‌نخورده بماند). `delegate_edit` و ایجنت `editor` وجود ندارند. تصمیم درباره‌ی یک اسلاید بدون دیدنش ممنوع است.
+11. **Orchestrator فایل نمی‌نویسد و کد نمی‌خواند.** چشم‌هایش: `list_slides`، `slide_card`، `view_slide`، `look_slide`، `contact_sheet`، `list_assets`، `view_image`، `look`، `read_article` (خواندن Markdown مقاله، نه کد اسلاید). دست‌هایش: `build_slides`، `instruct_builder`، `ask_builder`، `ask_image_agent`، `ask_writer`، `blind_qa`، `set_plan`، `request_approval`. با سازنده‌ی همان اسلاید حرف می‌زند و دستورش به زبان چیزهای دیدنی است (المان به زبان ساده، مشکل، مقدار هدف، چه چیزی دست‌نخورده بماند). `delegate_edit` و ایجنت `editor` وجود ندارند. تصمیم درباره‌ی یک اسلاید بدون دیدنش ممنوع است.
 - ۱۲. **Builderها یک `DesignSpec` مشترک دارند** (`slide-kit/design.css`)؛ رنگ/فونت جدید نسازند. اسلایدی که رندر شده ولی مشکل دارد `needs_attention` است، نه ok. در `team` هر سازنده رشته‌ی پایدار خودش را دارد و فقط اسلاید خودش را به خاطر می‌آورد؛ در `one_builder` سازنده‌ی واحد همه‌ی اسلایدها را به خاطر می‌آورد.
 13. **اسکیل:** نسخه‌ی تاییدشده تغییرناپذیر است؛ هر تغییر یک نسخه‌ی draft جدید و تایید کاربر. ساخت اسکیل فقط با `SkillInterview` معتبر (مصاحبه‌ی قبلی). SVG لوگو همیشه `sanitize_svg`.
 14. **`effort` متن آزاد است** و فقط از `LLMModel.effort_template` به پارامتر تبدیل می‌شود؛ نام پارامتر هر provider را در کد ثابت نکن.
@@ -76,6 +76,9 @@ tests/
 - **۳۶. گزارش ایجنت‌ها:** `Note` (گزارش ایجنت‌ها) همیشه باز، کامل و با markdown نمایش داده می‌شود. در `<details>` یا کوتاه‌شده نیست. در حالت چندلانه زیر عنوان lane و بیرون از بخش جمع‌شونده می‌آید. گزارش نهایی که با `RunMessage` دستیار یکی است تکرار نمی‌شود.
 - **۳۷. سازنده‌ی واحد:** در `one_builder` فقط `builders.build_many` ترتیبی کار می‌کند و هرگز دو `run_agent` هم‌زمان روی رشته‌ی `builder:deck` اجرا نمی‌شوند. `reference` نادیده گرفته می‌شود. `has_thread(run_id, scene)` برای این حالت یعنی «مسیر این اسلاید در رشته‌ی دک آمده»؛ اسلاید بدون آن (مثلاً از قالب) باید توسط سازنده اول خوانده شود. تغییر سراسری را Orchestrator اسلاید به اسلاید با `instruct_builder` اعمال می‌کند.
 - **۳۸. پرسش بصری چندتصویری:** `look` و `look_slide` تا ۸ تصویر با یک سوال می‌گیرند و هر دو فقط از `vision_multi.ask_images` می‌گذرند (`mode="each"` جواب برای هر شناسه؛ `mode="compare"` تفاوت‌ها). شناسه‌ی هر تصویر هم به‌صورت متن پیش از تصویر و هم **روی خود پیکسل‌ها** (نوار تیره‌ی بالای تصویر) می‌آید؛ جواب مدل JSON روی مجموعه‌ی بسته‌ی شناسه‌هاست و در کد اعتبارسنجی می‌شود (شناسه‌ی ناشناخته رد، جاافتاده یک بار دوباره پرسیده)؛ متن خروجی را کد می‌سازد، نه مدل. SVG و فایل ناموجود به مدل نمی‌رود (`SKIPPED`). `StructuredOutputError` متن `ERROR` است، خرابی سیستم نیست. `ask_vision` فقط برای یادداشت‌های متنی (`describe_images`، `view_slide`) می‌ماند.
+- **۳۹. مقاله‌نویس:** `apps/workflows/writer.py`. ایجنت پایدار با رشته‌های `writer`، `writer-search`، `writer-image` و پروفایل `writer`. فقط با `ask_writer` از Orchestrator بیدار می‌شود (بدون گیت تایید سناریو). همه‌ی اتچمنت‌های پروژه را با کد می‌شناسد. خروجی فقط Markdown زیر `article/`. نوشتن فقط با `fs_write`/`fs_edit` و `with_article_lint`. رسانه‌ی مقاله فقط محلی است (`assets/` ثبت‌شده یا `renders/`)، هرگز URL. گزارشش همیشه با کد مقاله (`articles.report_block`) به Orchestrator می‌رسد. Orchestrator برای مقاله دستور یا پیشنهاد نمی‌دهد و فقط اصلاح کاربر را عیناً منتقل می‌کند.
+- **۴۰. ویدیو:** فقط از `store_upload` (stream، سقف ۳۰۰MB). به‌صورت `Asset` با `vid_<sha8>` ثبت می‌شود. هیچ مدل یا ابزار دیدنی آن را نمی‌بیند (`resolve_image` رد می‌کند) و فقط در مقاله `<video controls>` می‌شود. هرگز به سازنده‌ی اسلاید داده نمی‌شود.
+- **۴۱. رونویسی HTTP:** `POST /api/transcribe/` فقط با `Authorization: Bearer <TRANSCRIBE_API_TOKEN>` (مقایسه با `hmac.compare_digest`). توکن خالی = اندپوینت وجود ندارد. از همان `transcribe_audio` می‌گذرد. فایل موقت همیشه پاک می‌شود. خطای provider با `safe_error` برمی‌گردد.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.
@@ -101,5 +104,6 @@ tests/
 - مقدار `lucide` و متغیرهای daisyUI را بعد از هر ارتقا در مرورگر وارسی کن.
 - Whisper با ثانیه حساب می‌شود؛ توکن و هزینه‌اش صفر ثبت می‌شود. `gpt-4o-transcribe` فقط `response_format=json` می‌پذیرد.
 - `dict.get(key, default)` وقتی کلید با مقدار `None` موجود است `None` برمی‌گرداند (باگ فاز ۲۶: `look` در چت پروژه). برای `ctx.extra["generate"]` همیشه `or`.
+- `store_upload` برای ویدیو `f.chunks()` را می‌خواند، نه `f.read()`.
 - ایجنت `chat` (حالت تک‌نفره، پروفایل `chat_agent`) با پروفایل `chat` آزمایشگاه یکی نیست.
 - پایتون ۳.۱۳ روی ویندوز متن را بدون `encoding` با `cp1252` می‌خواند و می‌نویسد؛ `json.dumps(ensure_ascii=False)` به فایل بدون `encoding` اولین کاراکتر خارج از `cp1252` را می‌شکند (عنوان عکس‌های وب این را دارند).

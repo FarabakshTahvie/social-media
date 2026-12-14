@@ -348,3 +348,33 @@ pre code {
 .tree-tile:hover .tree-tile-img { border-color: var(--text-3); }
 .tree-tile-img .chip { position: absolute; top: 4px; inset-inline-start: 4px; }
 .tree-tile-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .6875rem; color: var(--text-3); }
+
+/* ------------------------------------------------------------------- article */
+.tree-articles { display: flex; flex-direction: column; gap: 8px; padding: 4px; }
+.tree-article { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 8px; border: 1px solid var(--color-base-300); border-radius: 10px; text-align: start; transition: background-color .15s, border-color .15s; }
+.tree-article:hover { background: var(--raised); border-color: var(--text-3); }
+.tree-article img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; border: 1px solid var(--color-base-300); }
+.tree-article-title { font-size: .875rem; font-weight: 600; line-height: 1.6; color: var(--color-base-content); }
+.tree-article-excerpt { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: .75rem; line-height: 1.7; color: var(--text-2); }
+
+.article { max-width: 46rem; margin-inline: auto; padding: 8px 4px 32px; font-size: 1.0625rem; line-height: 2; color: var(--color-base-content); overflow-wrap: anywhere; }
+.article > :first-child { margin-top: 0; }
+.article h1 { margin-block: 0 .5em; font-size: 2rem; line-height: 1.45; font-weight: 600; }
+.article h2 { margin-block: 2em .5em; padding-bottom: .3em; border-bottom: 1px solid var(--color-base-300); font-size: 1.5rem; line-height: 1.5; font-weight: 600; }
+.article h3 { margin-block: 1.6em .4em; font-size: 1.2rem; line-height: 1.6; font-weight: 600; }
+.article p { margin-block: 0 1.1em; }
+.article h1 + p { font-size: 1.15rem; color: var(--text-2); }
+.article a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
+.article :where(ul, ol) { margin-block: 0 1.1em; padding-inline-start: 1.6em; list-style: revert; }
+.article li { margin-block: .25em; }
+.article blockquote { margin: 1.4em 0; padding: .2em 1em; border-inline-start: 3px solid var(--color-accent); color: var(--text-2); }
+.article figure { margin: 1.8em 0; }
+.article :where(img, video) { display: block; max-width: 100%; height: auto; margin-inline: auto; border-radius: 12px; border: 1px solid var(--color-base-300); background: var(--raised); }
+.article figcaption { margin-top: .6em; text-align: center; font-size: .875rem; line-height: 1.7; color: var(--text-3); }
+.article table { display: block; width: 100%; margin: 1.4em 0; overflow-x: auto; border-collapse: collapse; font-size: .9375rem; line-height: 1.8; }
+.article :where(th, td) { padding: .5em .8em; border: 1px solid var(--color-base-300); text-align: start; }
+.article th { background: var(--raised); font-weight: 600; }
+.article hr { margin: 2.4em 0; border: 0; border-top: 1px solid var(--color-base-300); }
+.article :not(pre) > code { padding: .1em .35em; border-radius: 4px; background: color-mix(in oklab, currentColor 8%, transparent); font-size: .9em; direction: ltr; unicode-bidi: isolate; }
+.article pre { margin: 1.4em 0; padding: .75rem 1rem; overflow: auto; border-radius: 8px; background: color-mix(in oklab, currentColor 6%, transparent); direction: ltr; text-align: left; font-size: .875rem; line-height: 1.7; }
+.article pre code.hljs { padding: 0; background: transparent; }

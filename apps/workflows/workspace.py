@@ -17,12 +17,16 @@ SCOPES = {
         "write": ["slides/", "notes/"],
     },
     "orchestrator": {
-        "read": ["slide-kit/", "assets/", "slides/", "renders/", "notes/", "research/"],
+        "read": ["slide-kit/", "assets/", "slides/", "renders/", "notes/", "research/", "article/"],
         "write": [],
     },
     "solo": {
         "read": ["slide-kit/", "assets/", "slides/", "renders/", "notes/", "research/"],
         "write": ["slides/", "notes/"],
+    },
+    "writer": {
+        "read": ["slide-kit/", "assets/", "slides/", "renders/", "notes/", "research/", "article/"],
+        "write": ["article/", "notes/"],
     },
 }
 

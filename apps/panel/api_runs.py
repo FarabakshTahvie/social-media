@@ -1,6 +1,7 @@
 import mimetypes
+import re
 
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse, StreamingHttpResponse
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action, api_view
 from rest_framework.response import Response
@@ -117,6 +118,44 @@ class RunViewSet(viewsets.ModelViewSet):
         )
 
 
+def _slice(f, length: int, chunk: int = 64 * 1024):
+    try:
+        while length > 0:
+            data = f.read(min(chunk, length))
+            if not data:
+                break
+            length -= len(data)
+            yield data
+    finally:
+        f.close()
+
+
+def _serve(request, real):
+    """The file, with HTTP Range support (videos must seek)."""
+    ctype = mimetypes.guess_type(real.name)[0] or "application/octet-stream"
+    size = real.stat().st_size
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("Range", "").strip())
+    if not m or not (m[1] or m[2]):
+        resp = FileResponse(open(real, "rb"), content_type=ctype)
+        resp["Accept-Ranges"] = "bytes"
+        return resp
+    if m[1]:
+        start, end = int(m[1]), min(int(m[2] or size - 1), size - 1)
+    else:  # "bytes=-N": the last N bytes
+        start, end = max(0, size - int(m[2])), size - 1
+    if start > end:
+        resp = HttpResponse(status=416)
+        resp["Content-Range"] = f"bytes */{size}"
+        return resp
+    f = open(real, "rb")
+    f.seek(start)
+    resp = StreamingHttpResponse(_slice(f, end - start + 1), status=206, content_type=ctype)
+    resp["Content-Range"] = f"bytes {start}-{end}/{size}"
+    resp["Content-Length"] = str(end - start + 1)
+    resp["Accept-Ranges"] = "bytes"
+    return resp
+
+
 @api_view(["GET"])
 def media(request, run_id, path):
     """Serve images/renders/files of one run. Same path rules as the agents' Workspace."""
@@ -127,7 +166,4 @@ def media(request, run_id, path):
         raise Http404(str(exc)) from exc
     if not real.is_file():
         raise Http404
-    return FileResponse(
-        open(real, "rb"),
-        content_type=mimetypes.guess_type(real.name)[0] or "application/octet-stream",
-    )
+    return _serve(request, real)

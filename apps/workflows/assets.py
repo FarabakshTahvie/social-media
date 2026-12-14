@@ -3,7 +3,9 @@
 import hashlib
 import io
 import ipaddress
+import os
 import re
+import shutil
 import socket
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -145,7 +147,38 @@ def register_image(
     )
 
 
+def _register_video(run_id, root: Path, upload, caption: str) -> Asset:
+    asset_id = f"vid_{upload.sha256[:8]}"
+    existing = Asset.objects.filter(run_id=run_id, asset_id=asset_id).first()
+    if existing:
+        return existing
+    rel = f"assets/{asset_id}{upload.abspath().suffix.lower()}"
+    target = Path(root) / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        try:
+            os.link(upload.abspath(), target)  # same disk: no second copy of a big file
+        except OSError:
+            shutil.copyfile(upload.abspath(), target)
+    return Asset.objects.create(
+        run_id=run_id,
+        asset_id=asset_id,
+        path=rel,
+        sha256=upload.sha256,
+        mime=upload.mime,
+        width=0,
+        height=0,
+        size_bytes=upload.size_bytes,
+        source_url=f"https://upload.local/{upload.id}",
+        caption=caption or upload.original_name,
+        meta={},
+        found_by="user",
+    )
+
+
 def register_upload(run_id, root: Path, upload, *, caption: str = "") -> Asset:
+    if upload.kind == "video":
+        return _register_video(run_id, root, upload, caption)
     data = upload.abspath().read_bytes()
     if upload.kind == "logo":
         ext, w, h, meta, mime = (

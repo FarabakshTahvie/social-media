@@ -23,6 +23,9 @@ ROLES = {
     "orchestrator_chat": Role("Orchestrator", True, interactive=True),
     "solo": Role("ایجنت Chat (تک‌نفره)", True),
     "skill_author": Role("سازنده‌ی اسکیل قالبی", False),
+    "writer": Role("مقاله‌نویس", True),
+    "writer_search": Role("پژوهشگر مقاله‌نویس", True),
+    "writer_image": Role("ایجنت تصویر مقاله‌نویس", True),
 }
 INLINE_MAX = 16_000
 

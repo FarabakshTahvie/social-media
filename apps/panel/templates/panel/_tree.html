@@ -27,6 +27,17 @@
       </button>
       {% endfor %}
     </div>
+    {% elif g.key == "article" %}
+    <div class="tree-articles">
+      {% for it in g.items %}
+      <button type="button" class="tree-article" data-preview="{{ it.ref }}" title="{{ it.label }}">
+        {% if it.thumb %}<img src="{{ it.thumb }}" alt="" loading="lazy">{% endif %}
+        <span class="tree-article-title">{{ it.label }}</span>
+        {% if it.excerpt %}<span class="tree-article-excerpt">{{ it.excerpt }}</span>{% endif %}
+        <span class="num text-3 text-xs">{{ it.words }} کلمه</span>
+      </button>
+      {% endfor %}
+    </div>
     {% else %}
     <ul>
       {% for it in g.items %}

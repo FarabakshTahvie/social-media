@@ -1,10 +1,30 @@
 (function () {
   // ------------------------------------------------------------- markdown + icons
+  var ARTICLE_OPTS = { ADD_TAGS: ["video", "source"], ADD_ATTR: ["controls", "preload", "poster", "playsinline"] };
+
+  // article media are relative paths written inside article/: resolve them against the media URL; remote media is dropped
+  function localizeMedia(el) {
+    var base = el.dataset.base || "/";
+    el.querySelectorAll("img[src], video[src], source[src], video[poster]").forEach(function (n) {
+      ["src", "poster"].forEach(function (a) {
+        var v = n.getAttribute(a);
+        if (!v) return;
+        if (/^(https?:)?\/\//i.test(v)) {
+          n.remove();
+          return;
+        }
+        if (!/^(data:|\/)/i.test(v)) n.setAttribute(a, new URL(v, location.origin + base).pathname);
+      });
+    });
+  }
+
   function renderMarkdown(root) {
     root.querySelectorAll("[data-md]:not([data-done])").forEach(function (el) {
       el.dataset.done = "1";
       if (!window.marked || !window.DOMPurify) return;
-      el.innerHTML = DOMPurify.sanitize(marked.parse(el.textContent));
+      var article = el.hasAttribute("data-article");
+      el.innerHTML = DOMPurify.sanitize(marked.parse(el.textContent), article ? ARTICLE_OPTS : undefined);
+      if (article) localizeMedia(el);
     });
     root.querySelectorAll("pre code:not([data-hl])").forEach(function (c) {
       c.dataset.hl = "1";

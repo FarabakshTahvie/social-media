@@ -5,6 +5,7 @@ The first turn is the graph node `orchestrate`; later messages arrive through or
 """
 
 import json
+from pathlib import Path
 
 from django.conf import settings
 from pydantic import BaseModel, Field
@@ -12,7 +13,18 @@ from pydantic import BaseModel, Field
 from apps.llm import router
 from apps.llm.errors import AllAttemptsFailed, LLMError
 from apps.llm.structured import StructuredOutputError, generate_model
-from apps.workflows import builders, image_agent, prompts, qa, runner, skill_runtime, solo, threads
+from apps.workflows import (
+    articles,
+    builders,
+    image_agent,
+    prompts,
+    qa,
+    runner,
+    skill_runtime,
+    solo,
+    threads,
+    writer,
+)
 from apps.workflows import orchestrator_chat as oc
 from apps.workflows.agent_loop import (
     IMAGES_ORCHESTRATOR,
@@ -167,6 +179,28 @@ class InstructArgs(BaseModel):
     )
 
 
+class AskWriterArgs(BaseModel):
+    request: str = Field(
+        description="What the user wants written or changed, in THEIR words (topic, language, length, tone, or the "
+        "change they ask for and where). Do not add your own suggestions or instructions."
+    )
+    attachments: list[str] = Field(
+        default_factory=list,
+        description="Codes of the user's attachments the article should use: asset ids (img_..., vid_...) and upload "
+        "ids of documents and audio. The writer can read every attachment of the project; name the ones that matter.",
+    )
+    slides: list[SceneId] = Field(
+        default_factory=list,
+        description="Slides whose rendered pictures (and text) go to the writer, e.g. pictures the builders made "
+        "for the article",
+    )
+
+
+class ReadArticleArgs(BaseModel):
+    path: str = Field("article/main.md", description="An article file under article/")
+    start: int = Field(1, ge=1, description="First line to read (400 lines per call)")
+
+
 def _anything_built(ctx: Ctx) -> bool:
     return any((ctx.workspace.root / "slides" / "main").glob("*.html"))
 
@@ -234,6 +268,37 @@ def ask_builder(ctx: Ctx, a: AskBuilderArgs) -> ToolOutput:
     return ToolOutput(
         builders.ask(ctx.run_id, a.scene, a.question, generate=ctx.extra.get("generate"))
     )
+
+
+def ask_writer(ctx: Ctx, a: AskWriterArgs) -> ToolOutput:
+    slides = []
+    if a.slides:
+        scenes = oc._scenes(Run.objects.get(pk=ctx.run_id))
+        for sid in oc._checked(ctx, a.slides):
+            png = oc._paths(sid)[1]
+            slides.append(
+                {
+                    "scene": sid,
+                    "png": png if (ctx.workspace.root / png).exists() else "",
+                    "title": scenes[sid].get("title") or "",
+                    "text": scenes[sid].get("text") or "",
+                }
+            )
+    report = writer.run_writer(
+        ctx.run_id,
+        a.request,
+        attachments=a.attachments,
+        slides=slides,
+        generate=ctx.extra.get("generate"),
+    )
+    return ToolOutput(report)
+
+
+def read_article(ctx: Ctx, a: ReadArticleArgs) -> ToolOutput:
+    rel = Path(a.path.strip().lstrip("/")).as_posix()
+    if not rel.startswith(articles.DIR + "/"):
+        return ToolOutput("ERROR: articles live under article/")
+    return ToolOutput(ctx.workspace.read(rel, start=a.start))
 
 
 def _auto_findings(ctx: Ctx, scene_ids: list[str]) -> list[qa.QAFinding]:
@@ -355,6 +420,19 @@ def tools() -> list[ToolSpec]:
             "A reviewer who sees only the design contract and the renders checks that the deck is one family.",
             NoArgs,
             blind_qa,
+        ),
+        ToolSpec(
+            "ask_writer",
+            "Wake the article writer (its own conversation, researcher and image agent) to write or change an "
+            "article. Not gated by the slide plan. Its report ends with the article's Markdown.",
+            AskWriterArgs,
+            ask_writer,
+        ),
+        ToolSpec(
+            "read_article",
+            "Read an article file (400 lines per call) when the report was cut or you need to read it again.",
+            ReadArticleArgs,
+            read_article,
         ),
         LIST_ASSETS_TOOL,
         RESEARCH_TOOL,

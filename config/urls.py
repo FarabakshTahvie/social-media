@@ -21,6 +21,8 @@ from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.http import JsonResponse
 from django.urls import include, path
 
+from apps.workflows.views import transcribe_api
+
 
 def health(request):
     return JsonResponse({"status": "ok"})
@@ -29,6 +31,7 @@ def health(request):
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("health/", health),
+    path("api/transcribe/", transcribe_api, name="transcribe-api"),
     path("panel/", include("apps.panel.urls")),
 ]
 
