@@ -50,67 +50,21 @@ poller هر ثانیه `#flow` را با OOB جایگزین می‌کند و گ�
 
 ### ۱.۱ `apps/workflows/orchestrator_chat.py`
 
-در `CHAT_TOOLS` فقط `ToolSpec` با نام `read_slide` را حذف کن. تابع `read_slide` بماند (تست‌ها مستقیم صدایش می‌زنند). بالای `CHAT_TOOLS` این کامنت را بگذار:
-
-```python
-# read_slide stays defined but is NOT given to the Orchestrator: the editor reads code, the Orchestrator looks.
-```
+در `CHAT_TOOLS` فقط `ToolSpec` با نام `read_slide` را حذف کن. تابع `read_slide` بماند (تست‌ها مستقیم صدایش می‌زنند). بالای `CHAT_TOOLS` این کامنت را بگذار: «read_slide تعریف‌شده می‌ماند ولی به Orchestrator داده نمی‌شود: ویرایشگر کد را می‌خواند، Orchestrator می‌بیند.»
 
 ### ۱.۲ `apps/workflows/graphs/slides.py`
 
-```python
-REVIEW_TOOLS = {"list_slides", "slide_card", "view_slide", "delegate_edit"}
-```
+ثابت `REVIEW_TOOLS` فقط این چهار ابزار را داشته باشد: `list_slides`، `slide_card`، `view_slide` و `delegate_edit`.
 
 ### ۱.۳ `apps/workflows/prompts.py`
 
 سه ثابت را عوض کن. متن‌ها عمداً بدون گیومه‌ی دوتایی‌اند تا داخل سه‌گیومه‌های فایل بنشینند. عبارت‌های `MUST look` و `precise instruction` را همان‌طور نگه دار؛ تست‌ها به آن‌ها تکیه دارند.
 
-**الف) `ORCHESTRATOR_CHAT`:** خط اول (`You are the Orchestrator and the ONLY agent ...`) بماند. همه‌ی خط‌ها از دوم تا قبل از خطی که با `For a new photo use find_image` شروع می‌شود را با این متن عوض کن. بقیه‌ی ثابت (Skills، مصاحبه، پیوست‌ها، خط آخر) دست‌نخورده بماند.
+**الف) `ORCHESTRATOR_CHAT`:** خط اول (`You are the Orchestrator and the ONLY agent ...`) بماند. همه‌ی خط‌ها از دوم تا قبل از خطی که با `For a new photo use find_image` شروع می‌شود را با این متن عوض کن: کار او «دیدن و تصمیم‌گرفتن» است و هرگز چیزی ویرایش نمی‌کند و کد اسلاید (HTML/CSS) را باز نمی‌کند، چون ویرایشگر فایل‌ها را می‌خواند و عوض می‌کند و او فقط می‌گوید چه چیزی باید عوض شود؛ فهرست چشم‌ها (`list_slides`، `slide_card` با واقعیت‌های متنی، `view_slide`/`look_slide`، `contact_sheet`، `view_image`/`look`) و دست‌ها (`delegate_edit` برای یک اسلاید و `find_image` برای عکس تازه)؛ الزام دیدن قبل از پاسخ یا تغییر (`slide_card` اول، بعد `view_slide` یا `look_slide`)؛ و روش کار با درخواست تغییر: تشخیص اسلاید از حرف کاربر (و پرسیدن اگر مبهم بود)، `delegate_edit(scene, instruction)` با دستور دقیق به زبان چیزهای دیدنی (کدام المان به زبان ساده، چه تغییری، به چه مقدار — با اعداد قرارداد طراحی مثل اندازه‌ی عنوان ۸۴px — و چه چیزی دست‌نخورده بماند؛ بدون سلکتور CSS، شماره‌ی خط یا کد، و بدون درخواست بررسی HTML از ویرایشگر)، دیدن دوباره‌ی نتیجه و تایید/اصلاح (حداکثر ۲ دور)، و گفتن تغییر در یک-دو جمله. بقیه‌ی ثابت (Skills، مصاحبه، پیوست‌ها، خط آخر) دست‌نخورده بماند.
 
-```text
-Your job is to LOOK and to DECIDE. You never edit anything and you never open slide code (HTML or CSS):
-the slide editor reads and changes the files, you only describe what must change.
-Your eyes: list_slides (status of every slide), slide_card (text facts: copy, images really used, layout,
-revisions, render problems), view_slide and look_slide (the rendered picture), contact_sheet (the whole deck),
-view_image and look (an attached or found image).
-Your hands: delegate_edit (the editor changes ONE slide) and find_image (a new photo).
-Before answering about or changing a slide you MUST look at it: slide_card first, then view_slide or look_slide.
-When the user asks for a change: (1) identify the exact slide from their words, asking if it is ambiguous;
-(2) call delegate_edit(scene, instruction) with a precise instruction written in terms of what is VISIBLE:
-which element in plain words (the main headline, the logo row, the photo), what to change, to what value
-(use the numbers of the design contract when there is one, for example headline size 84px), and what must
-stay untouched (the shared design). Never write CSS selectors, line numbers or code, and never ask the editor
-to check the HTML: it finds the element itself; (3) look at the result again and confirm or refine (at most
-2 rounds); (4) tell the user what changed in one or two sentences.
-```
+**ب) `EDITOR` (کل بدنه):** نقش ویرایشگر اسلاید که فقط یک اسلاید موجود را دقیقاً طبق دستور عوض می‌کند؛ دستور از کسی می‌آید که فقط اسلاید را دیده، پس المان‌ها به زبان ساده نام برده می‌شوند و ویرایشگر خودش المان را در HTML پیدا می‌کند؛ اول `fs_read`، کوچک‌ترین تغییر با `fs_edit` (هرگز بازنویسی کل فایل)، حفظ طراحی مشترک (متغیرهای CSS، فونت‌ها، کلاس layout) و هر چیز ذکرشده؛ عکس فقط `../../assets/img_xxxx.jpg`های موجود؛ بعد `render_slide`، رفع هر خط `CHECK FAILED`/`LINT` و رندر دوباره؛ و پایان با یک خط درباره‌ی تغییر و سبز بودن چک‌ها.
 
-**ب) `EDITOR` (کل بدنه):**
-
-```text
-You are the Slide editor. You change ONE EXISTING slide exactly as instructed.
-The instruction comes from someone who only SAW the slide, so it names elements in plain words
-(the main headline, the logo row), not in code: you find the element in the HTML yourself.
-fs_read it first. Make the smallest change that satisfies the instruction with fs_edit (never rewrite the
-whole file). Keep the shared design (CSS variables, fonts, layout class) and everything not mentioned.
-Photos are only ../../assets/img_xxxx.jpg ids that exist. Then render_slide, fix every CHECK FAILED/LINT
-line, render again. Finish with one line saying what you changed and whether the checks pass.
-```
-
-**ج) `REVIEW` (کل بدنه):**
-
-```text
-You are the Orchestrator reviewing a finished deck after a blind QA pass.
-You receive FINDINGS from a reviewer who never saw the topic, and the DESIGN CONTRACT.
-You look, decide and delegate: you never open slide code and never edit anything.
-For each blocker: look at the slide first (slide_card for the facts, view_slide for the picture) and decide
-whether it is a real, visible defect. If real, call delegate_edit with a precise instruction in visible terms:
-which element in plain words, what is wrong, the exact target value from the contract (for example headline
-size 84px, text color = fg), and what must stay untouched. No CSS selectors, no line numbers, no code: the
-editor reads the file itself. Skip findings that are wrong or purely taste. At most 6 edits.
-Every tool call has a `why` field: one short Persian sentence.
-Finish with ONE short Persian sentence for the user, no technical terms (what you fixed, or why you left it).
-```
+**ج) `REVIEW` (کل بدنه):** نقش Orchestrator در بازبینی دک تمام‌شده بعد از QA کور؛ دریافت `FINDINGS` از بازبینی که موضوع را ندیده به‌علاوه‌ی قرارداد طراحی؛ او می‌بیند، تصمیم می‌گیرد و می‌سپارد و هرگز کد اسلاید را باز نمی‌کند و چیزی ویرایش نمی‌کند؛ برای هر blocker اول اسلاید را می‌بیند (`slide_card` برای واقعیت‌ها و `view_slide` برای تصویر) و تصمیم می‌گیرد واقعاً یک عیب دیدنی است یا نه؛ اگر واقعی بود `delegate_edit` با دستور دقیق به زبان چیزهای دیدنی (کدام المان، چه چیزی غلط است، مقدار هدف دقیق از قرارداد مثل اندازه‌ی عنوان ۸۴px و رنگ متن `fg`، و چه چیزی دست‌نخورده بماند؛ بدون سلکتور، شماره‌ی خط یا کد)؛ رد کردن یافته‌های غلط یا سلیقه‌ای؛ حداکثر ۶ ویرایش؛ فیلد `why` در هر تماس ابزار (یک جمله‌ی کوتاه فارسی)؛ و پایان با یک جمله‌ی کوتاه فارسی و بدون اصطلاح فنی برای کاربر.
 
 ### ۱.۴ تست‌های قدیمی
 
@@ -120,113 +74,17 @@ Finish with ONE short Persian sentence for the user, no technical terms (what yo
 
 ### ۲.۱ `apps/panel/templates/panel/run_detail.html`
 
-`div#flow-scroll` را در یک پوشش بگذار و دکمه را کنارش (داخل همان پوشش) اضافه کن. محتوای داخل `#flow-scroll` بدون تغییر می‌ماند.
-
-```html
-    <div class="ws-scrollwrap">
-      <div id="flow-scroll" class="ws-scroll">
-        ... محتوای فعلی بدون تغییر ...
-      </div>
-      <button type="button" id="jump-bottom" class="btn btn-circle btn-sm ws-jump" aria-label="رفتن به آخرین رویداد" title="رفتن به آخرین رویداد" hidden>{% icon "arrow-down" %}</button>
-    </div>
-```
+`div#flow-scroll` را در یک پوشش `div.ws-scrollwrap` بگذار و دکمه را کنارش (داخل همان پوشش) اضافه کن: `<button type="button" id="jump-bottom" class="btn btn-circle btn-sm ws-jump" aria-label="رفتن به آخرین رویداد" title="رفتن به آخرین رویداد" hidden>` با آیکون `arrow-down`. محتوای داخل `#flow-scroll` بدون تغییر می‌ماند.
 
 ### ۲.۲ `apps/panel/static/panel/panel.css`
 
-در قاعده‌ی موجود `.ws-scroll` فقط `overflow-anchor: none;` را اضافه کن (لنگر را خودمان نگه می‌داریم). بعد از آن قاعده‌ها را اضافه کن:
-
-```css
-.ws-scrollwrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.ws-jump { position: absolute; inset-inline-end: 20px; bottom: 16px; z-index: 5; background: var(--color-base-100); border: 1px solid var(--color-base-300); color: var(--text-2); box-shadow: none; transition: background-color .15s, color .15s; }
-.ws-jump:hover { background: var(--raised); color: var(--color-base-content); }
-.ws-jump[hidden] { display: none; }
-```
+در قاعده‌ی موجود `.ws-scroll` فقط `overflow-anchor: none;` را اضافه کن (لنگر را خودمان نگه می‌داریم). بعد از آن سه قاعده اضافه شود: `.ws-scrollwrap` (`position: relative`، `flex: 1`، `min-height: 0`، فلکس ستونی)، `.ws-jump` (مطلق، `inset-inline-end: 20px`، `bottom: 16px`، `z-index: 5`، پس‌زمینه‌ی `--color-base-100`، حاشیه‌ی `--color-base-300`، رنگ `--text-2`، بدون سایه، ترنزیشن کوتاه رنگ) با حالت `:hover` (`--raised` و `--color-base-content`)، و `.ws-jump[hidden] { display: none; }`.
 
 ### ۲.۳ `apps/panel/static/panel/panel.js`
 
 **الف) حذف (در بخش «flow: keep state across OOB swaps»):** خط `var stick = true; ...`؛ دو خط آخر `restoreFlow` (`var sc = ...` و `if (sc && stick) ...`)؛ و کل شنونده‌ی capture روی `scroll` که `stick` را حساب می‌کرد. بقیه‌ی `restoreFlow` و `schedule` و شنونده‌ی `toggle` بماند.
 
-**ب) اضافه (درست بعد از شنونده‌ی `toggle`):**
-
-```javascript
-  // ------------------------------------------- flow scroll: follow the end, or stay put
-  // follow = the user is at the bottom, so everything new scrolls into view.
-  // Not following = nothing may move: after every layout change the element that was at the
-  // top of the view goes back to the same offset. The browser's own anchoring cannot do this
-  // because the poller replaces the flow's nodes. settle() is the only writer of scroll position.
-  var fs = null;
-  var jumpBtn = null;
-  var follow = true;
-  var anchor = null; // {id, off}: element at the top of the view and its distance from the top
-  var mine = -1; // scroll position we set ourselves: its scroll event is not the user
-  var quiet = 0; // scroll events caused by a swap (layout clamp) are ignored until this time
-  var picking = false;
-
-  function atEnd() {
-    return fs.scrollHeight - fs.scrollTop - fs.clientHeight < 60;
-  }
-
-  function pickAnchor() {
-    picking = false;
-    var top = fs.getBoundingClientRect().top;
-    var best = null;
-    var bestBottom = Infinity;
-    fs.querySelectorAll("#flow [id]").forEach(function (el) {
-      var r = el.getBoundingClientRect(); // zero rect = inside a closed <details>: skipped by the test below
-      if (r.bottom > top + 1 && r.bottom < bestBottom) {
-        best = el;
-        bestBottom = r.bottom;
-      }
-    });
-    anchor = best ? { id: best.id, off: best.getBoundingClientRect().top - top } : null;
-  }
-
-  function settle() {
-    if (!fs) return;
-    if (follow) {
-      fs.scrollTop = fs.scrollHeight;
-    } else {
-      var el = anchor && document.getElementById(anchor.id);
-      if (!el) return pickAnchor();
-      var d = el.getBoundingClientRect().top - fs.getBoundingClientRect().top - anchor.off;
-      if (Math.abs(d) > 0.5) fs.scrollTop += d;
-    }
-    mine = fs.scrollTop;
-  }
-
-  function onFlowScroll() {
-    if (fs.scrollTop === mine || performance.now() < quiet) return;
-    follow = atEnd();
-    jumpBtn.hidden = follow;
-    if (!picking) {
-      picking = true;
-      requestAnimationFrame(pickAnchor);
-    }
-  }
-
-  function initFlowScroll() {
-    fs = document.getElementById("flow-scroll");
-    jumpBtn = document.getElementById("jump-bottom");
-    var col = fs && fs.querySelector(".ws-col");
-    if (!fs || !jumpBtn || !col) {
-      fs = null;
-      return;
-    }
-    var ro = new ResizeObserver(settle); // runs after layout and before paint: no visible jump
-    ro.observe(col); // the stable column, NOT #flow (it is replaced every second)
-    ro.observe(fs); // the viewport itself changes size too (strip <-> composer)
-    fs.addEventListener("scroll", onFlowScroll, { passive: true });
-    jumpBtn.addEventListener("click", function () {
-      follow = true;
-      jumpBtn.hidden = true;
-      settle();
-    });
-  }
-
-  document.body.addEventListener("htmx:beforeSwap", function (e) {
-    if (e.detail.shouldSwap) quiet = performance.now() + 150;
-  });
-```
+**ب) اضافه (درست بعد از شنونده‌ی `toggle`):** بلوک «flow scroll: follow the end, or stay put» با این اجزا: متغیرهای `fs` (عنصر `#flow-scroll`)، `jumpBtn`، `follow` (کاربر ته صفحه است)، `anchor` (`{id, off}` = عنصر بالای دید و فاصله‌اش)، `mine` (موقعیت اسکرولی که خودمان ست کردیم)، `quiet` (پنجره‌ی زمانی که رویدادهای scroll ناشی از swap نادیده گرفته می‌شوند) و `picking`؛ `atEnd()` (فاصله تا ته کمتر از ۶۰px)؛ `pickAnchor()` که نزدیک‌ترین `#flow [id]` با پایین‌ترین فاصله از بالای دید را لنگر می‌کند؛ `settle()` که تنها نویسنده‌ی موقعیت اسکرول است (در حالت دنبال‌کردن `scrollTop = scrollHeight` و در حالت ایستا برگرداندن لنگر به همان فاصله)؛ `onFlowScroll()` که رویدادهای خودساخته و پنجره‌ی `quiet` را رد می‌کند، `follow` را از `atEnd()` می‌سنجد، دکمه را نشان/پنهان می‌کند و با `requestAnimationFrame` لنگر را برمی‌دارد؛ `initFlowScroll()` که عنصرها را می‌گیرد، `ResizeObserver(settle)` را روی `.ws-col` (ستون پایدار، نه `#flow`) و خود `fs` می‌گذارد، شنونده‌ی `scroll` غیرفعال‌پذیر اضافه می‌کند و کلیک دکمه را به «دنبال‌کردن + `settle()`» وصل می‌کند؛ و یک شنونده‌ی `htmx:beforeSwap` روی `body` که در صورت `shouldSwap` مقدار `quiet` را ۱۵۰ میلی‌ثانیه جلو می‌برد.
 
 **ج)** در شنونده‌ی `DOMContentLoaded` (همان که `applyTheme` و `enhance` را صدا می‌زند) بعد از `restoreFlow();` یک خط `initFlowScroll();` اضافه کن.
 
@@ -236,84 +94,13 @@ Finish with ONE short Persian sentence for the user, no technical terms (what yo
 
 ### `tests/test_orchestrator_boundary.py`
 
-```python
-from apps.workflows import prompts
-from apps.workflows.graphs import slides
-from apps.workflows.orchestrator_chat import CHAT_TOOLS
-
-CODE = {"read_slide", "fs_list", "fs_read", "fs_write", "fs_edit"}
-EYES_AND_HANDS = {
-    "list_slides",
-    "slide_card",
-    "view_slide",
-    "look_slide",
-    "contact_sheet",
-    "find_image",
-    "delegate_edit",
-}
-
-
-def test_chat_tools_have_eyes_and_hands_but_no_code_access():
-    names = {t.name for t in CHAT_TOOLS}
-    assert EYES_AND_HANDS <= names
-    assert not names & CODE
-
-
-def test_review_node_has_the_same_boundary():
-    assert {"slide_card", "view_slide", "delegate_edit"} <= slides.REVIEW_TOOLS
-    assert not slides.REVIEW_TOOLS & CODE
-
-
-def test_prompts_state_the_boundary():
-    for text in (prompts.ORCHESTRATOR_CHAT, prompts.REVIEW):
-        assert "never open slide code" in text
-        assert "precise instruction" in text
-        assert "read_slide" not in text
-    assert "MUST look" in prompts.ORCHESTRATOR_CHAT
-    assert "yourself" in prompts.EDITOR
-```
+سه تست بدون دیتابیس: مجموعه‌ی `CHAT_TOOLS` چشم‌ها و دست‌ها را دارد (`list_slides`، `slide_card`، `view_slide`، `look_slide`، `contact_sheet`، `find_image`، `delegate_edit`) و هیچ ابزار کد (`read_slide`، `fs_list`، `fs_read`، `fs_write`، `fs_edit`) ندارد؛ `slides.REVIEW_TOOLS` هم همان مرز را دارد (`slide_card`، `view_slide`، `delegate_edit` و بدون ابزار کد)؛ و پرامپت‌های `ORCHESTRATOR_CHAT` و `REVIEW` عبارت‌های «never open slide code» و «precise instruction» را دارند و `read_slide` در آن‌ها نیست، `MUST look` در `ORCHESTRATOR_CHAT` هست و `yourself` در `EDITOR`.
 
 ### `tests/test_flow_scroll.py`
 
+سه تست: در `panel.js` کلمه‌ی `stick` نیست و مجموع `scrollTop = ` و `scrollTop += ` دقیقاً ۲ است و هر دو در همان تابع `settle()` هستند (یعنی تنها نویسنده‌ی موقعیت اسکرول)؛ در `panel.css` عبارت `overflow-anchor: none` و قاعده‌ی `.ws-jump[hidden]` هست؛ و صفحه‌ی یک اجرای تمام‌شده `class="ws-scrollwrap"` دارد و دکمه‌ی `jump-bottom` با ویژگی `hidden`، `aria-label` و آیکون `data-lucide="arrow-down"` در آن هست.
+
 اگر `staff_client` در `conftest.py` نیست، الگوی ساخت کاربر staff را از `tests/test_workspace_page.py` کپی کن.
-
-```python
-from pathlib import Path
-
-import pytest
-from django.urls import reverse
-
-from apps.workflows.models import Run
-
-STATIC = Path(__file__).resolve().parent.parent / "apps" / "panel" / "static" / "panel"
-
-
-def test_only_settle_writes_the_flow_scroll_position():
-    js = (STATIC / "panel.js").read_text(encoding="utf-8")
-    assert "stick" not in js  # the old at-bottom guess is gone
-    assert js.count("scrollTop = ") + js.count("scrollTop += ") == 2
-    settle = js.split("function settle()")[1].split("function onFlowScroll")[0]
-    assert settle.count("scrollTop = ") + settle.count("scrollTop += ") == 2
-
-
-def test_css_turns_browser_anchoring_off_and_hides_the_button_by_default():
-    css = (STATIC / "panel.css").read_text(encoding="utf-8")
-    assert "overflow-anchor: none" in css
-    assert ".ws-jump[hidden]" in css
-
-
-@pytest.mark.django_db
-def test_run_page_has_a_hidden_jump_button_inside_the_scroll_wrapper(
-    staff_client, settings, tmp_path
-):
-    settings.MEDIA_ROOT = tmp_path
-    run = Run.objects.create(workflow="slides", status=Run.Status.DONE, output={})
-    html = staff_client.get(reverse("panel-run", args=[run.pk])).content.decode()
-    assert 'class="ws-scrollwrap"' in html
-    button = html.split('id="jump-bottom"')[1].split(">")[0]
-    assert " hidden" in button and "aria-label=" in button
-    assert 'data-lucide="arrow-down"' in html
-```
 
 ## به‌روزرسانی اسناد
 
@@ -333,14 +120,7 @@ def test_run_page_has_a_hidden_jump_button_inside_the_scroll_wrapper(
 1. بخش ۱ (سه فایل کد)، سپس `tests/test_orchestrator_boundary.py`.
 2. بخش ۲ (`run_detail.html`، `panel.css`، `panel.js`)، سپس `tests/test_flow_scroll.py`.
 3. اسناد.
-4. اجرای کامل و commit:
-
-```bash
-uv run pytest tests/test_orchestrator_boundary.py tests/test_flow_scroll.py -q
-uv run pytest tests/test_orchestrator_chat.py tests/test_qa_loop.py tests/test_workspace_page.py tests/test_panel_shell.py -q
-make lint && make test && uv run python manage.py doctor
-git add -A && git commit -m 'phase-25: orchestrator looks only, stable flow scroll'
-```
+4. اجرای کامل و commit: دو فایل تست تازه و بعد تست‌های وابسته (`test_orchestrator_chat.py`، `test_qa_loop.py`، `test_workspace_page.py`، `test_panel_shell.py`)، سپس `make lint && make test && doctor` و commit با پیام `phase-25: orchestrator looks only, stable flow scroll`.
 
 ## معیار پذیرش
 

@@ -48,558 +48,79 @@
 
 فقط همین خطوط عوض می‌شوند.
 
-**`apps/workflows/tools_slides.py`:**
+**`apps/workflows/tools_slides.py`:** در `init_workspace` نوشتن `canvas.json`، در `_canvas` خواندن `canvas.json`، و در انتهای `build_manifest` نوشتن `manifest.json` (**همین‌جاست که خطا رخ داد**) هر سه `encoding="utf-8"` صریح می‌گیرند.
 
-```python
-def init_workspace(root: Path, canvas: dict) -> None:
-    """Called once per run: copy the kit and write the canvas so slides can use it."""
-    shutil.copytree(KIT_DIR, Path(root) / "slide-kit", dirs_exist_ok=True)  # base.css + fonts/
-    (Path(root) / "canvas.json").write_text(json.dumps(canvas), encoding="utf-8")
-```
+**`apps/workflows/solo.py`** (در `set_plan`) و **`apps/workflows/orchestrate.py`** (در `apply_plan`): نوشتن `canvas.json` با `encoding="utf-8"`.
 
-در `_canvas`:
+**`apps/workflows/render_policy.py`** (`RequestCache`): خواندن و نوشتن فایل متادیتا با `encoding="utf-8"`.
 
-```python
-    return json.loads((ctx.workspace.root / "canvas.json").read_text(encoding="utf-8"))
-```
-
-در انتهای `build_manifest` (**همین‌جاست که خطا رخ داد**):
-
-```python
-    (root / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8"
-    )
-```
-
-**`apps/workflows/solo.py`** (در `set_plan`) و **`apps/workflows/orchestrate.py`** (در `apply_plan`):
-
-```python
-    (root / "canvas.json").write_text(json.dumps(data["canvas"]), encoding="utf-8")
-```
-
-**`apps/workflows/render_policy.py`** (`RequestCache`):
-
-```python
-        return {**json.loads(meta.read_text(encoding="utf-8")), "body": body.read_bytes()}
-```
-
-```python
-        meta.write_text(
-            json.dumps({"url": url, "status": status, "content_type": content_type}),
-            encoding="utf-8",
-        )
-```
-
-**`apps/workflows/skill_author.py`:** در `_canvas`:
-
-```python
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"width": 1080, "height": 1350}
-```
-
-و در `save`، آرگومان `design=`:
-
-```python
-design = (json.loads(design_p.read_text(encoding="utf-8")) if design_p.exists() else {},)
-```
+**`apps/workflows/skill_author.py`:** در `_canvas` خواندن `design.json` و در `save` خواندن `design_p` برای آرگومان `design=`، هر دو با `encoding="utf-8"`.
 
 (این یکی خطای دیگری بود که منتظر ماندنش روی ویندوز نبود. `design.json` فارسی دارد و با `cp1252` خوانده می‌شد.)
 
-**`Makefile`** (بعد از خط `.PHONY`):
-
-```make
-export PYTHONUTF8 := 1
-```
+**`Makefile`** (بعد از خط `.PHONY`): `export PYTHONUTF8 := 1`.
 
 برای اجرای مستقیم بدون make در PowerShell می‌توانی یک‌بار `setx PYTHONUTF8 1` بزنی (اختیاری).
 
 ## بخش ۲ — `apps/workflows/guards.py` (جایگزین کامل)
 
-```python
-"""Small guards shared by the long agent turns."""
-
-import logging
-import traceback
-from pathlib import Path
-
-from django.conf import settings
-
-from apps.llm import router
-from apps.workflows.models import Run
-
-log = logging.getLogger(__name__)
-
-
-class RunCancelled(Exception):
-    """The user pressed cancel: stop before the next model call."""
-
-
-def guarded(generate, max_tokens: int | None = None):
-    """Wrap a generate function: refuse to call the model once the run is cancelled."""
-
-    def wrapped(profile, messages, **kw):
-        if Run.objects.filter(pk=kw.get("run_id"), status=Run.Status.CANCELLED).exists():
-            raise RunCancelled
-        if max_tokens:
-            kw.setdefault("params", {"max_tokens": max_tokens})
-        return generate(profile, messages, **kw)
-
-    return wrapped
-
-
-def _secrets() -> list[str]:
-    """Every stored key. Never raises: this runs inside error handlers."""
-    try:
-        from apps.llm.models import ApiKey
-        from apps.services.models import ServiceKey
-
-        return [
-            *ApiKey.objects.values_list("secret", flat=True),
-            *ServiceKey.objects.values_list("secret", flat=True),
-        ]
-    except Exception:  # noqa: BLE001  (wrong encryption key, no table...)
-        return []
-
-
-def safe_error(exc: Exception, limit: int = 300) -> str:
-    """'Type: message' with every stored key removed (rule 19)."""
-    return router.scrub(f"{type(exc).__name__}: {str(exc)[:limit]}", *_secrets())
-
-
-def _where(exc: BaseException) -> str:
-    """The innermost frame of OUR code (not .venv): 'apps/workflows/x.py:12 in func'."""
-    base = Path(settings.BASE_DIR).resolve()
-    found = ""
-    for f in traceback.extract_tb(exc.__traceback__):
-        try:
-            rel = Path(f.filename).resolve().relative_to(base)
-        except (ValueError, OSError):
-            continue
-        if ".venv" in rel.parts or "site-packages" in rel.parts:
-            continue
-        found = f"{rel.as_posix()}:{f.lineno} in {f.name}"
-    return found
-
-
-def failure_text(exc: Exception, label: str = "", limit: int = 300) -> str:
-    """The text a user may see, and a scrubbed traceback in the server console.
-
-    Returns 'Type: message' and, when known, a second line '@ path:line in function'.
-    No stored key is ever in the returned text or in the log (rules 2 and 19).
-    """
-    secrets = _secrets()
-    trace = router.scrub("".join(traceback.format_exception(exc)), *secrets)
-    log.error("%s failed:\n%s", label or "task", trace)
-    short = router.scrub(f"{type(exc).__name__}: {str(exc)[:limit]}", *secrets)
-    where = _where(exc)
-    return f"{short}\n@ {where}" if where else short
-```
+فایل شامل: `RunCancelled` (لغو کاربر)، `guarded(generate, max_tokens=None)` که قبل از هر تماس مدل وضعیت `CANCELLED` را می‌سنجد و در صورت لزوم `max_tokens` را پیش‌فرض می‌گذارد، `_secrets()` که همه‌ی کلیدهای `ApiKey` و `ServiceKey` را برمی‌گرداند و هرگز استثنا نمی‌دهد (چون داخل error handler اجرا می‌شود)، `safe_error(exc, limit=300)` که «Type: message» پاک‌شده برمی‌گرداند، `_where(exc)` که درونی‌ترین قاب کد خودمان را (نه `.venv` و `site-packages`) به شکل `apps/...:خط in تابع` می‌دهد، و `failure_text(exc, label="", limit=300)` که traceback پاک‌شده را با `logging` در کنسول چاپ می‌کند و متن کوتاه به‌علاوه‌ی خط `@ فایل:خط` برمی‌گرداند؛ هیچ کلید ذخیره‌شده‌ای در متن یا لاگ نمی‌آید.
 
 ### جاهایی که از آن استفاده می‌کنند
 
-**`orchestrate.py`:** در importها `safe_error` را با `failure_text` عوض کن:
+**`orchestrate.py`:** در importها `safe_error` با `failure_text` عوض شود، و در `build` متن خطای نوبت `خطا در این نوبت: {failure_text(exc, 'orchestrate.build')}` به‌علاوه‌ی «بنویس «ادامه بده» تا از همین‌جا ادامه دهد.» شود.
 
-```python
-from apps.workflows.guards import RunCancelled, failure_text, guarded
-```
+**`builders.py`:** در importها `safe_error` ← `failure_text`، و در `_safe` خروجی خطا `{"scene": scene, "error": failure_text(exc, f"builder {scene}"), "retry": True}`.
 
-و در `build`:
+**`orchestrator_chat.py`** (`run_turn`): در import لازی `from apps.workflows.guards import RunCancelled, failure_text` و متن خطای نوبت `خطا در این نوبت: {failure_text(exc, 'chat turn')}`.
 
-```python
-    except Exception as exc:  # noqa: BLE001
-        reply = (
-            f"خطا در این نوبت: {failure_text(exc, 'orchestrate.build')}\n"
-            "بنویس «ادامه بده» تا از همین‌جا ادامه دهد."
-        )
-```
-
-**`builders.py`:** در importها `safe_error` ← `failure_text`، و در `_safe`:
-
-```python
-        return {"scene": scene, "error": failure_text(exc, f"builder {scene}"), "retry": True}
-```
-
-**`orchestrator_chat.py`** (`run_turn`): در import لازی `from apps.workflows.guards import RunCancelled, failure_text` و:
-
-```python
-    except Exception as exc:  # noqa: BLE001  (a failed turn must still answer, never hang the UI)
-        reply = f"خطا در این نوبت: {failure_text(exc, 'chat turn')}"
-```
-
-**`runner.py`:** تابع `_scrub_error` را کامل با این عوض کن. `make lint` import بلااستفاده‌ی `scrub` را پاک می‌کند:
-
-```python
-def _scrub_error(exc: Exception) -> str:
-    from apps.workflows.guards import failure_text  # lazy: guards imports the models
-
-    return failure_text(exc, "run", limit=2000)
-```
+**`runner.py`:** تابع `_scrub_error` کامل با `failure_text(exc, "run", limit=2000)` جایگزین شود (import لازی داخل تابع، چون `guards` مدل‌ها را import می‌کند). `make lint` import بلااستفاده‌ی `scrub` را پاک می‌کند.
 
 ## بخش ۳ — خطای حسابداری پاسخ را نمی‌کُشد
 
-**`apps/workflows/solo.py`:** در import، `failure_text` را اضافه کن:
+**`apps/workflows/solo.py`:** در import، `failure_text` اضافه شود (`from apps.workflows.guards import RunCancelled, failure_text, guarded`).
 
-```python
-from apps.workflows.guards import RunCancelled, failure_text, guarded
-```
+تابع `sync_output` با دو تابع جایگزین شود (`_snapshot` دست‌نخورده می‌ماند): `safe_snapshot(run_id)` که `Run.output` فعلی را می‌خواند و خروجی `_snapshot` را رویش merge می‌کند و در هر استثنا `failure_text` را صدا می‌زند ولی همان `out` قبلی را برمی‌گرداند (هرگز استثنا نمی‌دهد و طرح و تایید را پاک نمی‌کند)، و `sync_output(run_id)` که `Run.output` را با `safe_snapshot` به‌روز می‌کند.
 
-تابع `sync_output` را با این دو تابع جایگزین کن (`_snapshot` دست‌نخورده می‌ماند):
+در `build` (گره‌ی `solo`) خط آخر `return {"result": safe_snapshot(run_id)}` شود.
 
-```python
-def safe_snapshot(run_id) -> dict:
-    """Run.output merged with the live slide state. NEVER raises.
-
-    A failure here must not erase an answer the agent already gave, and must not wipe the plan or the
-    approval state (the runner stores this dict as the new Run.output): on failure the current output stays.
-    """
-    out = Run.objects.filter(pk=run_id).values_list("output", flat=True).first() or {}
-    try:
-        return {**out, **_snapshot(run_id)}
-    except Exception as exc:  # noqa: BLE001
-        failure_text(exc, f"snapshot of run {run_id}")
-        return out
-
-
-def sync_output(run_id) -> None:
-    Run.objects.filter(pk=run_id).update(output=safe_snapshot(run_id))
-```
-
-در `build` (گره‌ی `solo`) خط آخر را عوض کن:
-
-```python
-    return {"result": safe_snapshot(run_id)}
-```
-
-**`apps/workflows/orchestrate.py`:** تابع `snapshot` را این‌طور کن:
-
-```python
-def snapshot(run_id) -> dict:
-    return solo.safe_snapshot(
-        run_id
-    )  # live slide lists merged into Run.output; plan and approval stay
-```
+**`apps/workflows/orchestrate.py`:** تابع `snapshot` به `solo.safe_snapshot(run_id)` تبدیل شود (لیست اسلایدهای زنده در `Run.output` merge می‌شود و طرح و تایید می‌مانند).
 
 ## بخش ۴ — `apps/panel/flow.py` (فقط `build_flow`)
 
-۱) کنار `last_action: Action | None = None` اضافه کن:
+۱) کنار `last_action: Action | None = None` یک `last_note: tuple[Phase, str, Note] | None = None` اضافه کن.
 
-```python
-    last_note: tuple[Phase, str, Note] | None = None
-```
+۲) شاخه‌ی `kind == 1` (RunMessage) کامل جایگزین شود: اگر پیام `assistant` بود و `last_note` داشت و متن پیام با متن همان `Note` شروع می‌شد، آن `Note` از lane حذف شود (و lane خالی هم پاک شود) تا همان متن دوباره به‌عنوان گزارش نشان داده نشود؛ بعد `last_note`، `phase` و `last_action` صفر شوند، `open_` خالی شود، و `Bubble` پیام با چیپ پیوست‌ها به `flow.items` برود.
 
-۲) شاخه‌ی `kind == 1` را کامل با این جایگزین کن:
-
-```python
-        if kind == 1:  # RunMessage: فاز جاری بسته می‌شود
-            if obj.role == "assistant" and last_note:
-                ph, key, note = last_note
-                ln = ph.lanes.get(key)
-                if ln and note in ln.items and obj.content.strip().startswith(note.text.strip()):
-                    ln.items.remove(note)  # the same text is shown below as the reply itself
-                    if not ln.items:
-                        del ph.lanes[key]
-            last_note = None
-            phase, last_action = None, None
-            open_.clear()
-            chips = [names.get(str(x), str(x)) for x in (obj.attachments or [])]
-            flow.items.append(Bubble(f"m{obj.id}", obj.role, obj.content, chips, at))
-            continue
-```
-
-۳) شاخه‌ی `llm` را کامل با این جایگزین کن:
-
-```python
-        elif t == "llm":  # پاسخ بدون ابزار = گزارش یا جواب نهایی ایجنت
-            text = (p.get("text") or "").strip()
-            if text and not p.get("tool_calls"):
-                ln = lane(e.agent, at)
-                note = Note(e.id, text)
-                ln.items.append(note)
-                last_note = (phase, ln.agent, note)
-```
+۳) شاخه‌ی `llm` کامل جایگزین شود: اگر متن پاسخ بود و `tool_calls` نداشت، یک `Note` در lane همان ایجنت ساخته و `last_note` روی آن ست شود (پاسخ بدون ابزار = گزارش یا جواب نهایی ایجنت).
 
 ## بخش ۵ — قالب‌ها و CSS
 
 ### `_flow_item.html`
 
-بلوک `{% elif it.kind == "note" %} ... {% endif %}` (از ابتدای `elif` تا قبل از `{% elif it.kind == "qa" %}`) را با این جایگزین کن:
-
-```html
-{% elif it.kind == "note" %}
-<div class="note" id="n-{{ it.id }}"><div class="markdown-body" data-md>{{ it.text }}</div></div>
-```
+بلوک `{% elif it.kind == "note" %} ... {% endif %}` (از ابتدای `elif` تا قبل از `{% elif it.kind == "qa" %}`) با یک `div.note` که شناسه‌ی `n-<id>` دارد و متن کامل را در `div.markdown-body` با `data-md` می‌گذارد جایگزین شود (بدون `<details>` و بدون بریدن متن).
 
 ### `_flow_lanes.html` (جایگزین کامل)
 
-```html
-{% load panel_extras %}
-<div class="lanes">
-  {% for lane in phase.lane_list %}
-    {% if phase.single %}
-      <div class="lane">{% for it in lane.items %}{% include "panel/_flow_item.html" %}{% endfor %}</div>
-    {% else %}
-      <div class="lane">
-        <details id="ln-{{ phase.id }}-{{ forloop.counter }}" data-keep{% if lane.running and active %} open{% endif %}>
-          <summary class="lane-head">
-            {% icon "bot" "size-4" %}<span>{{ lane.label }}</span><span class="num">{{ lane.actions|length }}</span>
-            {% if lane.running and active %}<span class="loading loading-dots loading-xs"></span>{% endif %}
-          </summary>
-          {% for it in lane.items %}{% if it.kind != "note" %}{% include "panel/_flow_item.html" %}{% endif %}{% endfor %}
-        </details>
-        {% for it in lane.items %}{% if it.kind == "note" %}{% include "panel/_flow_item.html" %}{% endif %}{% endfor %}
-      </div>
-    {% endif %}
-  {% empty %}
-    <div class="text-xs text-3">{% if active %}هنوز اقدامی ثبت نشده{% else %}این مرحله اقدامی نداشت{% endif %}</div>
-  {% endfor %}
-</div>
-```
+برای فاز تک‌لانه، همه‌ی آیتم‌های lane در یک `div.lane` رندر می‌شوند. برای فاز چندلانه، هر lane یک `<details class="lane">` با `data-keep` و `open` وقتی در حال اجراست دارد که در `summary` آیکون `bot`، برچسب lane، تعداد اقدام‌ها و اسپینر (در حال اجرا) را نشان می‌دهد و آیتم‌های غیرـ`note` را درون خودش رندر می‌کند؛ آیتم‌های `note` **بیرون** از همان `<details>` و بلافاصله بعد از آن می‌آیند تا گزارش‌ها همیشه باز و خوانا باشند. اگر lane خالی بود پیام «هنوز اقدامی ثبت نشده» یا «این مرحله اقدامی نداشت» بسته به `active`.
 
 ### `panel.css`
 
-قاعده‌ی موجود `.note { padding: 4px 8px; font-size: .8125rem; color: var(--text-2); }` را با این سه خط جایگزین کن:
-
-```css
-.note { margin: 4px 0; padding: 4px 12px; border-inline-start: 2px solid var(--color-base-300); font-size: .875rem; line-height: 1.8; color: var(--color-base-content); }
-.note .markdown-body > :first-child { margin-top: 0; }
-.note .markdown-body > :last-child { margin-bottom: 0; }
-```
+قاعده‌ی موجود `.note { padding: 4px 8px; font-size: .8125rem; color: var(--text-2); }` با سه قاعده جایگزین شود: `.note` با حاشیه‌ی عمودی، پدینگ، `border-inline-start` دو پیکسلی از `--color-base-300`، فونت `.875rem`، `line-height: 1.8` و رنگ `--color-base-content`؛ و دو قاعده که فاصله‌ی بالا/پایین اولین و آخرین فرزند `.markdown-body` را صفر می‌کنند.
 
 ## بخش ۶ — تست‌ها (فقط این سه فایل)
 
 ### `tests/test_utf8_io.py`
 
-```python
-import ast
-from pathlib import Path
-
-import pytest
-
-from apps.workflows.models import Asset, Run
-from apps.workflows.tools_slides import build_manifest
-
-ROOT = Path(__file__).resolve().parent.parent
-SCANNED = ("apps", "config")
-
-
-def _flag(call: ast.Call) -> str | None:
-    f, kw = call.func, {k.arg for k in call.keywords}
-    if isinstance(f, ast.Attribute):
-        if f.attr == "write_text" and "encoding" not in kw and len(call.args) < 2:
-            return "write_text() without encoding"
-        if f.attr == "read_text" and "encoding" not in kw and not call.args:
-            return "read_text() without encoding"
-    if isinstance(f, ast.Name) and f.id == "open":
-        mode = next(
-            (
-                k.value.value
-                for k in call.keywords
-                if k.arg == "mode" and isinstance(k.value, ast.Constant)
-            ),
-            None,
-        )
-        if mode is None and len(call.args) > 1 and isinstance(call.args[1], ast.Constant):
-            mode = call.args[1].value
-        if "b" not in (mode or "") and "encoding" not in kw and len(call.args) < 4:
-            return "text-mode open() without encoding"
-    return None
-
-
-def test_every_text_file_access_names_its_encoding():
-    """Windows opens text files as cp1252 unless told otherwise: one missing encoding loses a finished turn."""
-    bad = []
-    for top in SCANNED:
-        for path in (ROOT / top).rglob("*.py"):
-            if "migrations" in path.parts:
-                continue
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call) and (why := _flag(node)):
-                    bad.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno} {why}")
-    assert not bad, "\n".join(bad)
-
-
-@pytest.mark.django_db
-def test_manifest_keeps_characters_outside_cp1252(tmp_path):
-    run = Run.objects.create(workflow="slides")
-    Asset.objects.create(
-        run=run,
-        asset_id="img_aaaa0001",
-        path="assets/x.jpg",
-        sha256="x",
-        mime="image/jpeg",
-        width=10,
-        height=10,
-        size_bytes=1,
-        source_url="https://x/y",
-        caption="\u1405 عکس برج",
-    )
-    build_manifest(run.id, tmp_path)
-    raw = (tmp_path / "manifest.json").read_bytes().decode("utf-8")
-    assert "\u1405" in raw and "عکس برج" in raw
-```
+تست AST که هر `write_text`، `read_text` و `open` متنی در `apps/` و `config/` (بدون `migrations`) را می‌گردد و اگر `encoding` نداشت با مسیر و شماره‌ی خط گزارش می‌دهد؛ و یک تست دیتابیسی که `build_manifest` را روی `Asset` با کاراکتر `\u1405` در `caption` صدا می‌زند و مطمئن می‌شود `manifest.json` همان کاراکتر و متن فارسی را با UTF-8 نگه داشته است.
 
 ### `tests/test_failure_reports.py`
 
-```python
-import logging
-
-import pytest
-
-from tests.agent_fakes import Script, fake_renderer, make_deck, say
-
-from apps.llm.models import ApiKey, Provider
-from apps.workflows import guards, solo
-
-pytestmark = pytest.mark.django_db
-
-
-def test_failure_text_names_the_project_line_and_hides_stored_keys(caplog):
-    caplog.set_level(logging.ERROR)
-    ApiKey.objects.create(
-        provider=Provider.objects.create(slug="p", name="p", kind="openai_compat"),
-        label="k",
-        secret="sk-test-123456789",
-    )
-
-    def where_it_fails():
-        raise RuntimeError("provider said sk-test-123456789 is bad")
-
-    try:
-        where_it_fails()
-    except RuntimeError as exc:
-        text = guards.failure_text(exc, "t")
-    assert text.splitlines()[0].startswith("RuntimeError:")
-    assert "tests/test_failure_reports.py" in text and "in where_it_fails" in text
-    assert "sk-test-123456789" not in text and "sk-test-123456789" not in caplog.text
-    assert "Traceback" in caplog.text  # the console shows the whole path
-
-
-def test_a_finished_turn_is_not_lost_when_the_bookkeeping_after_it_fails(monkeypatch, caplog):
-    caplog.set_level(logging.ERROR)
-    run = make_deck(1)  # output holds a plan and an approved state
-
-    def boom(run_id):
-        raise UnicodeEncodeError("charmap", "x", 0, 1, "character maps to <undefined>")
-
-    monkeypatch.setattr(solo, "_snapshot", boom)
-    res = solo.chat_turn(run, "سلام", renderer=fake_renderer, generate=Script(say("کار تمام شد")))
-    assert res.text == "کار تمام شد"
-    run.refresh_from_db()
-    assert run.output["approval"]["status"] == "approved" and run.output["scenario"]["scenes"]
-    assert "UnicodeEncodeError" in caplog.text and "snapshot of run" in caplog.text
-    assert solo.safe_snapshot(run.id)["scenario"][
-        "scenes"
-    ]  # still never raises, still returns the saved plan
-```
+تست `failure_text` روی یک خطای واقعی در یک تابع محلی: خط اول با `RuntimeError:` شروع می‌شود، مسیر فایل تست و نام تابع در متن هست، کلید ذخیره‌شده در متن و در `caplog` نیست، و `Traceback` در لاگ کنسول هست؛ و تستی که با `monkeypatch` روی `solo._snapshot` که `UnicodeEncodeError` می‌دهد ثابت می‌کند نوبت با متن پاسخ تمام می‌شود، `Run.output` (طرح و تایید) پاک نمی‌شود، خطا در لاگ می‌آید و `safe_snapshot` بعد از آن هم استثنا نمی‌دهد.
 
 ### `tests/test_flow_notes.py`
 
-```python
-from html.parser import HTMLParser
-
-import pytest
-from django.template.loader import render_to_string
-
-from apps.panel.flow import build_flow
-from apps.workflows.models import Run, RunEvent, RunMessage
-
-pytestmark = pytest.mark.django_db
-
-REPORT = "اسلایدها آماده است و هیچ مشکلی ندارد. " * 12  # longer than the old 240-character limit
-
-
-class Depth(HTMLParser):
-    """How many <details> are open around the first text that contains `needle`."""
-
-    def __init__(self, needle):
-        super().__init__(convert_charrefs=True)
-        self.needle, self.depth, self.at = needle, 0, None
-
-    def handle_starttag(self, tag, attrs):
-        self.depth += tag == "details"
-
-    def handle_endtag(self, tag):
-        self.depth -= tag == "details"
-
-    def handle_data(self, data):
-        if self.at is None and self.needle in data:
-            self.at = self.depth
-
-
-def ev(run, type, agent="", **payload):
-    return RunEvent.objects.create(run=run, type=type, agent=agent, payload=payload)
-
-
-def acts(run, agent, why):
-    ev(run, "tool_call", agent, tool="list_slides", why=why, args={})
-    ev(run, "tool_result", agent, tool="list_slides", ok=True, text="x")
-
-
-def new_run():
-    run = Run.objects.create(workflow="slides", input={"topic": "x"})
-    ev(run, "step", label="گفتگو با Orchestrator")
-    return run
-
-
-def notes(flow):
-    return [i for ph in flow.phases for ln in ph.lane_list for i in ln.items if i.kind == "note"]
-
-
-def lanes_html(run):
-    flow = build_flow(run)
-    return render_to_string(
-        "panel/_flow_lanes.html",
-        {"run": run, "phase": flow.phases[-1], "flow": flow, "active": False},
-    )
-
-
-def test_the_final_reply_is_shown_once_as_the_message_not_as_a_second_note():
-    run = new_run()
-    acts(run, "orchestrator", "بررسی")
-    ev(run, "llm", "orchestrator", text=REPORT, tool_calls=[])
-    RunMessage.objects.create(run=run, role="assistant", content=REPORT)
-    flow = build_flow(run)
-    assert notes(flow) == []
-    assert [b.text for b in flow.items if b.kind == "bubble" and b.role == "assistant"] == [REPORT]
-
-
-def test_a_note_that_is_not_the_reply_stays_and_an_empty_lane_disappears():
-    run = new_run()
-    acts(run, "builder:s1", "ساخت")
-    ev(run, "llm", "builder:s1", text="ساخته شد؛ چک‌ها سبز.", tool_calls=[])
-    ev(run, "llm", "orchestrator", text=REPORT, tool_calls=[])
-    RunMessage.objects.create(run=run, role="assistant", content=REPORT)
-    flow = build_flow(run)
-    assert [n.text for n in notes(flow)] == ["ساخته شد؛ چک‌ها سبز."]
-    assert [ln.agent for ln in flow.phases[0].lane_list] == [
-        "builder:s1"
-    ]  # the orchestrator lane had nothing else
-
-
-def test_a_long_report_is_open_and_complete_in_a_single_lane():
-    run = new_run()
-    acts(run, "orchestrator", "بررسی")
-    ev(run, "llm", "orchestrator", text=REPORT, tool_calls=[])
-    html = lanes_html(run)
-    assert html.count("اسلایدها آماده است") == 12 and "data-md" in html
-    p = Depth("اسلایدها آماده است")
-    p.feed(html)
-    assert p.at == 0  # not inside any <details>
-
-
-def test_in_a_team_phase_the_reports_of_builders_stay_visible_outside_the_closed_lane():
-    run = new_run()
-    acts(run, "orchestrator", "هماهنگی")
-    acts(run, "builder:s1", "ساخت")
-    ev(run, "llm", "builder:s1", text="گزارش سازنده: عنوان بزرگ شد.", tool_calls=[])
-    ev(run, "llm", "image", text="گزارش تصویر: یک عکس مناسب پیدا شد.", tool_calls=[])
-    html = lanes_html(run)
-    for needle in ("گزارش سازنده", "گزارش تصویر"):
-        p = Depth(needle)
-        p.feed(html)
-        assert p.at == 0, needle
-    assert html.count("<details") >= 2  # the actions are still folded away
-```
+با `build_flow` و رندر `_flow_lanes.html`: گزارش نهایی Orchestrator که با `RunMessage` دستیار یکی است فقط یک‌بار (به‌عنوان پیام) نشان داده می‌شود و `Note` تکراری نمی‌ماند؛ گزارشی که پاسخ نهایی نیست می‌ماند و lane خالی حذف می‌شود؛ گزارش بلند (بیشتر از سقف قبلی) کامل و بیرون از هر `<details>` رندر می‌شود؛ و در فاز چندلانه گزارش سازنده‌ها و ایجنت تصویر بیرون از laneهای بسته دیده می‌شوند.
 
 ### تست‌های قدیمی
 
@@ -622,33 +143,19 @@ def test_in_a_team_phase_the_reports_of_builders_stay_visible_outside_the_closed
 - (۲) یک ساخت کامل جدید با جستجوی تصویر و ادامه‌ی چند نوبت؛ `manifest.json` را در `media/jobs/<run>/` با ویرایشگر UTF-8 باز کن.
 - (۳) در روند کار گزارش سازنده‌ها و ایجنت تصویر بدون باز کردن هیچ بخشی دیده شود.
 
-**`docs/README.md`:** ردیف تازه:
-
-```markdown
-| ۳۰ | رفع `UnicodeEncodeError` و نمایش گزارش‌ها | `encoding="utf-8"` همه‌جا + تست AST، `guards.failure_text` (محل خطا + لاگ بدون کلید)، `safe_snapshot`، گزارش ایجنت‌ها باز و بدون تکرار | [phase-30](phases/phase-30-utf8-and-reports.md) |
-```
+**`docs/README.md`:** ردیف تازه: «۳۰ · رفع `UnicodeEncodeError` و نمایش گزارش‌ها · `encoding="utf-8"` همه‌جا + تست AST، `guards.failure_text` (محل خطا + لاگ بدون کلید)، `safe_snapshot`، گزارش ایجنت‌ها باز و بدون تکرار · `phases/phase-30-utf8-and-reports.md`».
 
 ## ترتیب اجرا
 
 1. بخش ۱ (رمزنگاری) و `tests/test_utf8_io.py`. اگر تست جای دیگری هم پیدا کرد، همان را با `encoding="utf-8"` درست کن.
 2. بخش‌های ۲ و ۳ (`guards.py` و جاهای استفاده، `solo.py`، `orchestrate.py`) و `tests/test_failure_reports.py`.
 3. بخش‌های ۴ و ۵ (`flow.py`، دو قالب، CSS) و `tests/test_flow_notes.py`، سپس بازنویسی تست‌های قدیمی.
-4. اسناد و commit:
-
-```bash
-uv run pytest tests/test_utf8_io.py tests/test_failure_reports.py tests/test_flow_notes.py -q
-make lint && make test && uv run python manage.py doctor
-git add -A && git commit -m "phase-30: utf-8 file io, failure location, never lose a finished turn, open agent reports"
-```
+4. اسناد و commit: سه فایل تست تازه با هم اجرا شوند، بعد `make lint && make test && doctor` و commit با پیام `phase-30: utf-8 file io, failure location, never lose a finished turn, open agent reports`.
 
 ## معیار پذیرش
 
 - [ ] `make lint && make test && uv run python manage.py doctor` سبز و هیچ migration تازه‌ای ساخته نشده.
-- [ ] **روی ماشین خودت (ریشه‌ی باگ):** عنوان‌های عکس‌هایی که کاراکتر خارج از `cp1252` دارند را وارسی کن. نتیجه باید حداقل یک `asset_id` باشد:
-
-```bash
-uv run python manage.py shell -c "from apps.workflows.models import Asset; print([a.asset_id for a in Asset.objects.all() if any(ord(c) > 255 and not 0x600 <= ord(c) <= 0x6FF for c in (a.caption + a.alt))][:5])"
-```
+- [ ] **روی ماشین خودت (ریشه‌ی باگ):** عنوان‌های عکس‌هایی که کاراکتر خارج از `cp1252` دارند را وارسی کن (یک `shell -c` یک‌خطی روی `Asset` که `asset_id`های دارای کاراکتر خارج از محدوده‌ی لاتین و عربی را چاپ می‌کند). نتیجه باید حداقل یک `asset_id` باشد.
 
 - [ ] **روی ماشین خودت (رفع):** همان پروژه را ادامه بده؛ نوبت به‌جای خطا با گزارش نهایی تمام شود. در کنسول هیچ traceback نیست.
 - [ ] **روی ماشین خودت (ردیابی):** اگر خطای دیگری پیش آمد، پیام خط دوم `@ apps/...:خط in تابع` را دارد و کنسول traceback کامل را نشان می‌دهد.
