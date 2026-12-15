@@ -38,6 +38,7 @@ from apps.panel.usage import summarize
 from apps.services import seed as services_seed
 from apps.services.keytest import test_service_key
 from apps.services.models import ServiceConfig, ServiceKey
+from apps.social import publish as social_publish
 from apps.workflows import assets as workflow_assets
 from apps.workflows import (
     documents,
@@ -795,7 +796,8 @@ def flow_version(run, orphan: bool) -> str:
     ev = RunEvent.objects.filter(run_id=run.pk).aggregate(m=Max("id"))["m"] or 0
     ms = RunMessage.objects.filter(run_id=run.pk).aggregate(m=Max("id"))["m"] or 0
     lc = LLMCall.objects.filter(run_id=run.pk).aggregate(m=Max("id"))["m"] or 0
-    return f"{ev}.{ms}.{lc}.{run.status}.{int(run.busy)}.{int(orphan)}"
+    sp = social_publish.version(run.pk)
+    return f"{ev}.{ms}.{lc}.{run.status}.{int(run.busy)}.{int(orphan)}.{sp}"
 
 
 def tree_version(run) -> str:
@@ -876,6 +878,7 @@ def _workspace_ctx(run, *, orphan: bool, v: str, tv: str, tree: bool = True) -> 
         "status_key": "interrupted" if orphan else run.status,
         **_telemetry_ctx(run),
         **approval_ctx,
+        **social_publish.card_ctx(run),
     }
     if tree:
         ctx["tree"] = tree_mod.build_tree(run)
@@ -894,6 +897,7 @@ def _flow_response(request, run, *, force: bool = False):
     ctx["oob"] = True
     # کارت تایید فقط هنگام ورود/خروج از حالت waiting عوض می‌شود تا ویرایش کاربر پاک نشود
     ctx["with_approval"] = force or (q.get("ap") == "1") != bool(ctx.get("approval"))
+    ctx["with_publish"] = force or (q.get("pp") == "1") != bool(ctx.get("publish"))
     return render(request, "panel/_flow_oob.html", ctx)
 
 

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from apps.llm import router
 from apps.llm.errors import AllAttemptsFailed, LLMError
 from apps.llm.structured import StructuredOutputError, generate_model
+from apps.social import publish as social_publish
 from apps.workflows import (
     articles,
     builders,
@@ -201,6 +202,19 @@ class ReadArticleArgs(BaseModel):
     start: int = Field(1, ge=1, description="First line to read (400 lines per call)")
 
 
+class PublishTelegramArgs(BaseModel):
+    slides: list[SceneId] = Field(
+        min_length=1,
+        max_length=social_publish.MAX_SLIDES,
+        description="Built slides to publish, in publishing order (the order of the carousel)",
+    )
+    caption: str = Field(
+        max_length=social_publish.MAX_CAPTION,
+        description="Plain-text caption in the language of the deck: a hook first line, short paragraphs, a few "
+        "hashtags at the end. **bold** and line breaks only; no HTML, tables, images or tg:// links",
+    )
+
+
 def _anything_built(ctx: Ctx) -> bool:
     return any((ctx.workspace.root / "slides" / "main").glob("*.html"))
 
@@ -299,6 +313,18 @@ def read_article(ctx: Ctx, a: ReadArticleArgs) -> ToolOutput:
     if not rel.startswith(articles.DIR + "/"):
         return ToolOutput("ERROR: articles live under article/")
     return ToolOutput(ctx.workspace.read(rel, start=a.start))
+
+
+def publish_telegram(ctx: Ctx, a: PublishTelegramArgs) -> ToolOutput:
+    """Prepare the post and stop: only the user's click on the preview card sends it."""
+    try:
+        post = social_publish.propose(ctx.run_id, a.slides, a.caption)
+    except social_publish.PublishError as exc:
+        return ToolOutput(f"ERROR: {exc}")
+    return ToolOutput(
+        f"پیش‌نمایش پست تلگرام ({len(post.slides)} اسلاید) آماده است. اسلایدها و کپشن را در کارت "
+        "پایین ببین و تایید یا رد کن؛ تا تایید نکنی چیزی در کانال منتشر نمی‌شود."
+    )
 
 
 def _auto_findings(ctx: Ctx, scene_ids: list[str]) -> list[qa.QAFinding]:
@@ -433,6 +459,16 @@ def tools() -> list[ToolSpec]:
             "Read an article file (400 lines per call) when the report was cut or you need to read it again.",
             ReadArticleArgs,
             read_article,
+        ),
+        ToolSpec(
+            "publish_telegram",
+            "Prepare a post for the user's Telegram channel: the slides (built, in this order) as one carousel "
+            "plus a caption. It publishes NOTHING: it shows the user a preview card and ends your turn; the "
+            "post is sent only when the user presses approve. Call it only after the user asked to publish or "
+            "said yes when you asked.",
+            PublishTelegramArgs,
+            publish_telegram,
+            pauses=True,
         ),
         LIST_ASSETS_TOOL,
         RESEARCH_TOOL,

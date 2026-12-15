@@ -34,10 +34,12 @@ def _secrets() -> list[str]:
     try:
         from apps.llm.models import ApiKey
         from apps.services.models import ServiceKey
+        from apps.social.models import SocialAccount
 
         return [
             *ApiKey.objects.values_list("secret", flat=True),
             *ServiceKey.objects.values_list("secret", flat=True),
+            *SocialAccount.objects.values_list("token", flat=True),
         ]
     except Exception:  # noqa: BLE001  (wrong encryption key, no table...)
         return []

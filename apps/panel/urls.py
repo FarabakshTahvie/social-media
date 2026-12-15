@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from apps.panel import api, api_runs, views
+from apps.panel import api, api_runs, views, views_social
 
 router = DefaultRouter()
 router.register("providers", api.ProviderViewSet)
@@ -38,6 +38,19 @@ urlpatterns = [
     path("keys/<str:kind>/<int:pk>/<str:action>/", views.key_action, name="panel-key-action"),
     path("network/", views.network, name="panel-network"),
     path("network/<str:action>/", views.network_action, name="panel-network-action"),
+    path("social/", views_social.social, name="panel-social"),
+    path("social/telegram/save/", views_social.telegram_save, name="panel-social-telegram-save"),
+    path("social/telegram/test/", views_social.telegram_test, name="panel-social-telegram-test"),
+    path(
+        "runs/<uuid:pk>/publish/<int:post_id>/approve/",
+        views_social.publish_approve,
+        name="panel-publish-approve",
+    ),
+    path(
+        "runs/<uuid:pk>/publish/<int:post_id>/reject/",
+        views_social.publish_reject,
+        name="panel-publish-reject",
+    ),
     path("models/", views.profiles, name="panel-models"),
     path("profiles/<int:pk>/<str:action>/", views.profile_action, name="panel-profile-action"),
     path("usage/", views.usage, name="panel-usage"),

@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.llm",
     "apps.services",
+    "apps.social",
     "apps.workflows",
     "apps.panel",
 ]

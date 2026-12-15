@@ -31,6 +31,7 @@ config/            تنظیمات، urls
 apps/core/         رمزنگاری، دستور doctor
 apps/llm/          Provider, ApiKey, LLMModel, Profile, router, adapters, structured output
 apps/services/     ServiceKey (Tavily/Firecrawl) و کلاینت‌ها و keytest
+apps/social/       SocialAccount (توکن رمزنگاری‌شده)، SocialPost، telegram.py (کلاینت REST و پیام Rich)، publish.py (propose/claim/send)
 apps/workflows/    Run/Event، workspace فایل، assetها، uploads.py، image_finder، حلقه‌ی ایجنت، ابزارها، رندر، skill_runtime.py، گراف‌ها، runner
                    orchestrate.py (Orchestrator تیم)، builders.py (سازنده به‌ازای هر اسلاید)، image_agent.py (ایجنت تصویر)، writer.py (مقاله‌نویس)، articles.py (lint و متادیتای مقاله)، views.py (اندپوینت رونویسی)، threads.py (رشته‌ی پایدار)، guards.py (لغو و scrub)، vision_multi.py (بینایی چندتصویری: برچسب روی پیکسل، schema بسته، متن خروجی)
 apps/panel/        پنل (مدل‌های گفتگو، view + قالب htmx، static/panel/، setup.py، labels.py) و API (DRF)
@@ -79,6 +80,9 @@ tests/
 - **۳۹. مقاله‌نویس:** `apps/workflows/writer.py`. ایجنت پایدار با رشته‌های `writer`، `writer-search`، `writer-image` و پروفایل `writer`. فقط با `ask_writer` از Orchestrator بیدار می‌شود (بدون گیت تایید سناریو). همه‌ی اتچمنت‌های پروژه را با کد می‌شناسد. خروجی فقط Markdown زیر `article/`. نوشتن فقط با `fs_write`/`fs_edit` و `with_article_lint`. رسانه‌ی مقاله فقط محلی است (`assets/` ثبت‌شده یا `renders/`)، هرگز URL. گزارشش همیشه با کد مقاله (`articles.report_block`) به Orchestrator می‌رسد. Orchestrator برای مقاله دستور یا پیشنهاد نمی‌دهد و فقط اصلاح کاربر را عیناً منتقل می‌کند.
 - **۴۰. ویدیو:** فقط از `store_upload` (stream، سقف ۳۰۰MB). به‌صورت `Asset` با `vid_<sha8>` ثبت می‌شود. هیچ مدل یا ابزار دیدنی آن را نمی‌بیند (`resolve_image` رد می‌کند) و فقط در مقاله `<video controls>` می‌شود. هرگز به سازنده‌ی اسلاید داده نمی‌شود.
 - **۴۱. رونویسی HTTP:** `POST /api/transcribe/` فقط با `Authorization: Bearer <TRANSCRIBE_API_TOKEN>` (مقایسه با `hmac.compare_digest`). توکن خالی = اندپوینت وجود ندارد. از همان `transcribe_audio` می‌گذرد. فایل موقت همیشه پاک می‌شود. خطای provider با `safe_error` برمی‌گردد.
+- **۴۲. شبکه اجتماعی:** توکن هر شبکه فقط در `SocialAccount.token` (رمزنگاری‌شده؛ در UI فقط `masked`؛ روی آن فیلتر SQL نزن) و در `guards._secrets` هست. هر درخواست به تلگرام فقط از `telegram.call`؛ URL آن توکن دارد: لاگر `httpx` روی WARNING بماند و پیام خطا فقط از `scrub` و نام کلاس استثنا ساخته شود.
+- **۴۳. انتشار = تایید کاربر:** Orchestrator فقط `publish_telegram` را دارد که **فقط** `SocialPost(pending)` می‌سازد و نوبت را تمام می‌کند (`pauses`). ارسال واقعی تنها در view تایید (`panel-publish-approve`) با `publish.claim` + `publish.send` انجام می‌شود و فقط اگر `sha256` اسلایدها با پیش‌نمایش یکی باشد. هیچ مسیر دیگری `sendRichMessage` را صدا نمی‌زند. تصمیم کاربر (تایید یا رد) یک `RunMessage` برای Orchestrator می‌شود.
+- **۴۴. پیام Rich:** اسلایدها فقط از `renders/main/<scene>.png` (با `Workspace.resolve`) خوانده و آپلود می‌شوند؛ کپشن بدون HTML، `![` و `tg://`؛ `$` و `#` ابتدای خط در `_escape` می‌گریزند.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.
@@ -107,3 +111,4 @@ tests/
 - `store_upload` برای ویدیو `f.chunks()` را می‌خواند، نه `f.read()`.
 - ایجنت `chat` (حالت تک‌نفره، پروفایل `chat_agent`) با پروفایل `chat` آزمایشگاه یکی نیست.
 - پایتون ۳.۱۳ روی ویندوز متن را بدون `encoding` با `cp1252` می‌خواند و می‌نویسد؛ `json.dumps(ensure_ascii=False)` به فایل بدون `encoding` اولین کاراکتر خارج از `cp1252` را می‌شکند (عنوان عکس‌های وب این را دارند).
+- پیام Rich در کلاینت‌های قدیمی تلگرام ممکن است درست نمایش داده نشود؛ روی کانال واقعی با نسخه‌ی تازه‌ی کلاینت بررسی کن. فرم دقیق فیلدهای رسانه‌ی `sendRichMessage` از مستندات رسمی گرفته شده (STATUS.md، فاز ۳۴).

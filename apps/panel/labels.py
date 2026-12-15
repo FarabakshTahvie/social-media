@@ -102,6 +102,24 @@ def key_error_fa(kind: str) -> str:
     return KEY_ERRORS.get(kind or "", KEY_ERRORS["unknown"])
 
 
+SOCIAL_ERRORS = {
+    "auth": "توکن نامعتبر است یا آدرس پروکسی اشتباه است",
+    "chat": "کانال پیدا نشد؛ شناسه‌ی کانال را بررسی کن",
+    "forbidden": "بات اجازه‌ی دسترسی به کانال ندارد",
+    "not_admin": "بات ادمین کانال نیست یا اجازه‌ی ارسال پیام ندارد",
+    "rate_limit": "تلگرام محدودیت سرعت اعمال کرد؛ کمی بعد دوباره تلاش کن",
+    "network": "اتصال به تلگرام برقرار نشد؛ آدرس پروکسی و شبکه را بررسی کن",
+    "timeout": "پاسخی از تلگرام نیامد (timeout)",
+    "server": "خطای سمت تلگرام یا پروکسی؛ بعداً دوباره تلاش کن",
+    "bad_request": "تلگرام درخواست را رد کرد",
+    "unknown": "خطای ناشناخته",
+}
+
+
+def social_error_fa(kind: str) -> str:
+    return SOCIAL_ERRORS.get(kind or "", SOCIAL_ERRORS["unknown"])
+
+
 TOOL_FA = {
     "fs_list": "مرور فایل‌ها",
     "fs_read": "خواندن فایل",
@@ -148,6 +166,7 @@ TOOL_FA = {
     "compare_images": "مقایسه‌ی تصویرها",
     "describe_asset": "ثبت توضیح تصویر",
     "list_assets": "فهرست تصویرها",
+    "publish_telegram": "آماده‌سازی پست تلگرام",
 }
 HINT_KEYS = (
     "path",

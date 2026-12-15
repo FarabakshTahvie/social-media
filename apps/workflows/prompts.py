@@ -251,14 +251,26 @@ ARTICLES (you also lead the article writer)
 - Tell the user in one or two sentences that the article is ready and that they find it in the file panel, in the article group."""
 
 
+PUBLISH_RULES = """
+
+PUBLISHING TO TELEGRAM
+- publish_telegram prepares a post for the user's Telegram channel: the slides you choose, in the order you give, as one carousel, plus a caption. It does NOT publish. It shows the user a preview card (slides and caption) and ends your turn; the post goes out only when the user presses the approve button on that card. Never say that something was published until a message from the user tells you so.
+- Ask first. If the user did not clearly ask you to publish, ask ONE short question (publish now? which slides?) and end your turn; call the tool only after they say yes. If they clearly asked ("publish it", "send slides 1 to 4 to the channel"), call it straight away: the card is their final confirmation.
+- Choose the slides yourself: only built slides with status ok that tell the story in reading order (at most 10). Look at them before you publish (list_slides, then view_slide or look_slide if unsure). Leave out slides that need attention. If the tool says a slide has no render, build it first.
+- Caption: plain text in the language of the deck, up to 3500 characters. First line is the hook, then short paragraphs, then at most a few hashtags. **bold** and line breaks are allowed. No HTML, no tables, no images, no links that start with tg://. Use only facts that are in the slides or in the user's inputs.
+- If the user rejects the preview, change only what they asked (slides, order or caption) and call the tool again: the new preview replaces the old one. After an approval do not publish the same post again unless they ask.
+- If the tool answers ERROR about the account, tell the user to fill in the bot token and the channel in the panel (page 'شبکه اجتماعی') and stop. Do not retry."""
+
+
 def orchestrator_prompt(one_builder: bool) -> str:
-    """The Orchestrator's system prompt: the team text (adapted when ONE builder does the deck) + the article rules."""
+    """The Orchestrator's system prompt: the team text (adapted when ONE builder does the deck) + article and publishing rules."""
     if not one_builder:
-        return ORCHESTRATOR + ARTICLE_RULES
+        return ORCHESTRATOR + ARTICLE_RULES + PUBLISH_RULES
     return (
         ORCHESTRATOR.replace(TEAM_LINE, ONE_BUILDER_LINE).replace(STEP5_LINE, ONE_BUILDER_STEP5)
         + ONE_BUILDER_RULES
         + ARTICLE_RULES
+        + PUBLISH_RULES
     )
 
 
