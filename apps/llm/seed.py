@@ -162,4 +162,7 @@ PROFILES = {
         ["gemini-3-5-flash-lite", "deepseek-flash"],
     ),
     "vision": ("Vision (look tool)", "smart", ["gemini-3-5-flash-lite", "gemini-3-1-flash-lite"]),
+    "lead_planner": ("Lead planner", "ordered", ["gemini-3-6-flash", "claude-haiku-5-5"]),
+    "lead_extractor": ("Lead extractor", "smart", ["gemini-3-5-flash-lite", "deepseek-flash"]),
+    "lead_judge": ("Lead judge", "smart", ["gemini-3-5-flash-lite", "deepseek-flash"]),
 }

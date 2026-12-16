@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-15 · **فاز جاری:** ۳۴ (شبکه اجتماعی (تلگرام) و انتشار اسلاید توسط Orchestrator) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `398 passed` (فاز ۳۴: ۱۶ تست جدید سبز؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK)
+**آخرین به‌روزرسانی:** 2026-12-16 · **فاز جاری:** ۳۵ (مشتری‌یاب: جستجوی زمان‌بندی‌شده‌ی مشتری هدف) تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `461 passed` (فاز ۳۵: ۶۳ تست جدید سبز؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK؛ Redis فقط WARN)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -42,6 +42,7 @@
 | ۳۲ | بینایی چندتصویری | ⚠ تمام ولی مورد باز دارد | `vision_multi.py` (برچسب شناسه روی پیکسل، schema بسته با اعتبارسنجی و ترمیم، متن ساخته‌شده توسط کد)، `look` چندهدفه و `look_slide` با `mode=each|compare`، `SKIPPED` برای SVG، برچسب‌های `مقایسه‌ی بصری`، دو فایل تست تازه |
 | ۳۳ | مقاله‌نویس، ویدیو و رونویسی HTTP | ⚠ تمام ولی مورد باز دارد | `articles.py` و `writer.py` (رشته‌های پایدار `writer`، `writer-search`، `writer-image`، پروفایل `writer`، `with_article_lint`، `ask_writer`/`read_article`)، `Upload.Kind.VIDEO` با stream و `vid_<sha8>` + HTTP Range در `media` + `SpooledTemporaryFile`، گروه «مقاله» و رندر DOMPurify/marked در پنل، اندپوینت `POST /api/transcribe/` با `TRANSCRIBE_API_TOKEN` و migration `0009_alter_upload_kind`، ۶ تست تازه سبز (`382 passed`) |
 | ۳۴ | شبکه اجتماعی (تلگرام) و انتشار اسلاید | ⚠ تمام ولی مورد باز دارد | `apps/social` (`SocialAccount`، `SocialPost`، `telegram.py`، `publish.py`)، صفحه‌ی `/panel/social/`، ابزار `publish_telegram` (فقط پیش‌نمایش می‌سازد و `pauses` است)، کارت پیش‌نمایش/تایید در ستون وسط، ارسال با `sendRichMessage` فقط بعد از تایید، بررسی `sha256` اسلایدها، `PUBLISH_RULES` در پرامپت، توکن در `guards._secrets`، `tests/test_social.py` |
+| ۳۵ | مشتری‌یاب (Leads) | ⚠ تمام ولی مورد باز دارد | `apps/leads` (۱۱ مدل، `seed.py`، `fetcher.py`، `search.py`، `coverage.py`، `resolve.py`، `pipeline.py`، `service.py`، `tasks.py`)، گراف `leads`، Celery تکی با `heartbeat_at`، صفحه‌ی `/panel/leads/` و CSV، ۷ فایل تست (`461 passed`) |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -108,6 +109,17 @@
 - [ ] بعد از ساخت پیش‌نمایش، یک اسلاید را دوباره رندر کن و تایید بزن: باید رد شود و دلیل روی کارت باشد.
 - [ ] وسط ارسال شبکه را قطع کن: کارت `pending` بماند، دلیل را نشان بدهد و تلاش دوباره کار کند.
 - [ ] کلاینت‌های موبایل و دسکتاپ تلگرام: نمایش کاروسل و کپشن فارسی (راست‌چین، قیمت‌ها و هشتگ‌ها) درست باشد.
+- [ ] **روی ماشین خودت (فاز ۳۵):** `redis-cli ping`؛ `make worker` ← در لاگ تسک‌های `leads.tick` و `leads.execute` ثبت‌اند و tick هر دقیقه اجرا می‌شود. روی ویندوز اگر `-P threads` جواب نداد `make worker-solo`.
+- [ ] **روی ماشین خودت (فاز ۳۵):** کمپین نمونه (مثلاً تهویه‌ی مطبوع، با «همه‌ی استان‌ها») بساز و «اجرا الان» بزن؛ روند را در `/panel/runs/<id>/` ببین و leadها و Evidence را بررسی کن.
+- [ ] **روی ماشین خودت (فاز ۳۵):** اجرای دوم همان کمپین ← تماس `leads:extract` در `/panel/usage/` باید چند برابر کمتر باشد.
+- [ ] **روی ماشین خودت (فاز ۳۵):** وسط یک اجرا worker را با kill سخت بکش ← حداکثر ~۲ دقیقه بعد از بالا آمدن مجدد، اجرا ادامه یابد و lead تکراری نسازد.
+- [ ] **روی ماشین خودت (فاز ۳۵):** پاسخ واقعی Firecrawl برای یک URL با 404 و یکی با 403 را ببین و مطمئن شو `metadata.statusCode` و `metadata.error` می‌آید.
+- [ ] **روی ماشین خودت (فاز ۳۵):** روی ۵ URL واقعی `.ir` رفتار httpx و Firecrawl را مقایسه کن (ژئو-بلاک؟ نسبت `fetched_by`).
+- [ ] **روی ماشین خودت (فاز ۳۵):** `trafilatura.extract(..., output_format="markdown")` روی یک صفحه‌ی فارسی؛ اگر پارامتر در نسخه‌ی نصب‌شده نبود، `include_formatting=True` جایگزین شود.
+- [ ] **روی ماشین خودت (فاز ۳۵):** کیفیت query فارسی و نتایج بی‌تاریخ با `start_date`.
+- [ ] **روی ماشین خودت (فاز ۳۵):** ۲۰ lead را چشمی بررسی کن: ادغام اشتباه، تلفن ساختگی، شمارنده‌ی `dropped`.
+- [ ] **روی ماشین خودت (فاز ۳۵):** `ps` رم worker (انتظار ≈ ۲۵۰–۳۵۰ MB).
+- [ ] **روی ماشین خودت (فاز ۳۵):** CSV در اکسل با فارسی درست باز شود.
 
 ## تصمیم‌های گرفته‌شده
 - Playwright برای رندر؛ شبکه‌ی رندر = allow-list CDN با نسخه‌ی pin‌شده + کش دیسکی؛ تصویر فقط محلی (Firecrawl).
@@ -120,7 +132,19 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
-همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار)، فاز ۲۹ (Orchestrator با رشته‌ی پایدار)، فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها)، فاز ۳۱ (حالت سازنده‌ی واحد)، فاز ۳۲ (بینایی چندتصویری)، فاز ۳۳ (مقاله‌نویس، ویدیو به‌عنوان اتچمنت و اندپوینت رونویسی) و فاز ۳۴ (شبکه اجتماعی تلگرام و انتشار اسلاید توسط Orchestrator) پیاده شده‌اند (`398 passed`؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK). موارد «روی ماشین خودت» فازهای ۲۴ تا ۳۴ هنوز باز است.
+همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ (حالت تک‌نفره: ایجنت Chat)، فاز ۲۸ (زیرساخت: رشته‌ی پایدار، پنجره‌ی تصویر، هزینه‌ی cache‌دار)، فاز ۲۹ (Orchestrator با رشته‌ی پایدار)، فاز ۳۰ (رفع `UnicodeEncodeError`، ردیابی خطا و نمایش باز گزارش ایجنت‌ها)، فاز ۳۱ (حالت سازنده‌ی واحد)، فاز ۳۲ (بینایی چندتصویری)، فاز ۳۳ (مقاله‌نویس، ویدیو به‌عنوان اتچمنت و اندپوینت رونویسی)، فاز ۳۴ (شبکه اجتماعی تلگرام و انتشار اسلاید توسط Orchestrator) و فاز ۳۵ (مشتری‌یاب: کمپین، pipeline، Celery تکی) پیاده شده‌اند (`461 passed`؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK؛ Redis فقط WARN). موارد «روی ماشین خودت» فازهای ۲۴ تا ۳۵ هنوز باز است.
+
+یافته‌های فاز ۳۵ (مشتری‌یاب / Leads):
+- وابستگی‌های تازه: `celery[redis]>=5.5`، `redis>=5`، `trafilatura>=2.0`، `rapidfuzz>=3.9`، `phonenumbers>=8.13`؛ `uv.lock` از `.gitignore` برداشته و commit شد؛ `celerybeat-schedule*` به `.gitignore` اضافه شد.
+- `config/celery.py` + `config/__init__.py` (app سلری، `autodiscover_tasks`)، بلوک `CELERY_*`/`REDIS_URL`/`LEADS_USER_AGENT` در `settings.py` (صف `leads`، `acks_late`، `visibility_timeout=4h`، beat `leads-tick` هر ۶۰ ثانیه)، سرویس `redis` در `compose.yaml`، اهداف `worker`/`worker-solo` در `Makefile`.
+- `Run.heartbeat_at` + migration `workflows/0010_run_heartbeat_at`؛ در `runner.py`: `HEARTBEAT_EVERY_S=15`/`HEARTBEAT_STALE_S=90`، `claim_for_worker` (اتمی: `queued→start`، heartbeat کهنه → `continue`، وگرنه `skip`)، `heartbeat()` (thread دیمن + `connection.close()`)، `is_orphan` برای leads فقط بر پایه‌ی heartbeat (queued هرگز orphan نیست)، و رفع باگ لغو در آخرین نود (`execute` قبل از `DONE` وضعیت `CANCELLED` را دوباره می‌خواند).
+- اپ `apps/leads`: مدل‌های `ProfileType`، `Campaign`، `Lead`، `LeadIdentifier`، `Evidence`، `Project`، `ProjectRole`، `SourcePage`، `DomainState`، `QueryLog`، `CoverageCell` (migration `leads/0001_initial`)؛ `seed.py` (۳۱ استان + سه نوع پیش‌فرض، `ensure()` از `seed_models` صدا زده می‌شود)؛ ماژول‌های خالص `urltools.py`، `names.py`، `contacts.py`، `hashing.py`، `scoring.py`؛ `schemas.py` (pydantic بسته)، `prompts.py` (PLANNER/EXTRACTOR/JUDGE + سازنده‌ی پیام‌ها)، `fetcher.py` (SSRF، robots کش‌شده، throttle، دروازه‌ی دامنه، fallback فایرکراول، `looks_blocked`/`looks_login`، رمزگشایی `charset_normalizer` + `trafilatura`)، `search.py` (Tavily سپس Firecrawl)، `coverage.py`، `resolve.py` (`LeadIndex`، merge، fill-if-empty، داور فازی، پروژه‌ها)، `pipeline.py` (init/plan/collect/process/enrich/finalize + `Deps`)، `service.py` (`start_campaign_run`، `tick` با جارو و `select_for_update(skip_locked=True)`، `run` با claim/heartbeat/ادامه از چک‌پوینت)، `tasks.py` (`leads.tick`، `leads.execute`).
+- گراف `apps/workflows/graphs/leads.py` (`@register("leads")`): `init → plan → collect → process → enrich → finalize`؛ نودها `RunCancelled` را عادی برمی‌گردانند و `BudgetExceeded`/`TimeoutError` را به `stopped` + `finalize` تبدیل می‌کنند (و نودهای بعدی با دیدن `stopped` رد می‌شوند).
+- `apps/services/clients.py`: `tavily_search(..., start_date=None)`؛ `Scrape` + `firecrawl_scrape(url, want_links, max_age_ms)` که `metadata.statusCode/error/title` و `links` را برمی‌گرداند؛ `firecrawl_scrape_markdown` حالا wrapper آن است.
+- پروفایل‌های `lead_planner`/`lead_extractor`/`lead_judge` در `llm/seed.py` (به `setup.REQUIRED` اضافه نشدند)؛ برچسب‌ها و `PROFILE_ORDER` در `labels.py`؛ شاخه‌ی `log` در `flow.py` (رویداد `log` به‌شکل `Note`)؛ `run_continue` برای leads از `service.enqueue` استفاده می‌کند نه thread؛ `doctor.py` پنج بسته‌ی تازه + چک Redis (فقط WARN).
+- پنل: `views_leads.py` + `CampaignForm` + قالب‌های `leads.html`/`lead_campaign.html`/`_lead_form.html`/`_lead_table.html`/`_lead_detail.html`؛ مسیرهای `/panel/leads/`، `/panel/leads/new/`، `/panel/leads/<id>/` (+save/toggle/delete/run/table/export) و `/panel/leads/lead/<id>/`؛ آیتم «مشتری‌یاب» در `_nav.html`.
+- تست‌ها: `test_leads_text.py` (۸)، `test_leads_fetcher.py` (۱۳)، `test_leads_resolve.py` (۱۱)، `test_leads_pipeline.py` (۱۲)، `test_leads_schedule.py` (۸)، `test_leads_panel.py` (۷)، `test_leads_rules.py` (۴) — مجموع ۶۳ تست جدید؛ کل مجموعه `461 passed`؛ `ruff` و `doctor` سبز.
+- **موارد باز برای بررسی روی ماشین خودت:** همه‌ی ۱۱ بند «روی ماشین خودت» §۱۱ سند فاز (worker و beat واقعی، اجرای کمپین نمونه، کاهش تماس در اجرای دوم، kill سخت worker و ادامه، پاسخ واقعی Firecrawl با 404/403، مقایسه‌ی httpx/Firecrawl روی `.ir`، خروجی trafilatura فارسی، کیفیت کوئری و `start_date`، بررسی چشمی ۲۰ lead، رم worker، CSV در اکسل).
 
 یافته‌های فاز ۳۴ (شبکه اجتماعی تلگرام و انتشار اسلاید):
 - بررسی مستندات رسمی Bot API تلگرام (گام ۰):

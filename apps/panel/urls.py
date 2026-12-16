@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from apps.panel import api, api_runs, views, views_social
+from apps.panel import api, api_runs, views, views_leads, views_social
 
 router = DefaultRouter()
 router.register("providers", api.ProviderViewSet)
@@ -41,6 +41,16 @@ urlpatterns = [
     path("social/", views_social.social, name="panel-social"),
     path("social/telegram/save/", views_social.telegram_save, name="panel-social-telegram-save"),
     path("social/telegram/test/", views_social.telegram_test, name="panel-social-telegram-test"),
+    path("leads/", views_leads.leads_list, name="panel-leads"),
+    path("leads/new/", views_leads.campaign_create, name="panel-leads-new"),
+    path("leads/lead/<int:pk>/", views_leads.lead_detail, name="panel-lead-detail"),
+    path("leads/<int:pk>/", views_leads.campaign_page, name="panel-lead-campaign"),
+    path("leads/<int:pk>/save/", views_leads.campaign_save, name="panel-lead-save"),
+    path("leads/<int:pk>/toggle/", views_leads.campaign_toggle, name="panel-lead-toggle"),
+    path("leads/<int:pk>/delete/", views_leads.campaign_delete, name="panel-lead-delete"),
+    path("leads/<int:pk>/run/", views_leads.campaign_run, name="panel-lead-run"),
+    path("leads/<int:pk>/table/", views_leads.campaign_table, name="panel-lead-table"),
+    path("leads/<int:pk>/export/", views_leads.campaign_export, name="panel-lead-export"),
     path(
         "runs/<uuid:pk>/publish/<int:post_id>/approve/",
         views_social.publish_approve,

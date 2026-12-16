@@ -4,6 +4,11 @@ version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
     "cryptography>=51.0.1",
+    "celery[redis]>=5.5",
+    "redis>=5",
+    "trafilatura>=2.0",
+    "rapidfuzz>=3.9",
+    "phonenumbers>=8.13",
     "django>=6.1,<6.2",
     "django-environ>=0.14.0",
     "django-htmx>=1.29.0",

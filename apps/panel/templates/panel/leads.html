@@ -1,0 +1,64 @@
+{% extends "panel/base.html" %}
+{% load panel_extras %}
+{% block title %}مشتری‌یاب{% endblock %}
+{% block content %}
+{% include "panel/_page_header.html" with title="مشتری‌یاب" subtitle="کمپین‌ها: جستجوی زمان‌بندی‌شده‌ی مشتری هدف؛ هر lead با شاهد و منبع، بدون تماس تکراری." %}
+
+{% if not profiles_ready %}
+<div class="surface mb-4 border-s-4 border-s-[var(--color-error)] p-4">
+  <div class="mb-2 flex items-center gap-2 text-sm font-medium">{% icon "alert-triangle" "size-4" %}<span>پروفایل‌های مشتری‌یاب آماده نیستند</span></div>
+  <ul class="space-y-1 text-xs">
+    {% for p in profiles %}{% if not p.ok %}
+    <li class="flex items-center gap-2"><span class="size-2 rounded-full bg-[var(--color-error)]"></span><span>{{ p.label }}</span><span class="ltr mono text-3">{{ p.slug }}</span></li>
+    {% endif %}{% endfor %}
+  </ul>
+  <p class="mt-2 text-xs text-3">در ترمینال <span class="ltr mono">uv run python manage.py seed_models</span> را اجرا کن و در صفحه‌ی کلیدها برای مدل‌های این پروفایل‌ها کلید بگذار.</p>
+</div>
+{% endif %}
+{% if missing_services %}
+<div class="surface mb-4 border-s-4 border-s-[var(--color-warning)] p-4 text-xs text-2">
+  {% icon "alert-triangle" "size-4" %}
+  کلید سرویس {% if "tavily" in missing_services %}Tavily{% endif %}{% if "tavily" in missing_services and "firecrawl" in missing_services %} و {% endif %}{% if "firecrawl" in missing_services %}Firecrawl{% endif %} ثبت نشده؛ مرحله‌ی جستجو در لاگ اجرا ثبت می‌شود و آدرس‌های بذر ادامه می‌دهند.
+</div>
+{% endif %}
+
+<div class="grid gap-4 lg:grid-cols-5">
+  <div class="surface p-4 lg:col-span-3">
+    <h2 class="mb-3 text-base font-semibold">کمپین‌ها</h2>
+    {% if campaigns %}
+    <table class="table table-sm">
+      <thead>
+        <tr>
+          <th>نام</th>
+          <th>وضعیت</th>
+          <th>فاصله</th>
+          <th>اجرای بعدی</th>
+          <th>lead</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in campaigns %}
+        <tr class="hover">
+          <td>
+            <a class="link font-medium" href="{% url 'panel-lead-campaign' c.pk %}">{{ c.name }}</a>
+            {% if c.active %}<span class="chip ms-1" data-s="running">در حال اجرا</span>{% endif %}
+          </td>
+          <td><span class="chip" data-s="{% if c.enabled %}ok{% else %}disabled{% endif %}">{% if c.enabled %}فعال{% else %}غیرفعال{% endif %}</span></td>
+          <td class="text-xs text-2">{{ c.get_interval_hours_display }}</td>
+          <td class="num text-xs text-3">{{ c.next_run_at|date:"m/d H:i" }}</td>
+          <td class="num">{{ c.leads_count }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    {% include "panel/_empty.html" with title="هنوز کمپینی نساخته‌اید" hint="از فرم کنار، اولین کمپین مشتری‌یاب را بساز." %}
+    {% endif %}
+  </div>
+
+  <div class="surface p-4 lg:col-span-2">
+    <h2 class="mb-3 text-base font-semibold">کمپین تازه</h2>
+    {% include "panel/_lead_form.html" with submit_label="ساخت کمپین" %}
+  </div>
+</div>
+{% endblock %}

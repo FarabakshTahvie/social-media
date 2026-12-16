@@ -1,0 +1,45 @@
+{% load panel_extras %}
+<div id="lead-table">
+  {% if leads %}
+  <table class="table table-sm">
+    <thead>
+      <tr>
+        <th>نام</th>
+        <th>نوع</th>
+        <th>شهر</th>
+        <th>امتیاز</th>
+        <th>وضعیت</th>
+        <th>تماس</th>
+        <th>آخرین مشاهده</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for lead in leads %}
+      <tr class="hover">
+        <td>
+          <a class="link font-medium" href="{% url 'panel-lead-detail' lead.pk %}" hx-get="{% url 'panel-lead-detail' lead.pk %}" hx-target="#modal-slot" hx-swap="innerHTML">{{ lead.name }}</a>
+        </td>
+        <td class="text-xs text-2">{{ lead.type.name }}</td>
+        <td class="text-xs">{{ lead.city }}</td>
+        <td class="num">{{ lead.score }}</td>
+        <td><span class="chip" data-s="{{ lead.status }}">{{ lead.status_fa }}</span></td>
+        <td class="ltr mono text-xs text-3">
+          {% for ident in lead.ident_list %}{% if ident.kind == "phone" or ident.kind == "email" %}<span class="me-2">{{ ident.value }}</span>{% endif %}{% endfor %}
+        </td>
+        <td class="num text-xs text-3">{{ lead.last_seen_at|date:"m/d H:i" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-3">
+    <span><span class="num">{{ total }}</span> نتیجه</span>
+    <div class="flex items-center gap-2">
+      {% if has_prev %}<button class="btn btn-xs" hx-get="{% url 'panel-lead-table' campaign.pk %}?{{ prev_qs }}" hx-target="#lead-table" hx-swap="innerHTML">قبلی</button>{% endif %}
+      <span class="num">صفحه {{ page }}</span>
+      {% if has_next %}<button class="btn btn-xs" hx-get="{% url 'panel-lead-table' campaign.pk %}?{{ next_qs }}" hx-target="#lead-table" hx-swap="innerHTML">بعدی</button>{% endif %}
+    </div>
+  </div>
+  {% else %}
+  {% include "panel/_empty.html" with title="هنوز leadی پیدا نشده" hint="کمپین را اجرا کن یا فیلترها را عوض کن." %}
+  {% endif %}
+</div>

@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "apps.llm",
     "apps.services",
     "apps.social",
+    "apps.leads",
     "apps.workflows",
     "apps.panel",
 ]
@@ -151,6 +152,22 @@ RENDER_CACHE_DIR = MEDIA_ROOT / "render-cache"  # پاسخ CDNها اینجا ک
 QA_ENABLED = env.bool("QA_ENABLED", default=True)
 QA_MAX_ROUNDS = env.int("QA_MAX_ROUNDS", default=2)
 QA_IMAGE_SIDE = env.int("QA_IMAGE_SIDE", default=1024)
+
+# Celery و مشتری‌یاب (Leads)
+REDIS_URL = env("REDIS_URL", default="redis://127.0.0.1:6379/0")
+CELERY_BROKER_URL = REDIS_URL
+CELERY_TASK_DEFAULT_QUEUE = "leads"
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": 4 * 3600}
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_EAGER", default=False)
+CELERY_TASK_EAGER_PROPAGATES = True
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_BEAT_SCHEDULE = {"leads-tick": {"task": "leads.tick", "schedule": 60.0}}
+LEADS_USER_AGENT = env("LEADS_USER_AGENT", default="Mozilla/5.0 (compatible; SlidegenBot/1.0)")
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",

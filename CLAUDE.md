@@ -17,6 +17,8 @@ make up          # Postgres
 make migrate
 make run         # http://127.0.0.1:8000/panel/  و /admin/  (با --reload: برای توسعه)
 make run-stable  # بدون --reload: برای اجرای واقعی طولانی (reload thread اجراها را می‌کُشد)
+make worker      # worker تکی leads با beat (-P threads -c 2 -B)
+make worker-solo # همان با pool نوع solo (اگر -P threads روی ویندوز جواب نداد)
 make test        # pytest
 make lint        # ruff
 uv run python manage.py doctor        # سلامت محیط و چک‌لیست راه‌اندازی
@@ -32,6 +34,7 @@ apps/core/         رمزنگاری، دستور doctor
 apps/llm/          Provider, ApiKey, LLMModel, Profile, router, adapters, structured output
 apps/services/     ServiceKey (Tavily/Firecrawl) و کلاینت‌ها و keytest
 apps/social/       SocialAccount (توکن رمزنگاری‌شده)، SocialPost، telegram.py (کلاینت REST و پیام Rich)، publish.py (propose/claim/send)
+apps/leads/        کمپین، Lead/Project/Evidence، fetcher، resolve، pipeline، tasks (Celery)
 apps/workflows/    Run/Event، workspace فایل، assetها، uploads.py، image_finder، حلقه‌ی ایجنت، ابزارها، رندر، skill_runtime.py، گراف‌ها، runner
                    orchestrate.py (Orchestrator تیم)، builders.py (سازنده به‌ازای هر اسلاید)، image_agent.py (ایجنت تصویر)، writer.py (مقاله‌نویس)، articles.py (lint و متادیتای مقاله)، views.py (اندپوینت رونویسی)، threads.py (رشته‌ی پایدار)، guards.py (لغو و scrub)، vision_multi.py (بینایی چندتصویری: برچسب روی پیکسل، schema بسته، متن خروجی)
 apps/panel/        پنل (مدل‌های گفتگو، view + قالب htmx، static/panel/، setup.py، labels.py) و API (DRF)
@@ -83,6 +86,15 @@ tests/
 - **۴۲. شبکه اجتماعی:** توکن هر شبکه فقط در `SocialAccount.token` (رمزنگاری‌شده؛ در UI فقط `masked`؛ روی آن فیلتر SQL نزن) و در `guards._secrets` هست. هر درخواست به تلگرام فقط از `telegram.call`؛ URL آن توکن دارد: لاگر `httpx` روی WARNING بماند و پیام خطا فقط از `scrub` و نام کلاس استثنا ساخته شود.
 - **۴۳. انتشار = تایید کاربر:** Orchestrator فقط `publish_telegram` را دارد که **فقط** `SocialPost(pending)` می‌سازد و نوبت را تمام می‌کند (`pauses`). ارسال واقعی تنها در view تایید (`panel-publish-approve`) با `publish.claim` + `publish.send` انجام می‌شود و فقط اگر `sha256` اسلایدها با پیش‌نمایش یکی باشد. هیچ مسیر دیگری `sendRichMessage` را صدا نمی‌زند. تصمیم کاربر (تایید یا رد) یک `RunMessage` برای Orchestrator می‌شود.
 - **۴۴. پیام Rich:** اسلایدها فقط از `renders/main/<scene>.png` (با `Workspace.resolve`) خوانده و آپلود می‌شوند؛ کپشن بدون HTML، `![` و `tg://`؛ `$` و `#` ابتدای خط در `_escape` می‌گریزند.
+- **۴۵. اجرای بی‌ناظر فقط با Celery:** `workflow="leads"` فقط از `apps/leads/tasks.py` (worker تکی `-P threads -c 2 -B`) اجرا می‌شود، هرگز با `runner.start` یا thread در پروسه‌ی وب. اسلایدها و چت همچنان thread‌اند. شروع فقط با `runner.claim_for_worker` و worker هر ۱۵ ثانیه `Run.heartbeat_at` می‌نویسد؛ orphan بودن leads فقط از heartbeat است. به `time_limit`/`revoke(terminate)` تکیه نکن؛ سقف زمان در pipeline است.
+- **۴۶. دانلود صفحه فقط از `apps/leads/fetcher.fetch`:** httpx فقط آنجا import می‌شود؛ SSRF guard، robots، throttle، دروازه‌ی دامنه و fallback به Firecrawl (فقط از `clients.firecrawl_scrape`) همان‌جاست. وضعیت سایت هدف از `metadata.statusCode` خوانده می‌شود و کد HTTP خود Firecrawl با آن اشتباه گرفته نمی‌شود.
+- **۴۷. ترتیب هزینه:** `url_key` + TTL ← hash محتوا ← simhash ← فقط آن‌گاه LLM. هیچ تماس LLM برای صفحه‌ی دیده‌شده در TTL، بدون تغییر hash، یا تقریباً تکراری نیست.
+- **۴۸. شناسه‌های تماس را کد می‌سازد:** تلفن/ایمیل/سایت/شبکه فقط با regex و `contacts.py` استخراج و نرمال می‌شود. مقدار ساخته‌ی LLM که در صفحه نیست دور ریخته می‌شود. یکتایی `(campaign, kind, value)` با DB است. شناسه‌ی مشترک چند lead در یک صفحه هویتی نیست.
+- **۴۹. بدون شاهد نیست:** هر مقدار lead یک `Evidence` (URL منبع + snippet ≤ ۳۰۰) دارد. merge فقط fill-if-empty است و مقدار پرشده بی‌صدا بازنویسی نمی‌شود. متن کامل صفحه ذخیره نمی‌شود.
+- **۵۰. سقف‌ها در کد:** `max_queries`، `max_pages`، `cells_per_run`، `MAX_JUDGE_CALLS`، `MAX_ENRICH`، `ENRICH_PAGES`، `Run.token_budget`، `MAX_RUN_SECONDS` در کد اعمال می‌شوند، نه در پرامپت. انتخاب سلول‌های پوشش با کد است و LLM فقط متن query را می‌نویسد.
+- **۵۱. خطای صفحه نتیجه است:** هر شکست صفحه به `SourcePage.status` و retry طبق جدول تبدیل می‌شود و اجرا را نمی‌اندازد. خطای ذخیره‌شده از `safe_error` می‌گذرد (قاعده‌ی ۱۹).
+- **۵۲. داده‌ی شخصی:** فقط تماس کاری عمومی؛ صفحه‌ی ورود (login) خوانده نمی‌شود؛ `robots.txt` رعایت می‌شود؛ هیچ کدی برای دورزدن بلاک یا captcha نوشته نمی‌شود (تنها escalation همان `proxy=auto` فایرکراول است).
+- **۵۳. ضد اضافه‌کاری (دائمی برای همه‌ی فازها):** فقط چیزی بساز که سند فاز گفته. فایل، مدل، فیلد، endpoint، صفحه، تنظیم، ابزار، کتابخانه، migration و تست خارج از سند ممنوع است؛ abstraction و flag برای آینده ممنوع؛ refactor و فرمت‌دهی کد بی‌ربط ممنوع؛ ایده‌ی جدید فقط در `STATUS.md` ثبت می‌شود؛ ابهام یعنی بپرس.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.
@@ -112,3 +124,12 @@ tests/
 - ایجنت `chat` (حالت تک‌نفره، پروفایل `chat_agent`) با پروفایل `chat` آزمایشگاه یکی نیست.
 - پایتون ۳.۱۳ روی ویندوز متن را بدون `encoding` با `cp1252` می‌خواند و می‌نویسد؛ `json.dumps(ensure_ascii=False)` به فایل بدون `encoding` اولین کاراکتر خارج از `cp1252` را می‌شکند (عنوان عکس‌های وب این را دارند).
 - پیام Rich در کلاینت‌های قدیمی تلگرام ممکن است درست نمایش داده نشود؛ روی کانال واقعی با نسخه‌ی تازه‌ی کلاینت بررسی کن. فرم دقیق فیلدهای رسانه‌ی `sendRichMessage` از مستندات رسمی گرفته شده (STATUS.md، فاز ۳۴).
+- با pool نوع `threads` و `solo` دستور `time_limit` و `revoke(terminate=True)` کار نمی‌کند. لغو از طریق وضعیت DB و سقف زمان داخل pipeline است.
+- `visibility_timeout` پیش‌فرض Redis یک ساعت است. بلندتر از `MAX_RUN_SECONDS` است (۴ ساعت) تا تسک وسط کار دوباره تحویل نشود. اگر باز هم تحویل شد، claim آن را `skip` می‌کند.
+- روی ویندوز اگر worker با Ctrl+C سخت بسته شد و `celerybeat-schedule` خراب شد، فایل را پاک کن.
+- Tavily فیلتر تاریخ را بر اساس تاریخ انتشار صفحه می‌زند، نه آخرین به‌روزرسانی، و `filter_by_published_date` نتایج بی‌تاریخ را هم حذف می‌کند. این پارامتر را روشن نکن و نتایج بی‌تاریخ را با TTL و hash صفحه مدیریت کن.
+- در Firecrawl حالت `proxy=auto` اگر proxy ساده شکست بخورد خودش با stealth دوباره تلاش می‌کند و تا ۵ کردیت می‌گیرد. پس برای 403 دستی retry نزن و کردیت را از `fetched_by="firecrawl"` بشمار.
+- `_FC_LOCK` و throttle دامنه داخل پروسه‌اند. با یک worker درست‌اند و با دو worker موازی نیستند.
+- `select_for_update(skip_locked=True)` روی SQLite نادیده گرفته می‌شود. تست tick روی SQLite فقط منطق را می‌سنجد، نه قفل را؛ قفل واقعی روی Postgres است.
+- تلفن مرکزی یک فهرست یا شرکت، شناسه‌ی هویتی نیست. قاعده‌ی «ادعای دو lead در یک صفحه» و «هم‌نوع» برای همین است. این‌ها را شل نکن.
+- Persian: همیشه `names.name_key` را برای مقایسه به کار ببر و هرگز نام خام را مقایسه نکن (`ي/ی`، `ك/ک`، نیم‌فاصله).

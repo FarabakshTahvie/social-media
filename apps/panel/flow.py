@@ -181,6 +181,8 @@ def build_flow(
             phase.end = at
         if t == "step":
             new_phase(p.get("label", ""), e.id, at)
+        elif t == "log":
+            lane(e.agent, at).items.append(Note(e.id, p.get("text", "")))
         elif t == "error":
             flow.items.append(Failure(e.id, p.get("error", "")))
         elif t == "llm":  # پاسخ بدون ابزار = گزارش یا جواب نهایی ایجنت

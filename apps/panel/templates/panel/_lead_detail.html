@@ -1,0 +1,91 @@
+{% load panel_extras %}
+<dialog class="modal modal-open" id="lead-detail">
+  <div class="modal-box max-w-3xl">
+    <div class="mb-4 flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h3 class="text-base font-semibold">{{ lead.name }}</h3>
+        <p class="mt-1 text-xs text-3">{{ lead.type.name }}{% if lead.city %} · {{ lead.city }}{% endif %} · <span class="num">امتیاز {{ lead.score }}</span> · <span class="num">ارتباط {{ lead.relevance }}</span> · {{ status_fa }}</p>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm btn-square" aria-label="بستن" onclick="document.getElementById('lead-detail').remove()">{% icon "x" %}</button>
+    </div>
+
+    {% if saved %}<div class="mb-3 text-xs text-success">ذخیره شد</div>{% endif %}
+
+    {% if lead.summary %}<p class="mb-4 text-sm leading-7">{{ lead.summary }}</p>{% endif %}
+
+    <div class="mb-4 grid gap-4 md:grid-cols-2">
+      <div>
+        <h4 class="mb-2 text-xs font-medium text-2">شناسه‌ها</h4>
+        {% if identifiers %}
+        <ul class="space-y-1 text-xs">
+          {% for ident in identifiers %}
+          <li class="flex items-center gap-2"><span class="chip">{{ ident.kind }}</span><span class="ltr mono break-all">{{ ident.value }}</span></li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="text-xs text-3">شناسه‌ای ثبت نشده</p>{% endif %}
+      </div>
+      <div>
+        <h4 class="mb-2 text-xs font-medium text-2">ویژگی‌ها</h4>
+        {% if attrs %}
+        <dl class="space-y-1 text-xs">
+          {% for k, v in attrs %}
+          <div class="flex gap-2"><dt class="text-3">{{ k }}:</dt><dd>{{ v }}</dd></div>
+          {% endfor %}
+        </dl>
+        {% else %}<p class="text-xs text-3">ویژگی‌ای ثبت نشده</p>{% endif %}
+      </div>
+    </div>
+
+    {% if projects %}
+    <div class="mb-4">
+      <h4 class="mb-2 text-xs font-medium text-2">پروژه‌های وصل‌شده</h4>
+      <ul class="space-y-1 text-xs">
+        {% for p in projects %}
+        <li class="flex flex-wrap items-center gap-2">
+          <span class="font-medium">{{ p.name }}</span>
+          <span class="text-3">{{ p.city }}</span>
+          <span class="chip">{{ p.stage }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    <div class="mb-4">
+      <h4 class="mb-2 text-xs font-medium text-2">شواهد</h4>
+      {% if evidence %}
+      <div class="max-h-64 space-y-2 overflow-y-auto pe-1">
+        {% for e in evidence %}
+        <div class="rounded-[6px] raised p-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="chip">{{ e.field }}</span>
+            <span class="font-medium">{{ e.value }}</span>
+            <span class="num text-3">{{ e.seen_at|date:"m/d H:i" }}</span>
+          </div>
+          {% if e.snippet %}<p class="mt-1 text-2">{{ e.snippet }}</p>{% endif %}
+          {% if e.source_url|slice:":4" == "http" %}<a class="ltr mono mt-1 block break-all text-[11px] text-3 hover:underline" href="{{ e.source_url }}" target="_blank" rel="noopener noreferrer">{{ e.source_url }}</a>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<p class="text-xs text-3">شاهدی ثبت نشده</p>{% endif %}
+    </div>
+
+    <form class="grid gap-3 border-t border-base-300 pt-4 md:grid-cols-3" hx-post="{% url 'panel-lead-detail' lead.pk %}" hx-target="#lead-detail" hx-swap="outerHTML">
+      <div>
+        <label class="mb-1 block text-xs text-2" for="lead-status">وضعیت</label>
+        <select id="lead-status" name="status" class="select select-bordered select-sm w-full">
+          {% for val, label in statuses %}
+          <option value="{{ val }}" {% if lead.status == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="md:col-span-2">
+        <label class="mb-1 block text-xs text-2" for="lead-note">یادداشت</label>
+        <textarea id="lead-note" name="note" rows="2" class="textarea textarea-bordered w-full text-sm">{{ lead.note }}</textarea>
+      </div>
+      <div class="md:col-span-3">
+        <button type="submit" class="btn btn-primary btn-sm">ذخیره</button>
+      </div>
+    </form>
+  </div>
+</dialog>

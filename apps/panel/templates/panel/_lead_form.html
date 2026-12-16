@@ -1,0 +1,98 @@
+{% load panel_extras %}
+<div id="lead-form">
+  <form class="grid gap-3 md:grid-cols-2" hx-post="{{ form_action }}" hx-target="#lead-form" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+    {% if form.non_field_errors %}
+    <div class="alert alert-error text-sm md:col-span-2">
+      {% icon "triangle-alert" "size-4" %}
+      <div>{% for e in form.non_field_errors %}<div>{{ e }}</div>{% endfor %}</div>
+    </div>
+    {% endif %}
+    <div>
+      <label class="mb-1 block text-xs text-2" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+      {{ form.name }}
+      {% for e in form.name.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <div>
+      <label class="mb-1 block text-xs text-2" for="{{ form.interval_hours.id_for_label }}">{{ form.interval_hours.label }}</label>
+      {{ form.interval_hours }}
+      {% for e in form.interval_hours.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <div class="md:col-span-2">
+      <label class="mb-1 block text-xs text-2" for="{{ form.brief.id_for_label }}">{{ form.brief.label }}</label>
+      {{ form.brief }}
+      {% for e in form.brief.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <div>
+      <label class="mb-1 block text-xs text-2" for="{{ form.topics.id_for_label }}">{{ form.topics.label }}</label>
+      {{ form.topics }}
+      {% for e in form.topics.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <div>
+      <label class="mb-1 block text-xs text-2" for="{{ form.seed_urls.id_for_label }}">{{ form.seed_urls.label }}</label>
+      {{ form.seed_urls }}
+      {% for e in form.seed_urls.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <div>
+      <label class="mb-1 block text-xs text-2" for="{{ form.dims_geo.id_for_label }}">{{ form.dims_geo.label }}</label>
+      {{ form.dims_geo }}
+      {% for e in form.dims_geo.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+      <label class="mt-2 flex items-center gap-2 text-xs text-2">{{ form.geo_iran }} {{ form.geo_iran.label }}</label>
+    </div>
+    <div class="grid gap-3">
+      <div>
+        <label class="mb-1 block text-xs text-2" for="{{ form.dims_kind.id_for_label }}">{{ form.dims_kind.label }}</label>
+        {{ form.dims_kind }}
+        {% for e in form.dims_kind.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs text-2" for="{{ form.dims_source.id_for_label }}">{{ form.dims_source.label }}</label>
+        {{ form.dims_source }}
+        {% for e in form.dims_source.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+      </div>
+    </div>
+    <div class="md:col-span-2">
+      <span class="mb-1 block text-xs text-2">{{ form.profile_types.label }}</span>
+      <div class="flex flex-wrap gap-3">
+        {% for cb in form.profile_types %}
+        <label class="flex items-center gap-2 text-sm">{{ cb.tag }} {{ cb.choice_label }}</label>
+        {% endfor %}
+      </div>
+      {% for e in form.profile_types.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <div class="grid grid-cols-2 gap-3 md:col-span-2 md:grid-cols-4">
+      <div>
+        <label class="mb-1 block text-xs text-2" for="{{ form.max_queries.id_for_label }}">{{ form.max_queries.label }}</label>
+        {{ form.max_queries }}
+        {% for e in form.max_queries.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs text-2" for="{{ form.cells_per_run.id_for_label }}">{{ form.cells_per_run.label }}</label>
+        {{ form.cells_per_run }}
+        {% for e in form.cells_per_run.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs text-2" for="{{ form.max_pages.id_for_label }}">{{ form.max_pages.label }}</label>
+        {{ form.max_pages }}
+        {% for e in form.max_pages.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs text-2" for="{{ form.max_depth.id_for_label }}">{{ form.max_depth.label }}</label>
+        {{ form.max_depth }}
+        {% for e in form.max_depth.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs text-2" for="{{ form.enrich_min_score.id_for_label }}">{{ form.enrich_min_score.label }}</label>
+        {{ form.enrich_min_score }}
+        {% for e in form.enrich_min_score.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs text-2" for="{{ form.token_budget.id_for_label }}">{{ form.token_budget.label }}</label>
+        {{ form.token_budget }}
+        {% for e in form.token_budget.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+      </div>
+    </div>
+    <div class="md:col-span-2">
+      <button type="submit" class="btn btn-primary btn-sm">{{ submit_label|default:"ذخیره" }}</button>
+    </div>
+  </form>
+</div>

@@ -16,6 +16,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from apps.leads import service as leads_service
 from apps.llm import router
 from apps.llm.errors import AllAttemptsFailed, LLMError
 from apps.llm.keytest import test_key
@@ -1060,6 +1061,11 @@ def run_cancel(request, pk):
 def run_continue(request, pk):
     run = get_object_or_404(Run, pk=pk)
     runner.heal_busy(run)
+    if run.workflow == "leads":
+        if not runner.is_orphan(run):
+            return toast(HttpResponse(status=409), "این اجرا نیاز به ادامه ندارد", "warning")
+        leads_service.enqueue(run.id)
+        return _flow_response(request, run, force=True)
     if run.workflow == "slides" and run.status in (Run.Status.FAILED, Run.Status.CANCELLED):
         key = solo.SOLO_THREAD if run.is_solo else orchestrate.THREAD
         if not threads.exists(run.pk, key):

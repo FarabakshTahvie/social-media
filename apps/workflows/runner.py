@@ -1,9 +1,13 @@
 """Runs a workflow in a background thread; every step becomes a RunEvent for the panel."""
 
 import threading
+from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
+from django.db import connection
+from django.db.models import Q
 from django.utils import timezone
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
@@ -11,6 +15,9 @@ from langgraph.types import Command
 from apps.workflows import registry
 from apps.workflows.events import emit
 from apps.workflows.models import Run
+
+HEARTBEAT_EVERY_S = 15
+HEARTBEAT_STALE_S = 90
 
 _checkpointer = None
 _lock = threading.Lock()
@@ -28,9 +35,55 @@ def chat_alive(run_id) -> bool:
     return bool(t and t.is_alive())
 
 
+def claim_for_worker(run_id) -> str:
+    now = timezone.now()
+    if Run.objects.filter(pk=run_id, status=Run.Status.QUEUED).update(
+        status=Run.Status.RUNNING, heartbeat_at=now
+    ):
+        return "start"
+    stale = now - timedelta(seconds=HEARTBEAT_STALE_S)
+    if Run.objects.filter(
+        Q(heartbeat_at__isnull=True) | Q(heartbeat_at__lt=stale),
+        pk=run_id,
+        status=Run.Status.RUNNING,
+    ).update(heartbeat_at=now):
+        return "continue"
+    return "skip"
+
+
+@contextmanager
+def heartbeat(run_id, *, every_s: float = HEARTBEAT_EVERY_S):
+    stop = threading.Event()
+
+    def beat():
+        try:
+            while not stop.wait(every_s):
+                try:
+                    Run.objects.filter(pk=run_id).update(heartbeat_at=timezone.now())
+                except Exception:  # noqa: BLE001
+                    pass
+        finally:
+            connection.close()
+
+    t = threading.Thread(target=beat, daemon=True, name=f"hb-{run_id}")
+    t.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        t.join(5)
+
+
 def is_orphan(run) -> bool:
     """Running/queued in DB without a live worker thread in this process (e.g. after server restart)."""
-    return run.status in (Run.Status.RUNNING, Run.Status.QUEUED) and not alive(run.id)
+    if run.status not in (Run.Status.RUNNING, Run.Status.QUEUED):
+        return False
+    if run.workflow == "leads":
+        if run.status == Run.Status.QUEUED:
+            return False  # tick it re-enqueues
+        stale = timezone.now() - timedelta(seconds=HEARTBEAT_STALE_S)
+        return run.heartbeat_at is None or run.heartbeat_at < stale
+    return not alive(run.id)  # slides etc.: unchanged
 
 
 def heal_busy(run) -> bool:
@@ -113,6 +166,9 @@ def execute(run_id, resume=None, *, continue_: bool = False) -> None:
                     return
                 emit(run.id, "node_end", node=node, keys=sorted((update or {}).keys()))
         final = graph.get_state(cfg).values
+        if Run.objects.filter(pk=run.pk, status=Run.Status.CANCELLED).exists():
+            emit(run.id, "run", status="cancelled")
+            return
         _set(run, Run.Status.DONE, output=final.get("result", {}), finished_at=timezone.now())
         emit(run.id, "run", status="done")
     except Exception as exc:  # noqa: BLE001

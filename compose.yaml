@@ -11,5 +11,9 @@ services:
       test: ["CMD-SHELL", "pg_isready -U slidegen"]
       interval: 5s
       retries: 10
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction", "--save", ""]
 volumes:
   pgdata:

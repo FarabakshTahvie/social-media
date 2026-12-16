@@ -58,6 +58,15 @@ class ImageCandidate:
     page_url: str
 
 
+@dataclass
+class Scrape:
+    markdown: str
+    links: list[str]
+    status_code: int | None = None
+    error: str = ""
+    title: str = ""
+
+
 def firecrawl_base() -> str:
     return config.base_url("firecrawl") or FIRECRAWL_DEFAULT
 
@@ -96,12 +105,18 @@ def firecrawl_post(secret: str, path: str, payload: dict, *, timeout: float = 60
 
 
 def tavily_search(
-    query: str, *, max_results: int = 5, depth: str = "basic", topic: str = "general"
+    query: str,
+    *,
+    max_results: int = 5,
+    depth: str = "basic",
+    topic: str = "general",
+    start_date: str | None = None,
 ) -> list[dict]:
     def call(secret):
-        r = TavilyClient(api_key=secret, api_base_url=config.base_url("tavily")).search(
-            query, max_results=max_results, search_depth=depth, topic=topic
-        )
+        kw = {"max_results": max_results, "search_depth": depth, "topic": topic}
+        if start_date:
+            kw["start_date"] = start_date
+        r = TavilyClient(api_key=secret, api_base_url=config.base_url("tavily")).search(query, **kw)
         return [
             {
                 "title": x.get("title", ""),
@@ -154,15 +169,34 @@ def firecrawl_image_search(query: str, *, limit: int = 8) -> list[ImageCandidate
     return with_service_key("firecrawl", call)
 
 
-def firecrawl_scrape_markdown(url: str, *, only_main_content: bool = True) -> str:
+def firecrawl_scrape(
+    url: str,
+    *,
+    want_links: bool = True,
+    max_age_ms: int | None = None,
+    only_main_content: bool = True,
+) -> Scrape:
     def call(secret):
         _firecrawl_throttle()
-        d = firecrawl_post(
-            secret,
-            "/v2/scrape",
-            {"url": url, "formats": ["markdown"], "onlyMainContent": only_main_content},
-            timeout=90,
+        payload: dict = {
+            "url": url,
+            "formats": ["markdown", "links"] if want_links else ["markdown"],
+            "onlyMainContent": only_main_content,
+        }
+        if max_age_ms is not None:
+            payload["maxAge"] = max_age_ms
+        d = firecrawl_post(secret, "/v2/scrape", payload, timeout=90)
+        meta = d.get("metadata") or {}
+        return Scrape(
+            markdown=d.get("markdown") or "",
+            links=[x for x in (d.get("links") or []) if isinstance(x, str)],
+            status_code=meta.get("statusCode"),
+            error=str(meta.get("error") or ""),
+            title=str(meta.get("title") or ""),
         )
-        return d.get("markdown") or ""
 
     return with_service_key("firecrawl", call)
+
+
+def firecrawl_scrape_markdown(url: str, *, only_main_content: bool = True) -> str:
+    return firecrawl_scrape(url, want_links=False, only_main_content=only_main_content).markdown

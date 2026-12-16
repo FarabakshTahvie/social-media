@@ -24,6 +24,7 @@ class Run(models.Model):
     skills = models.JSONField(default=list, blank=True)  # snapshot of SkillBindings at run creation
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    heartbeat_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from apps.leads import seed as leads_seed
 from apps.llm import seed
 from apps.llm.models import LLMModel, Profile, ProfileStep, Provider
 from apps.services import seed as services_seed
@@ -58,6 +59,7 @@ class Command(BaseCommand):
         RenderSettings.objects.get_or_create(pk=1, defaults={"mode": settings.RENDER_NETWORK})
         for host in settings.RENDER_ALLOWED_HOSTS:
             RenderCDN.objects.get_or_create(host=host)
+        leads_seed.ensure()
         self.stdout.write(
             self.style.SUCCESS(
                 f"providers={Provider.objects.count()} models={LLMModel.objects.count()} "

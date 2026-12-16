@@ -22,6 +22,9 @@ PROFILE_LABELS = {
     "skill_author": ("سازنده‌ی اسکیل", "تبدیل اسلاید خوب به قالب"),
     "image_query": ("گسترش جستجوی تصویر", "یک تماس کوچک برای هر تصویر"),
     "vision": ("انتخاب و بررسی تصویر", "انتخاب تصویر و بازبینی یکدستی اسلایدها"),
+    "lead_planner": ("برنامه‌ریز مشتری‌یاب", "تولید کوئری‌های جستجوی وب برای کمپین"),
+    "lead_extractor": ("استخراج‌گر مشتری‌یاب", "استخراج lead و پروژه از صفحه‌های وب"),
+    "lead_judge": ("داور تکراری‌ها", "تشخیص یکسان‌بودن دو رکورد مشکوک"),
 }
 PROFILE_ORDER = [
     "orchestrator",
@@ -35,6 +38,9 @@ PROFILE_ORDER = [
     "web_cleaner",
     "transcript",
     "skill_author",
+    "lead_planner",
+    "lead_extractor",
+    "lead_judge",
     "chat",
 ]
 
@@ -54,6 +60,7 @@ AGENT_LABELS = {
     "web_cleaner": "فیلتر وب",
     "transcript": "ترنسکریپت",
     "qa": "بازبین بصری",
+    "leads": "مشتری‌یاب",
     "lab": "آزمایشگاه",
     "playground": "آزمایشگاه",
 }
@@ -88,6 +95,8 @@ SUFFIX_FA = {
     "compare": "مقایسه‌ی بصری",
     "notes": "یادداشت بصری",
     "deck": "کل دک",
+    "extract": "استخراج",
+    "judge": "تشخیص تکراری",
 }
 
 

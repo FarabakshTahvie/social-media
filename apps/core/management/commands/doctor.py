@@ -19,6 +19,11 @@ PACKAGES = [
     "cryptography",
     "psycopg",
     "pydantic",
+    "celery",
+    "redis",
+    "trafilatura",
+    "rapidfuzz",
+    "phonenumbers",
 ]
 
 
@@ -42,6 +47,11 @@ class Command(BaseCommand):
         results.append(self.run_check("FIELD_ENCRYPTION_KEY", self.check_fernet))
         results.append(self.run_check("database", self.check_db))
         results.append(self.run_check("langgraph checkpointer", self.check_checkpointer))
+        try:
+            self.check_redis()
+            self.stdout.write(self.style.SUCCESS("OK    redis"))
+        except Exception as exc:  # noqa: BLE001
+            self.stdout.write(self.style.WARNING(f"WARN  redis: {exc}"))
         from apps.panel.setup import setup_status
 
         try:
@@ -83,3 +93,8 @@ class Command(BaseCommand):
 
         with PostgresSaver.from_conn_string(settings.LANGGRAPH_CHECKPOINT_URL) as saver:
             saver.setup()
+
+    def check_redis(self):
+        import redis
+
+        redis.Redis.from_url(settings.REDIS_URL).ping()

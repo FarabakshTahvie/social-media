@@ -1,0 +1,125 @@
+{% extends "panel/base.html" %}
+{% load panel_extras %}
+{% block title %}{{ campaign.name }}{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-start justify-between gap-3">
+  <div class="min-w-0">
+    <div class="flex flex-wrap items-center gap-2">
+      <a class="text-xs text-3 hover:underline" href="{% url 'panel-leads' %}">مشتری‌یاب</a>
+      <h1 class="text-xl font-semibold tracking-tight">{{ campaign.name }}</h1>
+      <span class="chip" data-s="{% if campaign.enabled %}ok{% else %}disabled{% endif %}">{% if campaign.enabled %}فعال{% else %}غیرفعال{% endif %}</span>
+      {% if active %}<span class="chip" data-s="running">در حال اجرا</span>{% endif %}
+    </div>
+    <p class="mt-1 max-w-3xl text-sm text-2">{{ campaign.brief }}</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <button class="btn btn-primary btn-sm" hx-post="{% url 'panel-lead-run' campaign.pk %}" hx-swap="none" hx-disabled-elt="this"{% if active or not profiles_ready %} disabled{% endif %}>{% icon "play" %}اجرا الان</button>
+    <button class="btn btn-sm" hx-post="{% url 'panel-lead-toggle' campaign.pk %}" hx-swap="none">{% if campaign.enabled %}غیرفعال کن{% else %}فعال کن{% endif %}</button>
+    <a class="btn btn-sm" href="{% url 'panel-lead-export' campaign.pk %}">{% icon "download" %}CSV</a>
+    <button class="btn btn-sm btn-error btn-outline" hx-post="{% url 'panel-lead-delete' campaign.pk %}" hx-swap="none" hx-confirm="این کمپین و همه‌ی leadها و شواهدش حذف شود؟">{% icon "trash-2" %}حذف</button>
+  </div>
+</div>
+
+{% if not profiles_ready %}
+<div class="surface mb-4 border-s-4 border-s-[var(--color-error)] p-4">
+  <div class="mb-2 flex items-center gap-2 text-sm font-medium">{% icon "alert-triangle" "size-4" %}<span>پروفایل‌های مشتری‌یاب آماده نیستند؛ اجرا شروع نمی‌شود</span></div>
+  <ul class="space-y-1 text-xs">
+    {% for p in profiles %}{% if not p.ok %}
+    <li class="flex items-center gap-2"><span class="size-2 rounded-full bg-[var(--color-error)]"></span><span>{{ p.label }}</span><span class="ltr mono text-3">{{ p.slug }}</span></li>
+    {% endif %}{% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% if missing_services %}
+<div class="surface mb-4 border-s-4 border-s-[var(--color-warning)] p-4 text-xs text-2">
+  {% icon "alert-triangle" "size-4" %}
+  کلید سرویس {% if "tavily" in missing_services %}Tavily{% endif %}{% if "tavily" in missing_services and "firecrawl" in missing_services %} و {% endif %}{% if "firecrawl" in missing_services %}Firecrawl{% endif %} ثبت نشده؛ مرحله‌ی جستجو در لاگ اجرا ثبت می‌شود و آدرس‌های بذر ادامه می‌دهند.
+</div>
+{% endif %}
+
+<div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+  <div class="surface p-3"><div class="text-xs text-3">leadها</div><div class="num mt-1 text-xl font-semibold">{{ stats.leads }}</div></div>
+  <div class="surface p-3"><div class="text-xs text-3">leadهای تازه</div><div class="num mt-1 text-xl font-semibold">{{ stats.new_leads }}</div></div>
+  <div class="surface p-3"><div class="text-xs text-3">پروژه‌ها</div><div class="num mt-1 text-xl font-semibold">{{ stats.projects }}</div></div>
+  <div class="surface p-3"><div class="text-xs text-3">صفحه‌های دیده‌شده</div><div class="num mt-1 text-xl font-semibold">{{ stats.pages }}</div></div>
+</div>
+
+<div class="mb-4 grid gap-4 lg:grid-cols-2">
+  <div class="surface p-4">
+    <h2 class="mb-3 text-base font-semibold">۱۰ اجرای اخیر</h2>
+    {% if runs %}
+    <ul class="space-y-2">
+      {% for r in runs %}
+      <li class="flex flex-wrap items-center justify-between gap-2 rounded-[6px] raised px-2.5 py-1.5 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          {% if r.orphan %}{% include "panel/_status.html" with s="interrupted" %}{% else %}{% include "panel/_status.html" with s=r.status %}{% endif %}
+          <a class="link" href="{% url 'panel-run' r.pk %}">{{ r.output.summary|default:"اجرا"|truncatechars:70 }}</a>
+        </div>
+        <span class="num text-3">{{ r.created_at|date:"m/d H:i" }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-xs text-3">هنوز اجرایی نداشته.</p>
+    {% endif %}
+  </div>
+
+  <div class="surface p-4">
+    <h2 class="mb-3 text-base font-semibold">تنظیمات کمپین</h2>
+    {% include "panel/_lead_form.html" with submit_label="ذخیره" %}
+  </div>
+</div>
+
+<div class="surface mb-4 p-4">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <h2 class="text-base font-semibold">leadها</h2>
+    <form class="flex flex-wrap items-center gap-2" hx-get="{% url 'panel-lead-table' campaign.pk %}" hx-target="#lead-table" hx-swap="innerHTML" hx-trigger="submit, change">
+      <input name="q" value="{{ table.filters.q }}" class="input input-sm input-bordered w-40" placeholder="نام یا شهر...">
+      <select name="type" class="select select-sm select-bordered">
+        <option value="">همه‌ی نوع‌ها</option>
+        {% for t in table.types %}<option value="{{ t.slug }}" {% if table.filters.type == t.slug %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+      </select>
+      <select name="status" class="select select-sm select-bordered">
+        <option value="">همه‌ی وضعیت‌ها</option>
+        {% for val, label in table.statuses %}<option value="{{ val }}" {% if table.filters.status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <input name="min_score" value="{{ table.filters.min_score }}" class="input input-sm input-bordered w-20" placeholder="امتیاز از" inputmode="numeric">
+      <label class="flex items-center gap-1 text-xs text-2"><input type="checkbox" name="new" value="1" class="checkbox checkbox-xs" {% if table.filters.new %}checked{% endif %}>فقط تازه‌ها</label>
+      <button class="btn btn-sm btn-primary">{% icon "search" %}فیلتر</button>
+    </form>
+  </div>
+  {% include "panel/_lead_table.html" with leads=table.leads total=table.total page=table.page has_prev=table.has_prev has_next=table.has_next prev_qs=table.prev_qs next_qs=table.next_qs %}
+</div>
+
+<div class="surface p-4">
+  <h2 class="mb-3 text-base font-semibold">۳۰ پروژه‌ی اخیر</h2>
+  {% if projects %}
+  <table class="table table-sm">
+    <thead>
+      <tr>
+        <th>نام</th>
+        <th>شهر</th>
+        <th>نوع</th>
+        <th>مرحله</th>
+        <th>اعلام</th>
+        <th>منبع</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in projects %}
+      <tr class="hover">
+        <td class="font-medium">{{ p.name }}</td>
+        <td class="text-xs">{{ p.city }}</td>
+        <td class="text-xs text-2">{{ p.kind }}</td>
+        <td><span class="chip">{{ p.get_stage_display }}</span></td>
+        <td class="num text-xs text-3">{{ p.announced_on|date:"Y/m/d"|default:"—" }}</td>
+        <td class="text-xs">{% if p.source_url|slice:":4" == "http" %}<a class="link" href="{{ p.source_url }}" target="_blank" rel="noopener noreferrer">مشاهده</a>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-xs text-3">هنوز پروژه‌ای پیدا نشده.</p>
+  {% endif %}
+</div>
+{% endblock %}
