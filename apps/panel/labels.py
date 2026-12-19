@@ -13,6 +13,7 @@ PROFILE_LABELS = {
     "search_agent": ("پژوهشگر", "جستجو، خواندن صفحه‌ها و ساخت خلاصه‌ی پژوهش"),
     "orchestrator": ("Orchestrator", "برنامه‌ریزی، گفتگو و هماهنگی همه‌ی ایجنت‌ها؛ مدل قوی"),
     "writer": ("مقاله‌نویس", "نوشتن و ویرایش مقاله‌ی Markdown؛ مدل قوی با ابزار و vision"),
+    "resume": ("رزومه‌ساز", "ویرایش رزومه‌ی شرکت با Markdown؛ مدل قوی با ابزار و vision"),
     "chat_agent": ("ایجنت Chat (تک‌نفره)", "یک ایجنت همه‌ی کار را می‌کند؛ مدل قوی با ابزار و vision"),
     "builder": ("سازنده و ویرایشگر اسلاید", "کد HTML و رفع خطای رندر؛ بیشترین مصرف توکن"),
     "image_agent": (
@@ -29,6 +30,7 @@ PROFILE_LABELS = {
 PROFILE_ORDER = [
     "orchestrator",
     "writer",
+    "resume",
     "chat_agent",
     "builder",
     "image_agent",
@@ -49,6 +51,8 @@ AGENT_LABELS = {
     "writer": "مقاله‌نویس",
     "writer-search": "پژوهشگر مقاله‌نویس",
     "writer-image": "ایجنت تصویر مقاله‌نویس",
+    "resume": "رزومه‌ساز",
+    "resume-image": "ایجنت تصویر رزومه",
     "chat": "ایجنت Chat",
     "builder": "سازنده",
     "editor": "ویرایشگر",
@@ -169,6 +173,7 @@ TOOL_FA = {
     "ask_writer": "درخواست از مقاله‌نویس",
     "ask_researcher": "درخواست از پژوهشگر",
     "read_article": "خواندن مقاله",
+    "resume_versions": "خواندن نسخه‌های رزومه",
     "build_slides": "ساخت اسلایدها",
     "instruct_builder": "دستور به سازنده",
     "ask_builder": "پرسش از سازنده",

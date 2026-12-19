@@ -24,6 +24,10 @@ PACKAGES = [
     "trafilatura",
     "rapidfuzz",
     "phonenumbers",
+    "markdown_it",
+    "mdit_py_plugins",
+    "jinja2",
+    "pygments",
 ]
 
 

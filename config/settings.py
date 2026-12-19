@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "apps.services",
     "apps.social",
     "apps.leads",
+    "apps.resume",
     "apps.workflows",
     "apps.panel",
 ]

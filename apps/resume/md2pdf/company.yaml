@@ -1,0 +1,27 @@
+# ─── هویت ثابت شرکت فرابخش تهویه ────────────────────────────────────────────
+company:
+  name: "فرابخش تهویه"
+  english_name: "Farabakhsh Tahvieh"
+  legal_name: "شرکت مهندسی و تأسیساتی فرابخش تهویه"
+  tagline: "طراحی، تأمین و اجرای سیستم‌های تهویه مطبوع صنعتی و تجاری"
+  founded: "۱۳۸۸"
+  registration_no: "۳۷۴۹۱۲"
+  city: "تهران، ایران"
+  address: "تهران، خیابان ولیعصر، بالاتر از میدان ونک، برج نگار، طبقه ۸، واحد ۸۰۴"
+  phone: "۰۲۱-۸۸۷۷۶۶۵۵"
+  fax: "۰۲۱-۸۸۷۷۶۶۵۶"
+  email: "info@farabakhsh-hvac.ir"
+  website: "farabakhsh-hvac.ir"
+  linkedin: "linkedin.com/company/farabakhsh-tahvieh"
+  logo: "logo.svg"
+  document_type: "پروفایل رسمی و رزومه شرکت"
+  edition: "ویرایش ۱۴۰۵"
+  confidentiality: "انتشار عمومی"
+
+# ─── پالت رنگی استخراج‌شده از لوگو ──────────────────────────────────────────
+brand_colors:
+  navy: "#13335d"       # رنگ اصلی لوگو
+  navy_deep: "#0c2240"  # سرمه‌ای تیره برای سطوح و کاور
+  navy_soft: "#eef2f7"  # پس‌زمینه آرام با تهمایه سرمه‌ای
+  periwinkle: "#6469ff" # موج پایینی لوگو (سرمایش)
+  thermal_red: "#c82333" # موج بالایی لوگو (گرمایش، تعدیل‌شده برای خوانایی چاپی)

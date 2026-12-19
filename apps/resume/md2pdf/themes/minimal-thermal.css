@@ -1,0 +1,209 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Theme 4: Minimal Thermal (ساده حرارتی) — Sahel + Vazirmatn
+   Swiss-clean corporate dossier with crisp white cover, side thermal rail
+   echoing logo.svg's red/blue wave pair, bold Sahel display titles by Rastikerdar.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-body: "Vazirmatn";
+  --font-heading: "Sahel";
+  --navy: #13335d;
+  --navy-deep: #0f2747;
+  --navy-mid: #1f487c;
+  --cool: #6469ff;
+  --heat: #c82333;
+  --ink-primary: #141923;
+  --ink-secondary: #374151;
+  --ink-muted: #6b7280;
+  --surface-subtle: #f7f8fa;
+  --surface-raised: #eef1f5;
+  --hairline: rgba(17, 24, 39, 0.08);
+  --hairline-strong: rgba(19, 51, 93, 0.14);
+}
+
+.theme-minimal .cover-page {
+  background: #ffffff;
+  display: grid;
+  grid-template-columns: 1fr 14mm;
+  padding: 0;
+}
+
+.theme-minimal .cover-rail {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.theme-minimal .cover-rail .r-navy { flex: 1; background: #13335d; }
+.theme-minimal .cover-rail .r-cool { height: 48mm; background: #6469ff; }
+.theme-minimal .cover-rail .r-heat { height: 48mm; background: #c82333; }
+
+.theme-minimal .cover-inner {
+  padding: 20mm 20mm 16mm 18mm;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.theme-minimal .cover-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 18mm;
+}
+
+.theme-minimal .brand-block {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.theme-minimal .brand-block img {
+  width: 50px;
+  height: 50px;
+  object-fit: contain;
+}
+
+.theme-minimal .brand-title {
+  font-family: "Sahel", "Vazirmatn", sans-serif;
+  font-size: 17pt;
+  font-weight: 900;
+  color: var(--navy);
+  line-height: 1.2;
+}
+
+.theme-minimal .brand-sub {
+  font-family: "IBM Plex Mono", sans-serif;
+  font-size: 7.4pt;
+  color: var(--ink-muted);
+  direction: ltr;
+  text-align: right;
+  margin-top: 2px;
+}
+
+.theme-minimal .doc-badge {
+  font-size: 8.2pt;
+  color: var(--ink-muted);
+  text-align: left;
+  line-height: 1.7;
+}
+
+.theme-minimal .cover-title-area {
+  margin-bottom: 12mm;
+}
+
+.theme-minimal .cover-eyebrow {
+  font-size: 8.8pt;
+  color: var(--navy);
+  font-weight: 500;
+  margin-bottom: 10px;
+}
+
+.theme-minimal .cover-title {
+  font-family: "Sahel", "Vazirmatn", sans-serif;
+  font-size: 28pt;
+  font-weight: 900;
+  color: var(--ink-primary);
+  line-height: 1.38;
+  margin: 0 0 12px 0;
+}
+
+.theme-minimal .cover-subtitle {
+  font-size: 10.6pt;
+  color: var(--ink-secondary);
+  line-height: 1.85;
+  max-width: 138mm;
+  margin: 0;
+}
+
+.theme-minimal .cover-image-frame {
+  border-radius: 6px;
+  overflow: hidden;
+  height: 92mm;
+  border: 1px solid var(--hairline);
+}
+
+.theme-minimal .cover-image-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.theme-minimal .cover-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 10mm;
+  padding-top: 8mm;
+  border-top: 1px solid var(--hairline-strong);
+}
+
+.theme-minimal .stat-val {
+  font-family: "Sahel", "Vazirmatn", sans-serif;
+  font-size: 19pt;
+  font-weight: 900;
+  color: var(--navy);
+  line-height: 1.2;
+}
+
+.theme-minimal .stat-label {
+  font-size: 7.7pt;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.theme-minimal .cover-footer {
+  margin-top: auto;
+  padding-top: 6mm;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  justify-content: space-between;
+  font-size: 8pt;
+  color: var(--ink-muted);
+}
+
+.theme-minimal .cover-footer .ltr {
+  direction: ltr;
+  font-family: "IBM Plex Mono", sans-serif;
+}
+
+/* ─── Inner headings ─── */
+.theme-minimal .doc-body h2 {
+  font-family: "Sahel", "Vazirmatn", sans-serif;
+  font-size: 14.5pt;
+  font-weight: 900;
+  color: var(--navy);
+  margin-top: 18px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--hairline-strong);
+}
+
+.theme-minimal .doc-body h2::before {
+  content: "";
+  width: 12px;
+  height: 3px;
+  background: var(--heat);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.theme-minimal .doc-body h3 {
+  font-family: "Sahel", "Vazirmatn", sans-serif;
+  font-size: 11.4pt;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-top: 12px;
+}
+
+.theme-minimal .doc-body blockquote {
+  background: transparent;
+  border-right: 2px solid var(--navy);
+  border-radius: 0;
+  padding: 6px 16px;
+}
+
+.theme-minimal .doc-body th {
+  background: #f1f5f9;
+  color: var(--navy);
+  border-bottom: 1.5px solid var(--navy);
+}

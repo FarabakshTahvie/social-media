@@ -1,0 +1,174 @@
+/* ─── Vazirmatn (Body, Farsi-Digits) ─── */
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("fonts/Vazirmatn-Light.woff2") format("woff2");
+  font-weight: 300;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("fonts/Vazirmatn-FD-NL-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("fonts/Vazirmatn-FD-NL-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("fonts/Vazirmatn-FD-NL-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("fonts/Vazirmatn-FD-NL-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("fonts/Vazirmatn-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: block;
+}
+
+/* ─── Estedad (Modern Formal Iranian Display) ─── */
+@font-face {
+  font-family: "Estedad";
+  src: url("fonts/Estedad-FD-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Estedad";
+  src: url("fonts/Estedad-FD-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Estedad";
+  src: url("fonts/Estedad-FD-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Estedad";
+  src: url("fonts/Estedad-FD-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Estedad";
+  src: url("fonts/Estedad-FD-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: block;
+}
+
+/* ─── Sahel (Rastikerdar — Official Bold Companion to Vazirmatn) ─── */
+@font-face {
+  font-family: "Sahel";
+  src: url("fonts/Sahel-FD-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Sahel";
+  src: url("fonts/Sahel-FD-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Sahel";
+  src: url("fonts/Sahel-FD-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: block;
+}
+
+/* ─── Shabnam (Rastikerdar — Clean Humanist Formal Companion) ─── */
+@font-face {
+  font-family: "Shabnam";
+  src: url("fonts/Shabnam-FD-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Shabnam";
+  src: url("fonts/Shabnam-FD-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
+/* ─── Mikhak (Distinctive Iranian Geometric Display) ─── */
+@font-face {
+  font-family: "Mikhak";
+  src: url("fonts/Mikhak-FD-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Mikhak";
+  src: url("fonts/Mikhak-FD-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Mikhak";
+  src: url("fonts/Mikhak-FD-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: block;
+}
+
+/* ─── Parastoo (Rastikerdar — Quiet Classic Editorial) ─── */
+@font-face {
+  font-family: "Parastoo";
+  src: url("fonts/Parastoo-FD-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Parastoo";
+  src: url("fonts/Parastoo-FD-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
+/* ─── IBM Plex Mono (Technical Code & Measurements) ─── */
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("fonts/IBM-Plex-Mono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("fonts/IBM-Plex-Mono-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}

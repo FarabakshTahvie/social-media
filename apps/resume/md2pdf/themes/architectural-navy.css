@@ -1,0 +1,239 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Theme 1: Architectural Navy (معماری سرمه‌ای) — Estedad + Vazirmatn
+   Default flagship corporate profile theme. Split architectural cover with
+   navy monolith panel, real plant photography, clean ruled section headers.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-body: "Vazirmatn";
+  --font-heading: "Estedad";
+  --navy: #13335d;
+  --navy-deep: #0c2240;
+  --navy-mid: #1c4273;
+  --cool: #6469ff;
+  --heat: #c82333;
+  --ink-primary: #111827;
+  --ink-secondary: #334155;
+  --ink-muted: #64748b;
+  --surface-subtle: #f5f7fa;
+  --surface-raised: #edf1f6;
+  --hairline: rgba(17, 24, 39, 0.09);
+  --hairline-strong: rgba(19, 51, 93, 0.16);
+}
+
+/* ─── Cover ─── */
+.theme-architectural .cover-page {
+  background: #ffffff;
+  color: var(--ink-primary);
+}
+
+.theme-architectural .cover-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20mm 18mm 10mm 18mm;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.theme-architectural .brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.theme-architectural .brand-lockup img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+
+.theme-architectural .brand-name {
+  font-family: "Estedad", "Vazirmatn", sans-serif;
+  font-size: 16pt;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.2;
+}
+
+.theme-architectural .brand-en {
+  font-family: "IBM Plex Mono", sans-serif;
+  font-size: 7.5pt;
+  color: var(--ink-muted);
+  letter-spacing: 0.06em;
+  direction: ltr;
+  text-align: right;
+  margin-top: 2px;
+}
+
+.theme-architectural .cover-doc-meta {
+  text-align: left;
+  font-size: 8.5pt;
+  color: var(--ink-muted);
+  line-height: 1.6;
+}
+
+.theme-architectural .cover-doc-meta strong {
+  display: block;
+  color: var(--navy);
+  font-weight: 600;
+}
+
+.theme-architectural .cover-hero {
+  position: relative;
+  margin: 14mm 18mm 0 18mm;
+  height: 112mm;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--hairline-strong);
+}
+
+.theme-architectural .cover-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.theme-architectural .cover-hero-accent {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  left: 0;
+  height: 5px;
+  display: flex;
+}
+.theme-architectural .cover-hero-accent span:nth-child(1) { flex: 1; background: #13335d; }
+.theme-architectural .cover-hero-accent span:nth-child(2) { width: 48px; background: #c82333; }
+.theme-architectural .cover-hero-accent span:nth-child(3) { width: 48px; background: #6469ff; }
+
+.theme-architectural .cover-title-block {
+  padding: 12mm 18mm 8mm 18mm;
+  flex: 1;
+}
+
+.theme-architectural .cover-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 8.8pt;
+  font-weight: 500;
+  color: var(--navy);
+  margin-bottom: 10px;
+}
+
+.theme-architectural .cover-kicker::before {
+  content: "";
+  width: 24px;
+  height: 2px;
+  background: var(--heat);
+  display: inline-block;
+}
+
+.theme-architectural .cover-title {
+  font-family: "Estedad", "Vazirmatn", sans-serif;
+  font-size: 27pt;
+  font-weight: 800;
+  color: var(--navy-deep);
+  line-height: 1.38;
+  margin: 0 0 12px 0;
+}
+
+.theme-architectural .cover-subtitle {
+  font-size: 11pt;
+  color: var(--ink-secondary);
+  line-height: 1.8;
+  max-width: 150mm;
+  margin: 0;
+}
+
+.theme-architectural .cover-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  margin: 0 18mm 10mm 18mm;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-subtle);
+}
+
+.theme-architectural .stat-cell {
+  padding: 14px 12px;
+  border-left: 1px solid var(--hairline);
+}
+
+.theme-architectural .stat-cell:last-child {
+  border-left: none;
+}
+
+.theme-architectural .stat-val {
+  font-family: "Estedad", "Vazirmatn", sans-serif;
+  font-size: 18pt;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.2;
+}
+
+.theme-architectural .stat-label {
+  font-size: 7.8pt;
+  color: var(--ink-muted);
+  margin-top: 4px;
+}
+
+.theme-architectural .cover-footer {
+  background: var(--navy-deep);
+  color: #e2e8f0;
+  padding: 10mm 18mm;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 8.2pt;
+}
+
+.theme-architectural .cover-footer-right {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.theme-architectural .cover-footer-left {
+  direction: ltr;
+  font-family: "IBM Plex Mono", sans-serif;
+  font-size: 7.8pt;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* ─── Inner section headings ─── */
+.theme-architectural .doc-body h2 {
+  padding-bottom: 7px;
+  border-bottom: 1.5px solid var(--navy);
+  position: relative;
+}
+
+.theme-architectural .doc-body h2::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 18px;
+  background: var(--navy);
+  border-radius: 1px;
+  flex-shrink: 0;
+}
+
+.theme-architectural .doc-body h2::after {
+  content: "";
+  position: absolute;
+  bottom: -1.5px;
+  right: 0;
+  width: 44px;
+  height: 2px;
+  background: var(--heat);
+}
+
+.theme-architectural .doc-body h3::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 2px;
+  background: var(--cool);
+  vertical-align: middle;
+  margin-left: 8px;
+}

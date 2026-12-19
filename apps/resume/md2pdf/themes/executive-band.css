@@ -1,0 +1,247 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Theme 3: Executive Band (نوار اجرایی) — Shabnam + Vazirmatn
+   Deep navy full-bleed cover with crisp architectural grid, clean humanist
+   Persian headings by Rastikerdar, engineered look for tenders & proposals.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-body: "Vazirmatn";
+  --font-heading: "Shabnam";
+  --navy: #13335d;
+  --navy-deep: #0b1f3a;
+  --navy-mid: #1e467a;
+  --cool: #6469ff;
+  --heat: #d63031;
+  --ink-primary: #0f172a;
+  --ink-secondary: #334155;
+  --ink-muted: #64748b;
+  --surface-subtle: #f1f5f9;
+  --surface-raised: #e6ecf4;
+  --hairline: rgba(15, 23, 42, 0.08);
+  --hairline-strong: rgba(19, 51, 93, 0.18);
+}
+
+.theme-executive .cover-page {
+  background: var(--navy-deep);
+  color: #ffffff;
+}
+
+/* Subtle engineering drafting grid on dark cover */
+.theme-executive .cover-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to left, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 14mm 14mm;
+  pointer-events: none;
+}
+
+.theme-executive .cover-top-stripe {
+  height: 6px;
+  display: flex;
+  position: relative;
+  z-index: 2;
+}
+.theme-executive .cover-top-stripe span:nth-child(1) { flex: 1; background: #1e467a; }
+.theme-executive .cover-top-stripe span:nth-child(2) { width: 52mm; background: #6469ff; }
+.theme-executive .cover-top-stripe span:nth-child(3) { width: 32mm; background: #d63031; }
+
+.theme-executive .cover-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16mm 18mm 10mm 18mm;
+}
+
+.theme-executive .logo-badge {
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.theme-executive .logo-badge img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.theme-executive .logo-badge .bn {
+  font-family: "Shabnam", "Vazirmatn", sans-serif;
+  font-size: 13pt;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.25;
+}
+
+.theme-executive .logo-badge .be {
+  font-family: "IBM Plex Mono", sans-serif;
+  font-size: 6.8pt;
+  color: var(--ink-muted);
+  direction: ltr;
+  text-align: right;
+}
+
+.theme-executive .cover-ref {
+  text-align: left;
+  font-size: 8pt;
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.7;
+}
+
+.theme-executive .cover-ref strong {
+  display: block;
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.theme-executive .cover-main {
+  position: relative;
+  z-index: 2;
+  padding: 12mm 18mm 10mm 18mm;
+}
+
+.theme-executive .cover-label {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 8.2pt;
+  color: #dbeafe;
+  margin-bottom: 14px;
+}
+
+.theme-executive .cover-title {
+  font-family: "Shabnam", "Vazirmatn", sans-serif;
+  font-size: 27pt;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.38;
+  margin: 0 0 12px 0;
+  max-width: 162mm;
+}
+
+.theme-executive .cover-subtitle {
+  font-size: 10.5pt;
+  color: rgba(226, 232, 240, 0.82);
+  line-height: 1.85;
+  max-width: 145mm;
+  margin: 0;
+}
+
+.theme-executive .cover-visual {
+  position: relative;
+  z-index: 2;
+  margin: 4mm 18mm 0 18mm;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  height: 104mm;
+}
+
+.theme-executive .cover-visual img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.theme-executive .cover-stats {
+  position: relative;
+  z-index: 2;
+  margin: 10mm 18mm 0 18mm;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.theme-executive .stat-cell {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.theme-executive .stat-val {
+  font-family: "Shabnam", "Vazirmatn", sans-serif;
+  font-size: 17pt;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.theme-executive .stat-label {
+  font-size: 7.5pt;
+  color: rgba(226, 232, 240, 0.72);
+  margin-top: 4px;
+}
+
+.theme-executive .cover-footer {
+  position: relative;
+  z-index: 2;
+  margin-top: auto;
+  padding: 9mm 18mm 10mm 18mm;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 8pt;
+  color: rgba(226, 232, 240, 0.78);
+}
+
+.theme-executive .cover-footer .ltr {
+  direction: ltr;
+  font-family: "IBM Plex Mono", sans-serif;
+}
+
+/* ─── Inner section headings ─── */
+.theme-executive .doc-body h2 {
+  background: #f1f5f9;
+  border-right: 4px solid var(--navy);
+  padding: 8px 14px;
+  border-radius: 4px 0 0 4px;
+  font-size: 13.5pt;
+  color: var(--navy-deep);
+}
+
+.theme-executive .doc-body h3 {
+  font-size: 11.2pt;
+  color: var(--navy);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 4px;
+}
+
+.theme-executive .doc-body .table-wrap {
+  border-radius: 6px;
+}
+
+.theme-executive .doc-body th {
+  background: var(--navy-deep);
+}
+
+.theme-executive .contact-strip {
+  background: var(--navy-deep);
+  color: #ffffff;
+  border-color: var(--navy-deep);
+}
+
+.theme-executive .contact-strip .cs-logo {
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 6px;
+}
+
+.theme-executive .contact-strip .cs-brand {
+  color: #ffffff;
+}
+
+.theme-executive .contact-strip .cs-meta,
+.theme-executive .contact-strip .cs-details {
+  color: rgba(226, 232, 240, 0.85);
+}

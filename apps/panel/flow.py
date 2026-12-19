@@ -261,7 +261,7 @@ def composer_state(run: Run, *, orphan: bool) -> str:
     if run.status in (S.QUEUED, S.RUNNING) or run.busy:  # busy = نوبت چت در حال اجراست
         return "running"
     if run.status == S.DONE:
-        return "idle" if run.workflow == "slides" else "closed"
+        return "idle" if run.workflow in ("slides", "resume") else "closed"
     return "failed" if run.status == S.FAILED else "cancelled"
 
 

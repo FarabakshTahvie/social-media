@@ -28,6 +28,7 @@ SCOPES = {
         "read": ["slide-kit/", "assets/", "slides/", "renders/", "notes/", "research/", "article/"],
         "write": ["article/", "notes/"],
     },
+    "resume": {"read": ["assets/", "resume/", "notes/"], "write": ["resume/"]},
 }
 
 

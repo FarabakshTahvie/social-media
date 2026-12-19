@@ -1,0 +1,204 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Theme 5: Modern Split (اسپلیت مدرن) — Mikhak + Vazirmatn
+   High-impact asymmetric cover inspired by modern industrial annual reports.
+   Half navy vertical monolith + half bright plant photo.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-body: "Vazirmatn";
+  --font-heading: "Mikhak";
+  --navy: #13335d;
+  --navy-deep: #0b203d;
+  --navy-mid: #1a4173;
+  --cool: #6469ff;
+  --heat: #c82333;
+  --ink-primary: #111827;
+  --ink-secondary: #334155;
+  --ink-muted: #64748b;
+  --surface-subtle: #f4f6fa;
+  --surface-raised: #e9eef5;
+  --hairline: rgba(17, 24, 39, 0.08);
+  --hairline-strong: rgba(19, 51, 93, 0.16);
+}
+
+.theme-split .cover-page {
+  display: grid;
+  grid-template-columns: 112mm 1fr;
+  background: #ffffff;
+}
+
+.theme-split .split-right {
+  background: var(--navy-deep);
+  color: #ffffff;
+  padding: 18mm 14mm 14mm 14mm;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.theme-split .split-logo-card {
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  margin-bottom: 16mm;
+}
+
+.theme-split .split-logo-card img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.theme-split .split-logo-card .sn {
+  font-family: "Mikhak", "Vazirmatn", sans-serif;
+  font-size: 13pt;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.2;
+}
+
+.theme-split .split-logo-card .se {
+  font-family: "IBM Plex Mono", sans-serif;
+  font-size: 6.8pt;
+  color: var(--ink-muted);
+  direction: ltr;
+  text-align: right;
+}
+
+.theme-split .split-kicker {
+  font-size: 8.6pt;
+  color: #93c5fd;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-split .split-kicker::before {
+  content: "";
+  width: 18px;
+  height: 2px;
+  background: var(--heat);
+}
+
+.theme-split .cover-title {
+  font-family: "Mikhak", "Vazirmatn", sans-serif;
+  font-size: 27pt;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.38;
+  margin: 0 0 14px 0;
+}
+
+.theme-split .cover-subtitle {
+  font-size: 9.8pt;
+  color: rgba(226, 232, 240, 0.84);
+  line-height: 1.85;
+  margin: 0;
+}
+
+.theme-split .split-stats {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  padding-top: 12mm;
+}
+
+.theme-split .stat-cell {
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  padding-top: 8px;
+}
+
+.theme-split .stat-val {
+  font-family: "Mikhak", "Vazirmatn", sans-serif;
+  font-size: 18pt;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.theme-split .stat-label {
+  font-size: 7.4pt;
+  color: rgba(226, 232, 240, 0.72);
+  margin-top: 2px;
+}
+
+.theme-split .split-footer {
+  margin-top: 10mm;
+  padding-top: 6mm;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 7.8pt;
+  color: rgba(226, 232, 240, 0.75);
+  line-height: 1.8;
+}
+
+.theme-split .split-left {
+  display: flex;
+  flex-direction: column;
+  padding: 12mm 10mm 12mm 12mm;
+  gap: 10px;
+  background: var(--surface-subtle);
+}
+
+.theme-split .photo-stack-main {
+  flex: 1.45;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--hairline-strong);
+}
+
+.theme-split .photo-stack-sub {
+  flex: 1;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 10px;
+}
+
+.theme-split .photo-stack-sub .ph {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--hairline-strong);
+}
+
+.theme-split .split-left img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.theme-split .split-stripe {
+  height: 6px;
+  display: flex;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.theme-split .split-stripe span:nth-child(1) { flex: 1; background: #13335d; }
+.theme-split .split-stripe span:nth-child(2) { width: 22mm; background: #c82333; }
+.theme-split .split-stripe span:nth-child(3) { width: 22mm; background: #6469ff; }
+
+/* ─── Inner section headings ─── */
+.theme-split .doc-body h2 {
+  font-family: "Mikhak", "Vazirmatn", sans-serif;
+  font-size: 14.5pt;
+  font-weight: 800;
+  color: var(--navy-deep);
+  margin-top: 18px;
+  padding-bottom: 5px;
+  border-bottom: 2px solid var(--navy);
+}
+
+.theme-split .doc-body h2::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: var(--cool);
+  border-radius: 2px;
+  display: inline-block;
+  flex-shrink: 0;
+}

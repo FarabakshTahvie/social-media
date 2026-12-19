@@ -1,0 +1,18 @@
+{% load panel_extras %}
+<div id="resume-editor" class="space-y-3 p-4 pt-0">
+  <p class="text-xs text-2">متن را مستقیم ویرایش کن؛ ذخیره یک پیش‌نویس تازه می‌سازد و چیزی منتشر نمی‌شود. تصویر فقط با شناسه‌ی کتابخانه: <span class="ltr mono">![کپشن](img_xxxxxxxx)</span>.</p>
+  {% if error %}<div class="alert alert-error text-sm">{% icon "triangle-alert" "size-4" %}<span>{{ error }}</span></div>{% endif %}
+  {% if problems %}
+  <div class="alert alert-error text-sm">
+    {% icon "triangle-alert" "size-4" %}
+    <ul class="list-disc ps-4">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form class="space-y-3" hx-post="{% url 'panel-resume-save' %}" hx-target="#resume-editor" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="base" value="{{ base }}">
+    <textarea name="body" rows="26" dir="auto" spellcheck="false" class="textarea textarea-bordered mono w-full text-xs leading-6">{{ editor_text }}</textarea>
+    <input name="note" class="input input-bordered input-sm w-full" placeholder="توضیح کوتاه (اختیاری)" maxlength="200">
+    <button type="submit" class="btn btn-primary btn-sm">{% icon "save" %}ذخیره به‌عنوان پیش‌نویس</button>
+  </form>
+</div>
+{% if oob %}{% include "panel/_resume_main.html" %}{% endif %}

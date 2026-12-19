@@ -97,6 +97,11 @@ class BrowserWorker:
 _worker = BrowserWorker()
 
 
+def run_on_browser(fn, timeout: float = 240):
+    """Run fn(browser) on the render-worker thread: the only thread that may touch Chromium."""
+    return _worker.run(fn, timeout=timeout)
+
+
 def render_html(
     workspace_root: Path,
     html_rel: str,

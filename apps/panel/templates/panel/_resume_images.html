@@ -1,0 +1,20 @@
+{% load panel_extras %}
+<div id="resume-images" class="surface p-4">
+  <div class="mb-3 flex items-center justify-between">
+    <h2 class="text-base font-semibold">تصویرهای رزومه</h2>
+    <span class="num text-xs text-3">{{ images|length }}</span>
+  </div>
+  <form class="mb-3 flex items-center gap-2" hx-post="{% url 'panel-resume-images' %}" hx-target="#resume-images" hx-swap="outerHTML" hx-encoding="multipart/form-data" hx-disabled-elt="find button">
+    <input type="file" name="file" accept=".png,.jpg,.jpeg,.webp,.gif" multiple required class="file-input file-input-bordered file-input-sm min-w-0 flex-1">
+    <button class="btn btn-sm btn-primary">{% icon "upload" %}افزودن</button>
+  </form>
+  <p class="mb-3 text-xs text-3">شناسه‌ی زیر هر تصویر را در Markdown بنویس؛ ایجنت هم همین‌ها را می‌بیند. تصویرها حذف نمی‌شوند چون نسخه‌های قدیمی به آن‌ها ارجاع دارند.</p>
+  <div class="grid grid-cols-3 gap-2">
+    {% for im in images %}
+    <div class="min-w-0">
+      <img src="{% url 'panel-resume-image' im.asset_id %}" alt="{{ im.caption }}" loading="lazy" class="aspect-[4/3] w-full rounded-[6px] border border-base-300 object-cover">
+      <div class="ltr mono truncate text-[11px] text-3" title="{{ im.caption }}">{{ im.asset_id }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>

@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from apps.panel import api, api_runs, views, views_leads, views_social
+from apps.panel import api, api_runs, views, views_leads, views_resume, views_social
 
 router = DefaultRouter()
 router.register("providers", api.ProviderViewSet)
@@ -59,6 +59,19 @@ urlpatterns = [
     path("leads/<int:pk>/run/", views_leads.campaign_run, name="panel-lead-run"),
     path("leads/<int:pk>/table/", views_leads.campaign_table, name="panel-lead-table"),
     path("leads/<int:pk>/export/", views_leads.campaign_export, name="panel-lead-export"),
+    path("resume/", views_resume.resume, name="panel-resume"),
+    path("resume/main/", views_resume.resume_main, name="panel-resume-main"),
+    path("resume/pdf/", views_resume.resume_pdf, name="panel-resume-pdf"),
+    path("resume/theme/", views_resume.resume_theme, name="panel-resume-theme"),
+    path("resume/save/", views_resume.resume_save, name="panel-resume-save"),
+    path(
+        "resume/versions/<int:number>/<str:action>/",
+        views_resume.resume_version_action,
+        name="panel-resume-version",
+    ),
+    path("resume/images/", views_resume.resume_image_upload, name="panel-resume-images"),
+    path("resume/image/<str:asset_id>/", views_resume.resume_image, name="panel-resume-image"),
+    path("resume/chat/", views_resume.resume_chat_new, name="panel-resume-chat-new"),
     path(
         "runs/<uuid:pk>/publish/<int:post_id>/approve/",
         views_social.publish_approve,

@@ -1,0 +1,476 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Shared print & Markdown component rules (RTL Persian corporate documents)
+   Follows unslop discipline: 4px spacing scale, quiet hairlines, single brand
+   accent ramp derived from logo.svg (#13335d navy, #6469ff cooling, #c82333 heating)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@page {
+  size: A4 portrait;
+  margin: 22mm 16mm 20mm 16mm;
+}
+
+@page :first {
+  margin: 0;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  direction: rtl;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-body, "Vazirmatn"), sans-serif;
+  font-size: 9pt;
+  line-height: 1.72;
+  color: var(--ink-primary, #111827);
+  background: #ffffff;
+  font-feature-settings: "tnum" 1;
+  font-variant-numeric: tabular-nums;
+  text-rendering: optimizeLegibility;
+}
+
+/* ─── Running Print Elements (captured into PDF header/footer templates) ─── */
+.page-shell {
+  padding: 0;
+}
+
+/* ─── Headings ─── */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading, "El Messiri"), "Vazirmatn", sans-serif;
+  color: var(--navy, #13335d);
+  line-height: 1.38;
+  margin: 0;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.doc-body h2 {
+  font-size: 14.5pt;
+  font-weight: 700;
+  margin-top: 18px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.doc-body h2:first-child {
+  margin-top: 0;
+}
+
+.doc-body h3 {
+  font-size: 11.4pt;
+  font-weight: 600;
+  margin-top: 14px;
+  margin-bottom: 7px;
+  color: var(--navy-mid, #1c4273);
+}
+
+.doc-body h4 {
+  font-size: 10.5pt;
+  font-weight: 600;
+  margin-top: 14px;
+  margin-bottom: 6px;
+}
+
+/* ─── Prose ─── */
+.doc-body p {
+  margin: 0 0 8px 0;
+  text-align: justify;
+  color: var(--ink-secondary, #334155);
+  orphans: 3;
+  widows: 3;
+}
+
+.doc-body strong {
+  font-weight: 700;
+  color: var(--ink-primary, #111827);
+}
+
+.doc-body em {
+  font-style: normal;
+  color: var(--navy, #13335d);
+  font-weight: 500;
+}
+
+.doc-body a {
+  color: var(--navy, #13335d);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(19, 51, 93, 0.28);
+  padding-bottom: 1px;
+  word-break: break-word;
+}
+
+.doc-body hr {
+  border: none;
+  border-top: 1px solid var(--hairline, rgba(17, 24, 39, 0.10));
+  margin: 15px 0;
+}
+
+/* ─── Lists & Task Lists ─── */
+.doc-body ul, .doc-body ol {
+  margin: 6px 0 12px 0;
+  padding: 0 20px 0 0;
+  color: var(--ink-secondary, #334155);
+}
+
+.doc-body li {
+  margin-bottom: 4px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.doc-body ul li::marker {
+  color: var(--navy, #13335d);
+}
+
+.doc-body ol li::marker {
+  color: var(--navy, #13335d);
+  font-weight: 700;
+}
+
+.doc-body ul.contains-task-list {
+  list-style: none;
+  padding-right: 0;
+}
+
+.doc-body li.task-list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--surface-subtle, #f6f8fb);
+  border: 1px solid var(--hairline, rgba(17, 24, 39, 0.08));
+  border-radius: 6px;
+  margin-bottom: 4px;
+}
+
+.doc-body .task-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin-top: 4px;
+  border-radius: 4px;
+  border: 1.5px solid var(--navy, #13335d);
+  background: #ffffff;
+  color: #ffffff;
+  font-size: 9pt;
+  line-height: 1;
+}
+
+.doc-body .task-check.checked {
+  background: var(--navy, #13335d);
+}
+
+/* ─── Blockquotes ─── */
+.doc-body blockquote {
+  margin: 14px 0;
+  padding: 12px 16px;
+  background: var(--surface-subtle, #f5f7fa);
+  border-right: 3px solid var(--navy, #13335d);
+  border-radius: 0 8px 8px 0;
+  color: var(--ink-primary, #111827);
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.doc-body blockquote p {
+  margin: 0 0 4px 0;
+  text-align: right;
+  color: var(--ink-primary, #1e293b);
+}
+
+.doc-body blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* ─── Tables ─── */
+.table-wrap {
+  margin: 14px 0 18px 0;
+  border: 1px solid var(--hairline-strong, rgba(19, 51, 93, 0.14));
+  border-radius: 8px;
+  overflow: hidden;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.doc-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+  line-height: 1.6;
+}
+
+.doc-body thead {
+  display: table-header-group;
+}
+
+.doc-body th {
+  background: var(--navy, #13335d);
+  color: #ffffff;
+  font-weight: 600;
+  text-align: right;
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  white-space: nowrap;
+}
+
+.doc-body td {
+  padding: 6px 10px;
+  text-align: right;
+  color: var(--ink-secondary, #334155);
+  border-bottom: 1px solid var(--hairline, rgba(17, 24, 39, 0.08));
+  vertical-align: top;
+}
+
+.doc-body tbody tr:nth-child(even) td {
+  background: var(--surface-subtle, #f7f9fc);
+}
+
+.doc-body tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* ─── Code Blocks & Inline Code ─── */
+.doc-body code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 8pt;
+  direction: ltr;
+  unicode-bidi: isolate;
+  background: var(--surface-raised, #eef2f7);
+  color: var(--navy, #13335d);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.doc-body pre {
+  margin: 8px 0 12px 0;
+  padding: 11px 14px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  direction: ltr;
+  text-align: left;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 7.5pt;
+  line-height: 1.55;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.doc-body pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+  border-radius: 0;
+}
+
+/* Subtle Pygments palette aligned with ink/navy */
+.codehilite .k, .codehilite .kd, .codehilite .kn { color: #93c5fd; font-weight: 500; }
+.codehilite .s, .codehilite .s1, .codehilite .s2 { color: #a7f3d0; }
+.codehilite .m, .codehilite .mi, .codehilite .mf { color: #fca5a5; }
+.codehilite .nt, .codehilite .na { color: #c4b5fd; }
+.codehilite .c, .codehilite .c1 { color: #64748b; }
+.codehilite .p, .codehilite .o { color: #cbd5e1; }
+
+/* ─── Smart Consecutive Image Grid (1, 2, or up to 3 per row) ─── */
+.img-single {
+  margin: 12px 0;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.img-single img {
+  display: block;
+  width: 100%;
+  max-height: 155px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--hairline, rgba(17, 24, 39, 0.10));
+}
+
+.img-single figcaption {
+  margin-top: 6px;
+  font-size: 7.9pt;
+  color: var(--ink-muted, #64748b);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.img-single figcaption::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  background: var(--navy, #13335d);
+  flex-shrink: 0;
+}
+
+.img-grid {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.img-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.img-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.img-grid-row {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 10px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.img-grid-row:last-child {
+  margin-bottom: 0;
+}
+
+.img-grid-row.cols-1 { grid-template-columns: 1fr; }
+.img-grid-row.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.img-grid-row.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.img-card {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.img-card .img-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid var(--hairline, rgba(17, 24, 39, 0.10));
+  background: var(--surface-subtle, #f1f5f9);
+}
+
+.img-grid.cols-2 .img-card .img-frame,
+.img-grid-row.cols-2 .img-card .img-frame {
+  aspect-ratio: 16 / 10;
+}
+
+.img-grid-row.cols-1 .img-card .img-frame {
+  aspect-ratio: 21 / 9;
+}
+
+.img-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.img-card figcaption {
+  margin-top: 5px;
+  font-size: 7.4pt;
+  line-height: 1.45;
+  color: var(--ink-muted, #64748b);
+  text-align: right;
+}
+
+/* ─── Thermal signature bar (echoing the red/blue airflow waves in logo.svg) ─── */
+.thermal-rule {
+  display: flex;
+  height: 3px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.thermal-rule .seg-navy { flex: 1; background: #13335d; }
+.thermal-rule .seg-heat { width: 34px; background: #c82333; }
+.thermal-rule .seg-cool { width: 34px; background: #6469ff; }
+
+/* Keep heading + following intro + code/table/image together cleanly */
+.doc-body p:has(+ pre),
+.doc-body p:has(+ .img-grid),
+.doc-body p:has(+ .img-single),
+.doc-body p:has(+ .table-wrap) {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.contact-strip {
+  margin-top: 18px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline-strong, rgba(19, 51, 93, 0.16));
+  background: var(--surface-subtle, #f5f7fa);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 16px;
+  align-items: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.contact-strip .cs-logo {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.contact-strip .cs-brand {
+  font-family: var(--font-heading, "El Messiri"), sans-serif;
+  font-size: 11.5pt;
+  font-weight: 700;
+  color: var(--navy, #13335d);
+  margin: 0 0 2px 0;
+}
+
+.contact-strip .cs-meta {
+  font-size: 7.8pt;
+  color: var(--ink-muted, #64748b);
+  line-height: 1.6;
+}
+
+.contact-strip .cs-details {
+  text-align: left;
+  direction: ltr;
+  font-size: 7.8pt;
+  color: var(--ink-secondary, #334155);
+  line-height: 1.7;
+  font-family: "IBM Plex Mono", "Vazirmatn", monospace;
+}
+
+/* ─── Cover page base (each theme styles its own layout) ─── */
+.cover-page {
+  width: 210mm;
+  height: 297mm;
+  position: relative;
+  overflow: hidden;
+  page-break-after: always;
+  break-after: page;
+  display: flex;
+  flex-direction: column;
+}
+
+.content-page {
+  padding: 0;
+}

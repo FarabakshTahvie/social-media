@@ -874,7 +874,7 @@ def _workspace_ctx(run, *, orphan: bool, v: str, tv: str, tree: bool = True) -> 
         "active": state == "running",
         "cancellable": (run.status in (Run.Status.QUEUED, Run.Status.RUNNING) or run.busy)
         and not orphan,
-        "has_composer": run.workflow == "slides"
+        "has_composer": run.workflow in ("slides", "resume")
         and run.status not in (Run.Status.FAILED, Run.Status.CANCELLED),
         "status_key": "interrupted" if orphan else run.status,
         **_telemetry_ctx(run),
@@ -1115,7 +1115,12 @@ def run_chat(request, pk):
     order = {i: n for n, i in enumerate(ids)}
     ups = sorted(Upload.objects.filter(pk__in=ids), key=lambda u: order[str(u.pk)])
     if not request.POST.get("confirm_stale"):
-        st = chat.cache_state(run.pk, agent=solo.SOLO_AGENT if run.is_solo else orchestrate.AGENT)
+        agent = (
+            "resume"
+            if run.workflow == "resume"
+            else (solo.SOLO_AGENT if run.is_solo else orchestrate.AGENT)
+        )
+        st = chat.cache_state(run.pk, agent=agent)
         if st and st["stale"]:
             resp = render(
                 request,

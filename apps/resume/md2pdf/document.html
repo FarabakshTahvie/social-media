@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>{{ meta.title or company.document_type }} — {{ company.name }}</title>
+  <style>
+{{ fonts_css }}
+{{ base_css }}
+{{ theme_css }}
+  </style>
+</head>
+<body class="theme-{{ theme_class }}">
+
+  {% if theme_id == "architectural-navy" %}
+  <section class="cover-page">
+    <div class="cover-top">
+      <div class="brand-lockup">
+        <img src="{{ logo_uri }}" alt="لوگوی {{ company.name }}">
+        <div>
+          <div class="brand-name">{{ company.name }}</div>
+          <div class="brand-en">{{ company.english_name }}</div>
+        </div>
+      </div>
+      <div class="cover-doc-meta">
+        <strong>{{ company.document_type }}</strong>
+        <span>{{ meta.edition or company.edition }} · {{ company.city }}</span>
+      </div>
+    </div>
+
+    <div class="cover-hero">
+      <img src="{{ cover_image_uri }}" alt="پروژه شاخص {{ company.name }}">
+      <div class="cover-hero-accent"><span></span><span></span><span></span></div>
+    </div>
+
+    <div class="cover-title-block">
+      <div class="cover-kicker">{{ company.tagline }}</div>
+      <h1 class="cover-title">{{ meta.title }}</h1>
+      <p class="cover-subtitle">{{ meta.subtitle }}</p>
+    </div>
+
+    {% if meta.stats %}
+    <div class="cover-stats">
+      {% for st in meta.stats[:4] %}
+      <div class="stat-cell">
+        <div class="stat-val">{{ st.value }}</div>
+        <div class="stat-label">{{ st.label }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="cover-footer">
+      <div class="cover-footer-right">{{ company.legal_name }} · شماره ثبت {{ company.registration_no }} · تأسیس {{ company.founded }}</div>
+      <div class="cover-footer-left">{{ company.website }} | {{ company.email }}</div>
+    </div>
+  </section>
+
+  {% elif theme_id == "editorial-serif" %}
+  <section class="cover-page">
+    <div class="cover-frame">
+      <div class="cover-masthead">
+        <div class="masthead-brand">
+          <img src="{{ logo_uri }}" alt="لوگوی {{ company.name }}">
+          <div>
+            <div class="masthead-name">{{ company.name }}</div>
+            <div class="masthead-sub">{{ company.legal_name }}</div>
+          </div>
+        </div>
+        <div class="masthead-edition">
+          <div>{{ company.document_type }}</div>
+          <div>{{ meta.edition or company.edition }}</div>
+        </div>
+      </div>
+
+      <div class="cover-body">
+        <div class="cover-tag">{{ company.tagline }}</div>
+        <h1 class="cover-title">{{ meta.title }}</h1>
+        <p class="cover-subtitle">{{ meta.subtitle }}</p>
+      </div>
+
+      <div class="cover-photo-wrap">
+        <img src="{{ cover_image_uri }}" alt="پروژه شاخص {{ company.name }}">
+      </div>
+
+      {% if meta.stats %}
+      <div class="cover-stats">
+        {% for st in meta.stats[:4] %}
+        <div class="stat-cell">
+          <div class="stat-val">{{ st.value }}</div>
+          <div class="stat-label">{{ st.label }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="cover-bottom">
+      <div>{{ company.address }}</div>
+      <div class="ltr">{{ company.website }} · {{ company.email }}</div>
+    </div>
+  </section>
+
+  {% elif theme_id == "executive-band" %}
+  <section class="cover-page">
+    <div class="cover-top-stripe"><span></span><span></span><span></span></div>
+
+    <div class="cover-header">
+      <div class="logo-badge">
+        <img src="{{ logo_uri }}" alt="لوگوی {{ company.name }}">
+        <div>
+          <div class="bn">{{ company.name }}</div>
+          <div class="be">{{ company.english_name }}</div>
+        </div>
+      </div>
+      <div class="cover-ref">
+        <strong>{{ company.document_type }}</strong>
+        <div>{{ meta.edition or company.edition }} · تأسیس {{ company.founded }}</div>
+      </div>
+    </div>
+
+    <div class="cover-main">
+      <div class="cover-label">{{ company.tagline }}</div>
+      <h1 class="cover-title">{{ meta.title }}</h1>
+      <p class="cover-subtitle">{{ meta.subtitle }}</p>
+    </div>
+
+    <div class="cover-visual">
+      <img src="{{ cover_image_uri }}" alt="پروژه شاخص {{ company.name }}">
+    </div>
+
+    {% if meta.stats %}
+    <div class="cover-stats">
+      {% for st in meta.stats[:4] %}
+      <div class="stat-cell">
+        <div class="stat-val">{{ st.value }}</div>
+        <div class="stat-label">{{ st.label }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="cover-footer">
+      <div>{{ company.legal_name }} · {{ company.city }}</div>
+      <div class="ltr">{{ company.website }} | {{ company.email }} | {{ company.phone }}</div>
+    </div>
+  </section>
+
+  {% elif theme_id == "minimal-thermal" %}
+  <section class="cover-page">
+    <div class="cover-inner">
+      <div class="cover-head">
+        <div class="brand-block">
+          <img src="{{ logo_uri }}" alt="لوگوی {{ company.name }}">
+          <div>
+            <div class="brand-title">{{ company.name }}</div>
+            <div class="brand-sub">{{ company.english_name }}</div>
+          </div>
+        </div>
+        <div class="doc-badge">
+          <div>{{ company.document_type }}</div>
+          <div>{{ meta.edition or company.edition }}</div>
+        </div>
+      </div>
+
+      <div class="cover-title-area">
+        <div class="cover-eyebrow">{{ company.tagline }}</div>
+        <h1 class="cover-title">{{ meta.title }}</h1>
+        <p class="cover-subtitle">{{ meta.subtitle }}</p>
+      </div>
+
+      <div class="cover-image-frame">
+        <img src="{{ cover_image_uri }}" alt="پروژه شاخص {{ company.name }}">
+      </div>
+
+      {% if meta.stats %}
+      <div class="cover-stats">
+        {% for st in meta.stats[:4] %}
+        <div class="stat-cell">
+          <div class="stat-val">{{ st.value }}</div>
+          <div class="stat-label">{{ st.label }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="cover-footer">
+        <div>{{ company.legal_name }} · شماره ثبت {{ company.registration_no }}</div>
+        <div class="ltr">{{ company.website }} · {{ company.email }}</div>
+      </div>
+    </div>
+    <div class="cover-rail">
+      <span class="r-navy"></span>
+      <span class="r-cool"></span>
+      <span class="r-heat"></span>
+    </div>
+  </section>
+
+  {% elif theme_id == "modern-split" %}
+  <section class="cover-page">
+    <div class="split-right">
+      <div class="split-logo-card">
+        <img src="{{ logo_uri }}" alt="لوگوی {{ company.name }}">
+        <div>
+          <div class="sn">{{ company.name }}</div>
+          <div class="se">{{ company.english_name }}</div>
+        </div>
+      </div>
+
+      <div class="split-kicker">{{ company.document_type }} · {{ meta.edition or company.edition }}</div>
+      <h1 class="cover-title">{{ meta.title }}</h1>
+      <p class="cover-subtitle">{{ meta.subtitle }}</p>
+
+      {% if meta.stats %}
+      <div class="split-stats">
+        {% for st in meta.stats[:4] %}
+        <div class="stat-cell">
+          <div class="stat-val">{{ st.value }}</div>
+          <div class="stat-label">{{ st.label }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="split-footer">
+        <div>{{ company.legal_name }}</div>
+        <div>{{ company.city }} · {{ company.website }}</div>
+        <div>{{ company.email }}</div>
+      </div>
+    </div>
+
+    <div class="split-left">
+      <div class="photo-stack-main">
+        <img src="{{ cover_image_uri }}" alt="تأسیسات مرکزی {{ company.name }}">
+      </div>
+      <div class="photo-stack-sub">
+        <div class="ph"><img src="{{ split_img_1_uri }}" alt="برج‌های خنک‌کننده"></div>
+        <div class="ph"><img src="{{ split_img_2_uri }}" alt="پروژه اداری"></div>
+      </div>
+      <div class="split-stripe"><span></span><span></span><span></span></div>
+    </div>
+  </section>
+  {% endif %}
+
+  <main class="content-page">
+    <article class="doc-body">
+      {{ body_html }}
+    </article>
+
+    <footer class="contact-strip">
+      <img class="cs-logo" src="{{ logo_uri }}" alt="لوگوی {{ company.name }}">
+      <div>
+        <div class="cs-brand">{{ company.legal_name }}</div>
+        <div class="cs-meta">
+          {{ company.address }}<br>
+          تلفن: {{ company.phone }} · فکس: {{ company.fax }} · شماره ثبت: {{ company.registration_no }}
+        </div>
+      </div>
+      <div class="cs-details">
+        <div>{{ company.website }}</div>
+        <div>{{ company.email }}</div>
+        <div>{{ company.linkedin }}</div>
+      </div>
+    </footer>
+  </main>
+
+</body>
+</html>

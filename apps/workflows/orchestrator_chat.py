@@ -585,9 +585,23 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
         user_msg = RunMessage.objects.create(run=run, role="user", content=user_text)
     task_text = _format_user_message(user_msg.content or user_text, user_msg.attachments, run_id)
     Run.objects.filter(pk=run_id).update(busy=True)
-    step(run_id, "گفتگو با ایجنت Chat" if run.is_solo else "گفتگو با Orchestrator")
+    is_resume = run.workflow == "resume"
+    step(
+        run_id,
+        "گفتگو با رزومه‌ساز"
+        if is_resume
+        else "گفتگو با ایجنت Chat"
+        if run.is_solo
+        else "گفتگو با Orchestrator",
+    )
     try:
-        if run.is_solo:
+        if is_resume:
+            from apps.resume import (
+                agent as resume_agent,  # lazy: it imports modules that import this one
+            )
+
+            res = resume_agent.turn(run, task_text, generate=generate)
+        elif run.is_solo:
             res = solo.chat_turn(run, task_text, renderer=renderer, generate=generate)
         else:
             res = orchestrate.turn(run, task_text, renderer=renderer, generate=generate)

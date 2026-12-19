@@ -1,0 +1,205 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Theme 2: Editorial Serif (نشریه رسمی) — Parastoo + Vazirmatn
+   Dignified publication layout. Generous white space, thin double rules,
+   quiet warm-tinted neutral paper ramp, refined classic headings.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-body: "Vazirmatn";
+  --font-heading: "Parastoo";
+  --navy: #13335d;
+  --navy-deep: #0f294a;
+  --navy-mid: #244a78;
+  --cool: #6469ff;
+  --heat: #b91c1c;
+  --ink-primary: #1a202c;
+  --ink-secondary: #374151;
+  --ink-muted: #6b7280;
+  --surface-subtle: #f7f6f3;
+  --surface-raised: #efede7;
+  --hairline: rgba(19, 51, 93, 0.12);
+  --hairline-strong: rgba(19, 51, 93, 0.22);
+}
+
+.theme-editorial .cover-page {
+  background: #fbfaf7;
+  padding: 20mm 20mm 16mm 20mm;
+  justify-content: space-between;
+}
+
+.theme-editorial .cover-frame {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  border-top: 2px solid var(--navy);
+  border-bottom: 2px solid var(--navy);
+  padding: 12mm 0;
+}
+
+.theme-editorial .cover-masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8mm;
+  border-bottom: 1px solid var(--hairline-strong);
+}
+
+.theme-editorial .masthead-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.theme-editorial .masthead-brand img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.theme-editorial .masthead-name {
+  font-family: "Parastoo", "Vazirmatn", serif;
+  font-size: 19pt;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.15;
+}
+
+.theme-editorial .masthead-sub {
+  font-size: 8.2pt;
+  color: var(--ink-muted);
+  margin-top: 3px;
+}
+
+.theme-editorial .masthead-edition {
+  text-align: left;
+  font-size: 8.5pt;
+  color: var(--navy);
+  border-right: 1px solid var(--hairline-strong);
+  padding-right: 14px;
+  line-height: 1.7;
+}
+
+.theme-editorial .cover-body {
+  padding: 12mm 0 8mm 0;
+}
+
+.theme-editorial .cover-tag {
+  font-size: 9pt;
+  color: var(--heat);
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+
+.theme-editorial .cover-title {
+  font-family: "Parastoo", "Vazirmatn", serif;
+  font-size: 31pt;
+  font-weight: 700;
+  color: var(--navy-deep);
+  line-height: 1.32;
+  margin: 0 0 12px 0;
+}
+
+.theme-editorial .cover-subtitle {
+  font-size: 10.6pt;
+  color: var(--ink-secondary);
+  line-height: 1.9;
+  max-width: 145mm;
+  margin: 0;
+}
+
+.theme-editorial .cover-photo-wrap {
+  margin-top: auto;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--hairline-strong);
+  padding: 4px;
+  background: #ffffff;
+}
+
+.theme-editorial .cover-photo-wrap img {
+  display: block;
+  width: 100%;
+  height: 98mm;
+  object-fit: cover;
+}
+
+.theme-editorial .cover-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  padding-top: 8mm;
+}
+
+.theme-editorial .stat-cell {
+  border-top: 1px solid var(--navy);
+  padding-top: 8px;
+}
+
+.theme-editorial .stat-val {
+  font-family: "Parastoo", "Vazirmatn", serif;
+  font-size: 20pt;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.2;
+}
+
+.theme-editorial .stat-label {
+  font-size: 7.8pt;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.theme-editorial .cover-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 6mm;
+  font-size: 8pt;
+  color: var(--ink-muted);
+}
+
+.theme-editorial .cover-bottom .ltr {
+  direction: ltr;
+  font-family: "IBM Plex Mono", sans-serif;
+}
+
+/* ─── Inner headings ─── */
+.theme-editorial .doc-body h2 {
+  font-family: "Parastoo", "Vazirmatn", serif;
+  font-size: 16pt;
+  font-weight: 700;
+  color: var(--navy-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 4px;
+  margin-top: 18px;
+}
+
+.theme-editorial .doc-body h2::after {
+  content: "";
+  display: block;
+  flex: 1;
+}
+
+.theme-editorial .doc-body h3 {
+  font-family: "Parastoo", "Vazirmatn", serif;
+  font-size: 12.2pt;
+  font-weight: 700;
+  color: var(--navy);
+  margin-top: 12px;
+}
+
+.theme-editorial .doc-body blockquote {
+  background: #f7f6f3;
+  border-right: 2px solid var(--heat);
+  border-radius: 0;
+  padding: 14px 18px;
+}
+
+.theme-editorial .doc-body th {
+  background: var(--navy-deep);
+}
+
+.theme-editorial .img-single img,
+.theme-editorial .img-card .img-frame {
+  border-radius: 4px;
+}
