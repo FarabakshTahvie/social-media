@@ -35,6 +35,7 @@ apps/llm/          Provider, ApiKey, LLMModel, Profile, router, adapters, struct
 apps/services/     ServiceKey (Tavily/Firecrawl) و کلاینت‌ها و keytest
 apps/social/       SocialAccount (توکن رمزنگاری‌شده)، SocialPost، telegram.py/bale.py/rubika.py/eitaa.py/instagram.py (کلاینت هر شبکه)، media.py + views.py (مسیر عمومی اسلاید)، publish.py (propose/claim/send/take_report)
 apps/leads/        کمپین، Lead/Project/Evidence، fetcher، resolve، pipeline، tasks (Celery)
+apps/resume/       رزومه‌ی شرکت: models.py (ResumeVersion/ResumeImage/ResumeSettings)، service.py (تنها نویسنده)، kit.py (Markdown ← HTML/PDF و lint)، agent.py (رزومه‌ساز و GUIDE)، md2pdf/ (کپی دست‌نخورده‌ی MD2PDF)؛ apps/panel/views_resume.py صفحه
 apps/workflows/    Run/Event، workspace فایل، assetها، uploads.py، image_finder، حلقه‌ی ایجنت، ابزارها، رندر، skill_runtime.py، گراف‌ها، runner
                    orchestrate.py (Orchestrator تیم)، builders.py (سازنده به‌ازای هر اسلاید)، image_agent.py (ایجنت تصویر)، writer.py (مقاله‌نویس)، articles.py (lint و متادیتای مقاله)، views.py (اندپوینت رونویسی)، threads.py (رشته‌ی پایدار)، guards.py (لغو و scrub)، vision_multi.py (بینایی چندتصویری: برچسب روی پیکسل، schema بسته، متن خروجی)
 apps/panel/        پنل (مدل‌های گفتگو، view + قالب htmx، static/panel/، setup.py، labels.py) و API (DRF)
@@ -97,6 +98,9 @@ tests/
 - **۵۳. ضد اضافه‌کاری (دائمی برای همه‌ی فازها):** فقط چیزی بساز که سند فاز گفته. فایل، مدل، فیلد، endpoint، صفحه، تنظیم، ابزار، کتابخانه، migration و تست خارج از سند ممنوع است؛ abstraction و flag برای آینده ممنوع؛ refactor و فرمت‌دهی کد بی‌ربط ممنوع؛ ایده‌ی جدید فقط در `STATUS.md` ثبت می‌شود؛ ابهام یعنی بپرس.
 - **۵۴. مسیر عمومی اسلاید:** تنها مسیر بدون ورود پروژه `/public/slide/<token>.jpg` است: توکن امضاشده (`django.core.signing`، salt `social-slide`، ۱ ساعت) وابسته به sha256 رندر؛ فقط `renders/main/<scene>.png` را به‌صورت JPEG می‌دهد. مسیر عمومی دیگری اضافه نکن. `PUBLIC_BASE_URL` خالی یعنی اینستاگرام پیش‌نمایش نمی‌گیرد.
 - **۵۵. چندشبکه:** `propose` فقط پست‌های pending **همان شبکه** را superseded می‌کند. هر کارت جدا تایید می‌شود و هر کلیک فقط یک پست می‌فرستد. ایجنت فقط وقتی خبر می‌شود که هیچ پستی منتظر نیست (`publish.take_report`)، یا بی‌صدا پیش از پیام بعدی کاربر (`threads.note`). کانتینر نیمه‌کاره‌ی اینستاگرام در `SocialPost.remote_id` می‌ماند تا تلاش دوباره پست دوم نسازد.
+- **۵۶. رزومه:** منبع حقیقت `ResumeVersion` است و فقط `apps/resume/service.py` آن را می‌نویسد. بدنه‌ی هیچ نسخه‌ای عوض نمی‌شود؛ هر تغییر یک نسخه‌ی تازه است. حداکثر یک `draft` و یک `published` (قید دیتابیس). ایجنت `resume` ابزار انتشار، رد، حذف و بازگردانی ندارد: آخر نوبتی که عادی تمام شد (نه خطا و لغو)، اگر `resume/resume.md` عوض شده و lint سالم است، `service.finish` یک draft می‌سازد. تایید، رد، بازگردانی و ذخیره‌ی دستی فقط در view پنل و فقط وقتی هیچ گفتگوی رزومه `busy` نیست.
+- **۵۷. تصویر و Markdown رزومه:** تصویر فقط `![کپشن](img_xxxxxxxx)` با `asset_id` از `ResumeImage` (حذف ندارد). Markdown با `html=False` رندر می‌شود و `| safe` در `document.html` نیست. `apps/resume/md2pdf/` عیناً از MD2PDF کپی شده و عوض نمی‌شود. `agent.GUIDE` باید با رفتار `kit.py` و قالب‌ها یکی بماند: هر تغییر آن‌ها یعنی بازبینی `GUIDE` و بالابردن `kit.RENDER_REV`.
+- **۵۸. PDF و آدرس رزومه:** PDF فقط با `kit.render_pdf` روی `render-worker` (آفلاین، هر درخواست از `render_policy.decide`) و با کش دیسکی ساخته می‌شود. «آدرس رزومه» `/panel/resume/` است و مسیر عمومی تازه ممنوع است (قاعده‌ی ۵۴). هر گفتگوی رزومه یک `Run(workflow="resume")` با رشته‌ی پایدار `resume` است و فقط از `run_chat` می‌رود.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.
@@ -138,3 +142,6 @@ tests/
 - اینستاگرام عکس را از `PUBLIC_BASE_URL` دانلود می‌کند، پس میزبان باید در `DJANGO_ALLOWED_HOSTS` و از بیرون قابل دسترس باشد (از بیرون `curl -I <PUBLIC_BASE_URL>/health/` را بزن).
 - توکن Instagram Login هر ۶۰ روز منقضی می‌شود و تمدید خودکار نداریم؛ خطای `auth` یعنی توکن تازه در پنل بگذار.
 - سقف انتشار API اینستاگرام در ۲۴ ساعت با «تست اتصال» (`quota_total`) دیده می‌شود.
+- PDF رزومه با دو صفحه‌ی Chromium ساخته می‌شود (جلد بدون header/footer، بدنه با header/footer) و با `pypdf` یکی می‌شود. اگر شماره‌ی صفحه‌ها یا شمارنده‌ی «از N» عجیب بود، همین دو مرحله را بررسی کن.
+- پیش‌نمایش رزومه `<iframe>` همین سایت است، پس view PDF با `xframe_options_sameorigin` علامت‌گذاری شده؛ بدون آن Django (`X-Frame-Options: DENY`) آن را خالی نشان می‌دهد.
+- علامت‌های تراز ستون جدول (`:---`) یک style درون‌خطی می‌گذارند و تراز قالب را بی‌اثر می‌کنند؛ `GUIDE` به ایجنت می‌گوید در جدول تازه از `| --- |` استفاده کند.
