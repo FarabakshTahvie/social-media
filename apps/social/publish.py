@@ -83,7 +83,8 @@ def describe_accounts() -> list[str]:
         )
     if missing:
         lines.append(
-            "NOT SET UP (the user adds them in the panel page 'شبکه اجتماعی'): " + ", ".join(missing)
+            "NOT SET UP (the user adds them in the panel page 'شبکه اجتماعی'): "
+            + ", ".join(missing)
         )
     return lines
 
@@ -122,9 +123,7 @@ def load_slides(run_id, scenes: list[str]) -> list[telegram.Slide]:
     return out
 
 
-def propose(
-    run_id, scenes: list[str], caption: str, platform: str = P.TELEGRAM
-) -> SocialPost:
+def propose(run_id, scenes: list[str], caption: str, platform: str = P.TELEGRAM) -> SocialPost:
     """Prepare ONE post. Sends nothing. A newer pending post of the SAME network replaces the old one."""
     if platform not in PLATFORMS:
         raise PublishError(f"شبکه‌ی {platform} پشتیبانی نمی‌شود")
@@ -197,9 +196,7 @@ def card_ctx(run) -> dict:
 def version(run_id) -> str:
     """Part of the flow version: changes when ANY post of the run is created or changes state."""
     rows = list(
-        SocialPost.objects.filter(run_id=run_id)
-        .order_by("pk")
-        .values_list("pk", "status", "error")
+        SocialPost.objects.filter(run_id=run_id).order_by("pk").values_list("pk", "status", "error")
     )
     if not rows:
         return "0"
@@ -286,7 +283,9 @@ def send(post: SocialPost) -> SocialPost:
                 urls,
                 caption_text,
                 container=post.remote_id,  # left by an earlier attempt, see instagram.publish
-                on_container=lambda cid: SocialPost.objects.filter(pk=post.pk).update(remote_id=cid),
+                on_container=lambda cid: SocialPost.objects.filter(pk=post.pk).update(
+                    remote_id=cid
+                ),
             )
             post.remote_id, post.remote_url = result["id"], result["permalink"]
         else:
@@ -325,9 +324,10 @@ def take_report(run_id, *, wait_for_all: bool = True) -> str:
     agent never answers without knowing what was already sent.
     """
     S = SocialPost.Status
-    if wait_for_all and SocialPost.objects.filter(
-        run_id=run_id, status__in=(S.PENDING, S.SENDING)
-    ).exists():
+    if (
+        wait_for_all
+        and SocialPost.objects.filter(run_id=run_id, status__in=(S.PENDING, S.SENDING)).exists()
+    ):
         return ""
     posts = list(
         SocialPost.objects.filter(
@@ -348,7 +348,8 @@ def take_report(run_id, *, wait_for_all: bool = True) -> str:
             lines.append(f"- {name}: منتشر شد" + (f" ({p.remote_url})" if p.remote_url else ""))
         else:
             lines.append(
-                f"- {name}: رد شد" + (f"؛ بازخورد: {p.feedback}" if p.feedback else "؛ بدون بازخورد")
+                f"- {name}: رد شد"
+                + (f"؛ بازخورد: {p.feedback}" if p.feedback else "؛ بدون بازخورد")
             )
     tail = REPORT_TAIL if wait_for_all else NOTE_TAIL
     return "نتیجه‌ی تصمیم من درباره‌ی پیش‌نمایش‌ها:\n" + "\n".join(lines) + "\n" + tail

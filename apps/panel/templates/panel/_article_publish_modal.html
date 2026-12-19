@@ -1,0 +1,46 @@
+{% load panel_extras %}
+<dialog class="modal modal-open" id="article-publish-modal" aria-label="انتشار مقاله در سایت">
+  <div class="modal-box max-w-lg space-y-4">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-base font-semibold">انتشار مقاله در سایت فرابخش</h3>
+      <button type="button" class="btn btn-ghost btn-xs btn-square" onclick="document.getElementById('article-publish-modal')?.remove()" aria-label="بستن">{% icon "x" %}</button>
+    </div>
+    {% if state.exists %}
+    <div class="space-y-1 text-sm">
+      <div class="font-medium">{{ state.title }}</div>
+      {% if state.excerpt %}<p class="text-xs text-2">{{ state.excerpt }}</p>{% endif %}
+      <div class="text-xs text-3">تعداد کلمه: <span class="num">{{ state.word_count }}</span> · فایل: <span class="mono ltr">{{ rel }}</span></div>
+    </div>
+    {% endif %}
+    {% if state.problems %}
+    <div class="alert alert-error text-sm">
+      {% icon "triangle-alert" "size-4" %}
+      <ul class="list-disc ps-4">
+        {% for p in state.problems %}<li>{{ p }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      {% if state.status == "published" or state.status == "outdated" or state.remote_url %}
+      <button type="button" class="btn btn-sm btn-outline text-error"
+              hx-post="{% url 'panel-article-unpublish' run.pk %}"
+              hx-vals='{"path": "{{ rel|escapejs }}"}'
+              hx-swap="none"
+              hx-confirm="این مقاله از سایت برداشته شود؟"
+              hx-on::after-request="if(event.detail.successful) document.getElementById('article-publish-modal')?.remove()">
+        برداشتن از سایت
+      </button>
+      {% endif %}
+      <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('article-publish-modal')?.remove()">انصراف</button>
+      <button type="button" class="btn btn-sm btn-primary"
+              hx-post="{% url 'panel-article-publish' run.pk %}"
+              hx-vals='{"path": "{{ rel|escapejs }}"}'
+              hx-swap="none"
+              hx-on::after-request="if(event.detail.successful) document.getElementById('article-publish-modal')?.remove()"
+              {% if state.problems %}disabled{% endif %}>
+        {% if state.status == "published" or state.status == "outdated" %}به‌روزرسانی در سایت{% else %}انتشار در سایت{% endif %}
+      </button>
+    </div>
+  </div>
+  <div class="modal-backdrop" onclick="document.getElementById('article-publish-modal')?.remove()"></div>
+</dialog>

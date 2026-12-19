@@ -31,7 +31,9 @@ def classify(status: int, description: str) -> str:
     return "bad_request"
 
 
-def call(account, method: str, data: dict | None = None, files: dict | None = None, timeout: float = 60.0):
+def call(
+    account, method: str, data: dict | None = None, files: dict | None = None, timeout: float = 60.0
+):
     base = (account.base_url or DEFAULT_BASE).strip().rstrip("/")
     url = f"{base}/bot{account.token}/{method}"
     try:
@@ -55,11 +57,15 @@ def test_connection(account) -> dict:
     try:
         me = call(account, "getMe")
         chat = call(account, "getChat", {"chat_id": account.channel_id})
-        member = call(account, "getChatMember", {"chat_id": account.channel_id, "user_id": str(me["id"])})
+        member = call(
+            account, "getChatMember", {"chat_id": account.channel_id, "user_id": str(me["id"])}
+        )
     except BaleError as exc:
         return {"ok": False, "kind": exc.kind, "error": exc.message}
     status = member.get("status")
-    can_post = status in ("creator", "administrator") and bool(member.get("can_post_messages", True))
+    can_post = status in ("creator", "administrator") and bool(
+        member.get("can_post_messages", True)
+    )
     out = {
         "ok": can_post,
         "bot": me.get("username", ""),
@@ -77,13 +83,15 @@ def send_media_group(account, slides: list, caption: str) -> dict:
     files = {}
     for i, s in enumerate(slides):
         attach_name = f"slide_{i}"
-        media_list.append({
-            "type": "photo",
-            "media": f"attach://{attach_name}",
-            "caption": caption if i == 0 else ""
-        })
+        media_list.append(
+            {
+                "type": "photo",
+                "media": f"attach://{attach_name}",
+                "caption": caption if i == 0 else "",
+            }
+        )
         files[attach_name] = (f"{s.scene}.{s.ext}", s.data, s.mime)
-    
+
     data = {
         "chat_id": account.channel_id,
         "media": json.dumps(media_list, ensure_ascii=False),

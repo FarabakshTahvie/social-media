@@ -1,0 +1,16 @@
+[Unit]
+Description=Slidegen Celery worker (leads queue + beat)
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/slidegen/app
+StateDirectory=slidegen-celery
+Environment=PLAYWRIGHT_BROWSERS_PATH=/var/www/slidegen/browsers PYTHONUTF8=1
+ExecStart=/var/www/slidegen/app/.venv/bin/celery -A config worker -Q leads -P threads -c 2 -B -l INFO --schedule=/var/lib/slidegen-celery/celerybeat-schedule
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

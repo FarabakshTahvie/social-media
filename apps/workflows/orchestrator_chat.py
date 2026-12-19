@@ -586,10 +586,13 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
     task_text = _format_user_message(user_msg.content or user_text, user_msg.attachments, run_id)
     Run.objects.filter(pk=run_id).update(busy=True)
     is_resume = run.workflow == "resume"
+    is_landing = run.workflow == "landing"
     step(
         run_id,
         "گفتگو با رزومه‌ساز"
         if is_resume
+        else "گفتگو با لندینگ‌ساز"
+        if is_landing
         else "گفتگو با ایجنت Chat"
         if run.is_solo
         else "گفتگو با Orchestrator",
@@ -601,6 +604,10 @@ def run_turn(run_id, user_text: str, *, renderer=None, generate=None, user_messa
             )
 
             res = resume_agent.turn(run, task_text, generate=generate)
+        elif is_landing:
+            from apps.landing import agent as landing_agent
+
+            res = landing_agent.turn(run, task_text, generate=generate)
         elif run.is_solo:
             res = solo.chat_turn(run, task_text, renderer=renderer, generate=generate)
         else:

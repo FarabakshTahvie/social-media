@@ -29,6 +29,7 @@ SCOPES = {
         "write": ["article/", "notes/"],
     },
     "resume": {"read": ["assets/", "resume/", "notes/"], "write": ["resume/"]},
+    "landing": {"read": ["assets/", "landing/", "notes/"], "write": ["landing/"]},
 }
 
 

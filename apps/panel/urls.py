@@ -1,7 +1,16 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from apps.panel import api, api_runs, views, views_leads, views_resume, views_social
+from apps.panel import (
+    api,
+    api_runs,
+    views,
+    views_landing,
+    views_leads,
+    views_resume,
+    views_site,
+    views_social,
+)
 
 router = DefaultRouter()
 router.register("providers", api.ProviderViewSet)
@@ -66,6 +75,7 @@ urlpatterns = [
     path("resume/page/<slug:key>/<str:name>", views_resume.resume_page, name="panel-resume-page"),
     path("resume/pdf/", views_resume.resume_pdf, name="panel-resume-pdf"),
     path("resume/theme/", views_resume.resume_theme, name="panel-resume-theme"),
+    path("resume/sync/", views_resume.resume_sync_now, name="panel-resume-sync"),
     path("resume/save/", views_resume.resume_save, name="panel-resume-save"),
     path(
         "resume/versions/<int:number>/<str:action>/",
@@ -83,6 +93,45 @@ urlpatterns = [
         name="panel-resume-image-delete",
     ),
     path("resume/chat/", views_resume.resume_chat_new, name="panel-resume-chat-new"),
+    path("landing/", views_landing.landing, name="panel-landing"),
+    path("landing/main/", views_landing.landing_main, name="panel-landing-main"),
+    path("landing/sync/", views_landing.landing_sync_now, name="panel-landing-sync"),
+    path("landing/save/", views_landing.landing_save, name="panel-landing-save"),
+    path(
+        "landing/versions/<int:number>/preview/",
+        views_landing.landing_preview,
+        name="panel-landing-preview",
+    ),
+    path(
+        "landing/versions/<int:number>/<str:action>/",
+        views_landing.landing_version_action,
+        name="panel-landing-version",
+    ),
+    path("landing/chat/", views_landing.landing_chat_new, name="panel-landing-chat-new"),
+    path(
+        "landing/chat/<uuid:pk>/delete/",
+        views_landing.landing_chat_delete,
+        name="panel-landing-chat-delete",
+    ),
+    path("site/", views_site.site, name="panel-site"),
+    path("site/ping/", views_site.site_ping, name="panel-site-ping"),
+    path("site/sync-all/", views_site.site_sync_all, name="panel-site-sync-all"),
+    path("site/records/<int:pk>/retry/", views_site.site_retry, name="panel-site-retry"),
+    path(
+        "runs/<uuid:pk>/article/publish-modal/",
+        views_site.article_publish_modal,
+        name="panel-article-publish-modal",
+    ),
+    path(
+        "runs/<uuid:pk>/article/publish/",
+        views_site.article_publish,
+        name="panel-article-publish",
+    ),
+    path(
+        "runs/<uuid:pk>/article/unpublish/",
+        views_site.article_unpublish,
+        name="panel-article-unpublish",
+    ),
     path(
         "resume/chat/<uuid:pk>/delete/",
         views_resume.resume_chat_delete,

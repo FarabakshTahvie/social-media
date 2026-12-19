@@ -1,0 +1,17 @@
+{% load panel_extras %}
+<div id="landing-chats" class="surface p-4">
+  <div class="mb-3 flex items-center justify-between gap-2">
+    <h2 class="text-base font-semibold">گفتگوهای لندینگ</h2>
+    <button type="button" class="btn btn-sm btn-primary" hx-post="{% url 'panel-landing-chat-new' %}" hx-swap="none" hx-disabled-elt="this"{% if not ready %} disabled{% endif %}>{% icon "plus" %}گفتگوی تازه</button>
+  </div>
+  {% if not ready %}<p class="mb-3 text-xs text-warning">پروفایل «لندینگ‌ساز» آماده نیست: <span class="ltr mono">seed_models</span> را اجرا کن و در صفحه‌ی کلیدها برای مدلش کلید بگذار.</p>{% endif %}
+  {% for r in chats %}
+  <div class="flex items-center gap-1 rounded-[6px] px-2 py-1 hover:bg-[var(--raised)]">
+    <a href="{% url 'panel-run' r.pk %}" class="min-w-0 flex-1 truncate text-sm">{{ r.title }}</a>
+    {% if r.busy %}<span class="chip" data-s="running">در حال کار</span>{% endif %}
+    <button type="button" class="btn btn-ghost btn-xs btn-square text-error" aria-label="حذف گفتگو" hx-post="{% url 'panel-landing-chat-delete' r.pk %}" hx-target="#landing-chats" hx-swap="outerHTML" hx-confirm="این گفتگو و فایل‌های کاری‌اش حذف شود؟ نسخه‌های لندینگ دست نمی‌خورند.">{% icon "trash-2" "size-4" %}</button>
+  </div>
+  {% empty %}
+  <p class="text-xs text-3">هنوز گفتگویی نداری. یک گفتگو شروع کن تا لندینگ‌ساز صفحه‌ی اصلی سایت را ویرایش کند.</p>
+  {% endfor %}
+</div>

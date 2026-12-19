@@ -7,6 +7,7 @@ import re
 import shutil
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -157,14 +158,14 @@ def known_for_run(run_id) -> set[str]:
 
 # ------------------------------------------------------------------ the lock
 def chat_busy() -> bool:
-    for run in Run.objects.filter(workflow="resume", busy=True):
+    for run in Run.objects.filter(workflow__in=("resume", "landing"), busy=True):
         runner.heal_busy(run)  # a chat thread that died with the server must not lock the page
-    return Run.objects.filter(workflow="resume", busy=True).exists()
+    return Run.objects.filter(workflow__in=("resume", "landing"), busy=True).exists()
 
 
 def ensure_idle() -> None:
     if chat_busy():
-        raise ResumeError("یک گفتگوی رزومه در حال کار است؛ بعد از پایانش دوباره تلاش کن")
+        raise ResumeError("یک گفتگوی رزومه یا لندینگ در حال کار است؛ بعد از پایانش دوباره تلاش کن")
 
 
 # ------------------------------------------------------------------ versions
@@ -262,12 +263,20 @@ def delete_version(number: int) -> None:
     v.delete()
 
 
-def image_usage() -> dict[str, list[int]]:
-    """asset_id -> numbers of the versions (any status) whose text uses it."""
-    out: dict[str, list[int]] = {}
+def image_usage() -> dict[str, list[str]]:
+    """asset_id -> labels of resume and landing versions (any status) whose text uses it."""
+    out: dict[str, list[str]] = {}
     for number, body in ResumeVersion.objects.values_list("number", "body"):
         for asset_id in set(ID_RE.findall(body)):
-            out.setdefault(asset_id, []).append(number)
+            out.setdefault(asset_id, []).append(f"رزومه {number}")
+    try:
+        from apps.landing.models import LandingVersion
+
+        for number, body in LandingVersion.objects.values_list("number", "body"):
+            for asset_id in set(ID_RE.findall(body)):
+                out.setdefault(asset_id, []).append(f"لندینگ {number}")
+    except ImportError:
+        pass
     return out
 
 
@@ -280,7 +289,9 @@ def image_rows() -> list[dict]:
 
 def _drop_image(im: ResumeImage) -> None:
     # the chats' own copies (made by sync_run) go too, so that no old chat can bring the picture back
-    copies = Asset.objects.filter(run__workflow="resume", found_by="resume", asset_id=im.asset_id)
+    copies = Asset.objects.filter(
+        run__workflow__in=("resume", "landing"), found_by="resume", asset_id=im.asset_id
+    )
     for a in copies:
         (runner.workspace_root(a.run_id) / a.path).unlink(missing_ok=True)
     copies.delete()
@@ -294,8 +305,8 @@ def delete_image(asset_id: str) -> None:
     if im is None:
         raise ResumeError("این تصویر وجود ندارد")
     if used := image_usage().get(asset_id):
-        nums = "، ".join(str(n) for n in sorted(used))
-        raise ResumeError(f"این تصویر در نسخه‌ی {nums} استفاده شده؛ اول آن نسخه‌ها را حذف کن")
+        labels = "، ".join(sorted(used))
+        raise ResumeError(f"این تصویر استفاده شده ({labels})؛ اول آن نسخه‌ها را حذف کن")
     _drop_image(im)
 
 
@@ -450,6 +461,11 @@ PAGE_SCALE, THUMB_W, JPEG_Q = (
     420,
     88,
 )  # 1.0 = 72 dpi; changing them means deleting media/resume/pages
+PUBLIC_SCALE, PUBLIC_Q, PUBLIC_THUMB_W = (
+    2.0,
+    80,
+    420,
+)  # changing them means deleting media/resume/public
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 
@@ -459,9 +475,10 @@ def prune_cache() -> None:
     for p in kit.pdf_dir().glob("*.pdf"):
         if p.stat().st_mtime < cutoff:
             p.unlink(missing_ok=True)
-    for d in kit.pages_dir().glob("*"):
-        if d.is_dir() and d.stat().st_mtime < cutoff:
-            shutil.rmtree(d, ignore_errors=True)
+    for base_dir in (kit.pages_dir(), kit.public_dir()):
+        for d in base_dir.glob("*"):
+            if d.is_dir() and d.stat().st_mtime < cutoff:
+                shutil.rmtree(d, ignore_errors=True)
 
 
 def cache_key(version: ResumeVersion, theme: str) -> str:
@@ -482,7 +499,7 @@ def _pdf(version: ResumeVersion, theme: str, key: str) -> Path:
     if not out.is_file():
         data = kit.render_pdf(version.body, theme, image_map())
         out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_suffix(".tmp")
+        tmp = out.with_name(f"{out.name}.{uuid.uuid4().hex[:8]}.tmp")
         tmp.write_bytes(data)
         tmp.replace(out)
         prune_cache()
@@ -498,9 +515,8 @@ def pdf_for(version: ResumeVersion, theme: str) -> Path:
 
 def _rasterize(pdf: Path, out: Path) -> None:
     """pages/<n>.jpg for every page, thumb.jpg for page 1; pages.json is written LAST (= done)."""
-    tmp = out.with_name(out.name + ".tmp")
-    shutil.rmtree(tmp, ignore_errors=True)
-    tmp.mkdir(parents=True)
+    tmp = out.with_name(f"{out.name}.{uuid.uuid4().hex[:8]}.tmp")
+    tmp.mkdir(parents=True, exist_ok=True)
     doc = pdfium.PdfDocument(str(pdf))
     try:
         count = len(doc)
@@ -516,8 +532,11 @@ def _rasterize(pdf: Path, out: Path) -> None:
     finally:
         doc.close()
     (tmp / "pages.json").write_text(json.dumps({"pages": count}), encoding="utf-8")
-    shutil.rmtree(out, ignore_errors=True)
-    tmp.replace(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        tmp.replace(out)
+    except OSError:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def build(version: ResumeVersion, theme: str) -> tuple[str, int]:
@@ -528,3 +547,80 @@ def build(version: ResumeVersion, theme: str) -> tuple[str, int]:
         if not (out / "pages.json").is_file():
             _rasterize(_pdf(version, theme, key), out)
         return key, json.loads((out / "pages.json").read_text(encoding="utf-8"))["pages"]
+
+
+def _file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _rasterize_public(pdf: Path, out: Path) -> None:
+    """Build WebP pages + thumb + bundle.json (written last) for FaraBakhsh public resume."""
+    tmp = out.with_name(f"{out.name}.{uuid.uuid4().hex[:8]}.tmp")
+    tmp.mkdir(parents=True, exist_ok=True)
+    pages_meta = []
+    thumb_meta = None
+    doc = pdfium.PdfDocument(str(pdf))
+    try:
+        for i in range(len(doc)):
+            page = doc[i]
+            im = page.render(scale=PUBLIC_SCALE).to_pil().convert("RGB")
+            page.close()
+            pfile = tmp / f"{i + 1}.webp"
+            im.save(pfile, "WEBP", quality=PUBLIC_Q, method=6)
+            pages_meta.append(
+                {
+                    "name": pfile.name,
+                    "sha256": _file_sha256(pfile),
+                    "size": pfile.stat().st_size,
+                    "w": im.size[0],
+                    "h": im.size[1],
+                }
+            )
+            if i == 0:
+                small = im.copy()
+                small.thumbnail((PUBLIC_THUMB_W, PUBLIC_THUMB_W * 2))
+                tfile = tmp / "thumb.webp"
+                small.save(tfile, "WEBP", quality=PUBLIC_Q, method=6)
+                thumb_meta = {
+                    "name": tfile.name,
+                    "sha256": _file_sha256(tfile),
+                    "size": tfile.stat().st_size,
+                    "w": small.size[0],
+                    "h": small.size[1],
+                }
+    finally:
+        doc.close()
+    (tmp / "bundle.json").write_text(
+        json.dumps({"thumb": thumb_meta, "pages": pages_meta}), encoding="utf-8"
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        tmp.replace(out)
+    except OSError:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _read_bundle(out: Path, *, pdf: Path) -> dict:
+    meta = json.loads((out / "bundle.json").read_text(encoding="utf-8"))
+    thumb = {**meta["thumb"], "path": out / meta["thumb"]["name"]}
+    pages = [{**p, "path": out / p["name"]} for p in meta["pages"]]
+    return {
+        "pdf": {"path": pdf, "sha256": _file_sha256(pdf), "size": pdf.stat().st_size},
+        "thumb": thumb,
+        "pages": pages,
+    }
+
+
+def public_bundle(version: ResumeVersion, theme: str) -> dict:
+    """{pdf:{path,sha256,size}, thumb:{...,w,h}, pages:[{path,sha256,size,w,h}]}; cached on disk."""
+    key = cache_key(version, theme)
+    out = kit.public_dir() / key
+    with _lock(key):
+        pdf = _pdf(version, theme, key)
+        if not (out / "bundle.json").is_file():
+            _rasterize_public(pdf, out)
+        return _read_bundle(out, pdf=pdf)

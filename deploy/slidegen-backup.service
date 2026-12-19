@@ -1,0 +1,6 @@
+[Unit]
+Description=Slidegen daily backup
+
+[Service]
+Type=oneshot
+ExecStart=/var/www/slidegen/app/deploy/backup.sh

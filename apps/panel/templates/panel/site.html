@@ -1,0 +1,29 @@
+{% extends "panel/base.html" %}
+{% load panel_extras %}
+{% block title %}سایت فرابخش{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold">سایت فرابخش</h1>
+      <p class="text-sm text-[var(--text-2)]">
+        {% if configured %}مقصد: <span class="mono ltr">{{ base_url }}</span>{% else %}آدرس یا توکن همگام‌سازی تنظیم نشده است.{% endif %}
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn btn-sm"
+              hx-post="/panel/site/ping/" hx-target="#site-ping-result" hx-swap="innerHTML">
+        {% icon "wifi" "size-4" %}تست اتصال
+      </button>
+      <button type="button" class="btn btn-sm btn-primary"
+              hx-post="/panel/site/sync-all/" hx-target="#site-records" hx-swap="outerHTML"
+              {% if not configured %}disabled{% endif %}>
+        {% icon "refresh-cw" "size-4" %}ارسال همه‌ی منتشرشده‌ها
+      </button>
+    </div>
+  </div>
+
+  <div id="site-ping-result"></div>
+  {% include "panel/_site_records.html" %}
+</div>
+{% endblock %}

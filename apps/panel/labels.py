@@ -14,6 +14,10 @@ PROFILE_LABELS = {
     "orchestrator": ("Orchestrator", "برنامه‌ریزی، گفتگو و هماهنگی همه‌ی ایجنت‌ها؛ مدل قوی"),
     "writer": ("مقاله‌نویس", "نوشتن و ویرایش مقاله‌ی Markdown؛ مدل قوی با ابزار و vision"),
     "resume": ("رزومه‌ساز", "ویرایش رزومه‌ی شرکت با Markdown؛ مدل قوی با ابزار و vision"),
+    "landing": (
+        "لندینگ‌ساز",
+        "نوشتن و ویرایش صفحه‌ی لندینگ سایت با Markdown؛ مدل قوی با ابزار و vision",
+    ),
     "chat_agent": ("ایجنت Chat (تک‌نفره)", "یک ایجنت همه‌ی کار را می‌کند؛ مدل قوی با ابزار و vision"),
     "builder": ("سازنده و ویرایشگر اسلاید", "کد HTML و رفع خطای رندر؛ بیشترین مصرف توکن"),
     "image_agent": (
@@ -31,6 +35,7 @@ PROFILE_ORDER = [
     "orchestrator",
     "writer",
     "resume",
+    "landing",
     "chat_agent",
     "builder",
     "image_agent",
@@ -53,6 +58,8 @@ AGENT_LABELS = {
     "writer-image": "ایجنت تصویر مقاله‌نویس",
     "resume": "رزومه‌ساز",
     "resume-image": "ایجنت تصویر رزومه",
+    "landing": "لندینگ‌ساز",
+    "landing-image": "ایجنت تصویر لندینگ",
     "chat": "ایجنت Chat",
     "builder": "سازنده",
     "editor": "ویرایشگر",
@@ -135,6 +142,23 @@ def social_error_fa(kind: str) -> str:
     return SOCIAL_ERRORS.get(kind or "", SOCIAL_ERRORS["unknown"])
 
 
+SYNC_ERRORS = {
+    "config": "آدرس یا توکن همگام‌سازی فرابخش تنظیم نشده است",
+    "auth": "توکن همگام‌سازی رد شد (۴۰۱/۴۰۳)",
+    "disabled": "API فرابخش خاموش است یا فرابخش هنوز به‌روز نشده (۴۰۴)",
+    "validation": "اطلاعات ارسالی مورد تایید فرابخش نبود",
+    "missing_media": "یک یا چند فایل رسانه در فرابخش پیدا نشد",
+    "server": "خطای سمت سرور فرابخش",
+    "network": "اتصال به فرابخش برقرار نشد",
+    "timeout": "پاسخی از فرابخش نیامد (timeout)",
+    "gone": "فضای کاری پروژه دیگر موجود نیست",
+}
+
+
+def sync_error_fa(kind: str) -> str:
+    return SYNC_ERRORS.get(kind or "", "خطای ناشناخته‌ی همگام‌سازی")
+
+
 TOOL_FA = {
     "fs_list": "مرور فایل‌ها",
     "fs_read": "خواندن فایل",
@@ -174,6 +198,8 @@ TOOL_FA = {
     "ask_researcher": "درخواست از پژوهشگر",
     "read_article": "خواندن مقاله",
     "resume_versions": "خواندن نسخه‌های رزومه",
+    "landing_versions": "خواندن نسخه‌های لندینگ",
+    "site_overview": "خواندن اطلاعات زنده‌ی سایت",
     "build_slides": "ساخت اسلایدها",
     "instruct_builder": "دستور به سازنده",
     "ask_builder": "پرسش از سازنده",

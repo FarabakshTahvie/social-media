@@ -8,5 +8,7 @@ TTL_S = 3600
 
 
 def public_url(run_id, scene: str, sha256: str) -> str:
-    token = signing.dumps({"r": str(run_id), "s": scene, "h": sha256[:16]}, salt=SALT, compress=True)
+    token = signing.dumps(
+        {"r": str(run_id), "s": scene, "h": sha256[:16]}, salt=SALT, compress=True
+    )
     return f"{settings.PUBLIC_BASE_URL}/public/slide/{token}.jpg"

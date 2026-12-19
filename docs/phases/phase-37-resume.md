@@ -92,7 +92,9 @@ class ResumeVersion(models.Model):
     base = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
-    run_id = models.UUIDField(null=True, blank=True)  # the resume chat that made it (not a FK: chats may go)
+    run_id = models.UUIDField(
+        null=True, blank=True
+    )  # the resume chat that made it (not a FK: chats may go)
     created_at = models.DateTimeField(auto_now_add=True)
     decided_at = models.DateTimeField(null=True, blank=True)
 
@@ -121,7 +123,9 @@ class ResumeImage(models.Model):
     """The picture library of the resume. The id is img_<sha8> of the stored bytes, like every Asset."""
 
     asset_id = models.CharField(max_length=20, unique=True)
-    file = models.CharField(max_length=300)  # relative to MEDIA_ROOT: resume/images/<asset_id>.<ext>
+    file = models.CharField(
+        max_length=300
+    )  # relative to MEDIA_ROOT: resume/images/<asset_id>.<ext>
     sha256 = models.CharField(max_length=64)
     mime = models.CharField(max_length=40)
     width = models.PositiveIntegerField()
@@ -179,7 +183,9 @@ from apps.workflows import render
 from apps.workflows.render_policy import decide
 
 KIT = Path(__file__).resolve().parent / "md2pdf"
-RENDER_REV = 1  # bump when the logic of this module changes the output: it is part of the PDF cache key
+RENDER_REV = (
+    1  # bump when the logic of this module changes the output: it is part of the PDF cache key
+)
 DEFAULT_THEME = "architectural-navy"
 THEMES = {
     "architectural-navy": {"class": "architectural", "name": "معماری سرمه‌ای"},
@@ -188,7 +194,15 @@ THEMES = {
     "minimal-thermal": {"class": "minimal", "name": "ساده حرارتی"},
     "modern-split": {"class": "split", "name": "اسپلیت مدرن"},
 }
-META_KEYS = {"title", "subtitle", "edition", "cover_image", "split_image_1", "split_image_2", "stats"}
+META_KEYS = {
+    "title",
+    "subtitle",
+    "edition",
+    "cover_image",
+    "split_image_1",
+    "split_image_2",
+    "stats",
+}
 MAX_GROUP, MAX_TABLE_ROWS, MAX_CODE_LINES = 6, 16, 30
 MIME = {".svg": "image/svg+xml", ".woff2": "font/woff2"}
 FRONT = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n?", re.DOTALL)
@@ -237,7 +251,9 @@ def split_frontmatter(text: str) -> tuple[dict, str]:
 
 # ------------------------------------------------------------------ Markdown -> HTML
 def _data_uri(path: Path) -> str:
-    return f"data:{MIME[path.suffix.lower()]};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:{MIME[path.suffix.lower()]};base64," + base64.b64encode(path.read_bytes()).decode(
+        "ascii"
+    )
 
 
 def _uri(path: Path | None) -> str:
@@ -349,7 +365,9 @@ def _enhance(body: str) -> str:
         body,
     )
     return re.sub(
-        r'<input[^>]*class="task-list-item-checkbox"[^>]*>', '<span class="task-check"></span>', body
+        r'<input[^>]*class="task-list-item-checkbox"[^>]*>',
+        '<span class="task-check"></span>',
+        body,
     )
 
 
@@ -539,7 +557,9 @@ def _lint_meta(meta: dict, known: set[str]) -> list[str]:
         isinstance(stats, list)
         and len(stats) <= 4
         and all(
-            isinstance(s, dict) and isinstance(s.get("value"), str) and isinstance(s.get("label"), str)
+            isinstance(s, dict)
+            and isinstance(s.get("value"), str)
+            and isinstance(s.get("label"), str)
             for s in stats
         )
     )
@@ -564,7 +584,9 @@ def _lint_body(body: str, offset: int, known: set[str]) -> list[str]:
             kinds.append("code")
             if line.strip().startswith(fence):
                 if i - fence_start - 1 > MAX_CODE_LINES:
-                    out.append(f"خط {offset + fence_start + 1}: بلوک کد بیش از {MAX_CODE_LINES} خط دارد؛ کوتاه‌ترش کن")
+                    out.append(
+                        f"خط {offset + fence_start + 1}: بلوک کد بیش از {MAX_CODE_LINES} خط دارد؛ کوتاه‌ترش کن"
+                    )
                 fence = None
             continue
         if not line.strip():
@@ -579,13 +601,17 @@ def _lint_body(body: str, offset: int, known: set[str]) -> list[str]:
             out.append(f"خط {n}: HTML خام ممنوع است (به‌صورت متن چاپ می‌شود)؛ فقط Markdown")
         for sm in SCHEME.finditer(probe):
             if sm.group(1).lower() not in ("http", "https", "mailto"):
-                out.append(f"خط {n}: پیوند با پروتکل غیرمجاز {sm.group(1)}: ؛ فقط https، http و mailto")
+                out.append(
+                    f"خط {n}: پیوند با پروتکل غیرمجاز {sm.group(1)}: ؛ فقط https، http و mailto"
+                )
         if "![" in line:
             if IMG_LINE.fullmatch(line.rstrip()):
                 kinds.append("image")
                 for src in IMG_SRC.findall(line):
                     if not IMG_ID.fullmatch(src) or src not in known:
-                        out.append(f"خط {n}: شناسه‌ی تصویر {src!r} موجود نیست؛ شناسه‌ها را از list_assets بگیر")
+                        out.append(
+                            f"خط {n}: شناسه‌ی تصویر {src!r} موجود نیست؛ شناسه‌ها را از list_assets بگیر"
+                        )
                 continue
             out.append(f"خط {n}: تصویر باید تنها در یک خط مستقل بیاید: ![کپشن](img_xxxxxxxx)")
         kinds.append("text")
@@ -602,7 +628,9 @@ def _lint_body(body: str, offset: int, known: set[str]) -> list[str]:
             count += len(IMG_SRC.findall(lines[i]))
             if count > MAX_GROUP and not flagged:
                 flagged = True
-                out.append(f"خط {offset + i + 1}: بیش از {MAX_GROUP} تصویر پشت‌سرهم؛ گروه را با یک پاراگراف بشکن")
+                out.append(
+                    f"خط {offset + i + 1}: بیش از {MAX_GROUP} تصویر پشت‌سرهم؛ گروه را با یک پاراگراف بشکن"
+                )
         elif k != "blank":
             count, flagged = 0, False
 
@@ -613,7 +641,9 @@ def _lint_body(body: str, offset: int, known: set[str]) -> list[str]:
             run += 1
             continue
         if run - 2 > MAX_TABLE_ROWS:
-            out.append(f"خط {offset + i - run + 1}: جدول بیش از {MAX_TABLE_ROWS} ردیف دارد و در یک صفحه جا نمی‌شود؛ آن را به دو جدول بشکن")
+            out.append(
+                f"خط {offset + i - run + 1}: جدول بیش از {MAX_TABLE_ROWS} ردیف دارد و در یک صفحه جا نمی‌شود؛ آن را به دو جدول بشکن"
+            )
         run = 0
     return out
 
@@ -691,7 +721,9 @@ def image_path(im: ResumeImage) -> Path:
     return Path(settings.MEDIA_ROOT) / im.file
 
 
-def store_image(asset_id, data: bytes, *, ext, mime, width, height, meta, caption="") -> ResumeImage:
+def store_image(
+    asset_id, data: bytes, *, ext, mime, width, height, meta, caption=""
+) -> ResumeImage:
     """Store bytes AS THEY ARE under a given id (the id is the hash of exactly these bytes)."""
     existing = ResumeImage.objects.filter(asset_id=asset_id).first()
     if existing:
@@ -967,9 +999,7 @@ def finish(run_id, base: ResumeVersion, summary: str) -> str:
         return "پیش‌نویس ساخته نشد؛ رزومه هنوز این مشکل‌ها را دارد: " + "؛ ".join(exc.problems[:3])
     except ResumeError as exc:
         return f"تغییر ذخیره نشد: {exc}"
-    return (
-        f"پیش‌نویس نسخه‌ی {v.number} ساخته شد؛ در صفحه‌ی رزومه پیش‌نمایشش را ببین و تایید یا رد کن."
-    )
+    return f"پیش‌نویس نسخه‌ی {v.number} ساخته شد؛ در صفحه‌ی رزومه پیش‌نمایشش را ببین و تایید یا رد کن."
 
 
 # ------------------------------------------------------------------ PDF
@@ -1166,7 +1196,10 @@ def with_resume_lint(spec: ToolSpec) -> ToolSpec:
             return out
         text = service.normalize((ctx.workspace.root / rel).read_text(encoding="utf-8"))
         if issues := kit.lint(text, service.known_for_run(ctx.run_id)):
-            out.text += "\nLINT (fix now; a draft with LINT problems is not saved):\n- " + "\n- ".join(issues)
+            out.text += (
+                "\nLINT (fix now; a draft with LINT problems is not saved):\n- "
+                + "\n- ".join(issues)
+            )
         else:
             out.text += "\nlint: ok"
         return out
@@ -1244,7 +1277,9 @@ def turn(run: Run, task: str, *, generate=None) -> AgentResult:
     ctx = Ctx(
         run.pk,
         AGENT,
-        Workspace(runner.workspace_root(run.pk), SCOPES["resume"], settings.WORKSPACE_MAX_TEXT_BYTES),
+        Workspace(
+            runner.workspace_root(run.pk), SCOPES["resume"], settings.WORKSPACE_MAX_TEXT_BYTES
+        ),
         {"generate": generate, "skills": bundle.allowed, "inputs": run_inputs(run.pk)},
     )
     header = (
@@ -1415,7 +1450,9 @@ def resume_version_action(request, number, action):
         if action == "restore":
             v = service.restore(number)
             return _reply(
-                request, f"نسخه‌ی {number} به‌عنوان پیش‌نویس تازه (نسخه‌ی {v.number}) برگشت", show=v.number
+                request,
+                f"نسخه‌ی {number} به‌عنوان پیش‌نویس تازه (نسخه‌ی {v.number}) برگشت",
+                show=v.number,
             )
     except service.ResumeError as exc:
         return _refuse(str(exc))
@@ -1433,7 +1470,9 @@ def resume_save(request):
         ctx = {**_editor_ctx(text, base), "problems": exc.problems}
         return render(request, "panel/_resume_editor.html", ctx)
     except service.ResumeError as exc:
-        return render(request, "panel/_resume_editor.html", {**_editor_ctx(text, base), "error": str(exc)})
+        return render(
+            request, "panel/_resume_editor.html", {**_editor_ctx(text, base), "error": str(exc)}
+        )
     ctx = {**_editor_ctx(), **_main_ctx(show=v.number), "oob": True}
     resp = render(request, "panel/_resume_editor.html", ctx)
     return toast(resp, f"پیش‌نویس نسخه‌ی {v.number} ساخته شد", "success")
@@ -1720,19 +1759,21 @@ def run_on_browser(fn, timeout: float = 240):
 ۱. **`apps/panel/urls.py`**: `views_resume` را به import اضافه کن (`from apps.panel import api, api_runs, views, views_leads, views_resume, views_social`) و بعد از مسیرهای `leads/`، قبل از `runs/<uuid:pk>/publish/...`، این مسیرها را بگذار:
 
 ```python
-    path("resume/", views_resume.resume, name="panel-resume"),
-    path("resume/main/", views_resume.resume_main, name="panel-resume-main"),
-    path("resume/pdf/", views_resume.resume_pdf, name="panel-resume-pdf"),
-    path("resume/theme/", views_resume.resume_theme, name="panel-resume-theme"),
-    path("resume/save/", views_resume.resume_save, name="panel-resume-save"),
+(path("resume/", views_resume.resume, name="panel-resume"),)
+(path("resume/main/", views_resume.resume_main, name="panel-resume-main"),)
+(path("resume/pdf/", views_resume.resume_pdf, name="panel-resume-pdf"),)
+(path("resume/theme/", views_resume.resume_theme, name="panel-resume-theme"),)
+(path("resume/save/", views_resume.resume_save, name="panel-resume-save"),)
+(
     path(
         "resume/versions/<int:number>/<str:action>/",
         views_resume.resume_version_action,
         name="panel-resume-version",
     ),
-    path("resume/images/", views_resume.resume_image_upload, name="panel-resume-images"),
-    path("resume/image/<str:asset_id>/", views_resume.resume_image, name="panel-resume-image"),
-    path("resume/chat/", views_resume.resume_chat_new, name="panel-resume-chat-new"),
+)
+(path("resume/images/", views_resume.resume_image_upload, name="panel-resume-images"),)
+(path("resume/image/<str:asset_id>/", views_resume.resume_image, name="panel-resume-image"),)
+(path("resume/chat/", views_resume.resume_chat_new, name="panel-resume-chat-new"),)
 ```
 
 ۲. **`_nav.html`**: بعد از آیتم «مشتری‌یاب»:
@@ -1843,8 +1884,13 @@ def media(settings, tmp_path):
 @pytest.fixture
 def cover():
     return ResumeImage.objects.create(
-        asset_id=COVER, file="resume/images/x.jpg", sha256="0" * 64, mime="image/jpeg",
-        width=10, height=10, size_bytes=1,
+        asset_id=COVER,
+        file="resume/images/x.jpg",
+        sha256="0" * 64,
+        mime="image/jpeg",
+        width=10,
+        height=10,
+        size_bytes=1,
     )
 
 
@@ -1857,12 +1903,18 @@ def scripted(*steps):
 
     def generate(profile, messages, **kw):
         calls_spec, text = next(it)
-        calls = [ToolCall(id=f"c{n}", name=name, arguments=args) for n, (name, args) in enumerate(calls_spec)]
+        calls = [
+            ToolCall(id=f"c{n}", name=name, arguments=args)
+            for n, (name, args) in enumerate(calls_spec)
+        ]
         msg = {"role": "assistant", "content": text or None}
         if calls:
             msg["tool_calls"] = [
-                {"id": c.id, "type": "function",
-                 "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
+                {
+                    "id": c.id,
+                    "type": "function",
+                    "function": {"name": c.name, "arguments": json.dumps(c.arguments)},
+                }
                 for c in calls
             ]
         return ChatResult(text=text, tool_calls=calls, assistant_message=msg)
@@ -1892,7 +1944,13 @@ def test_sample_profile_passes_lint_and_print_breakers_are_caught():
     pictures = "\n".join(f"![x]({COVER})" for _ in range(7))
     bad = f"{FRONT}# عنوان\n\n<script>x</script>\n\n![a](img_bbbbbbbb)\n{pictures}\n\n{rows}\n"
     issues = " ".join(kit.lint(bad, {COVER}))
-    for fragment in ("عنوان سطح ۱", "HTML خام", "img_bbbbbbbb", "بیش از 6 تصویر", "جدول بیش از 16 ردیف"):
+    for fragment in (
+        "عنوان سطح ۱",
+        "HTML خام",
+        "img_bbbbbbbb",
+        "بیش از 6 تصویر",
+        "جدول بیش از 16 ردیف",
+    ):
         assert fragment in issues
 
 
@@ -1922,13 +1980,19 @@ def test_version_lifecycle_never_changes_old_versions(cover):
     v1 = service.create_draft(doc("یک"), source="import")
     service.publish(v1.number)
     v2 = service.create_draft(doc("دو"), source="agent", base_number=v1.number)
-    v3 = service.create_draft(doc("سه"), source="user", base_number=v2.number)  # replaces the waiting draft
+    v3 = service.create_draft(
+        doc("سه"), source="user", base_number=v2.number
+    )  # replaces the waiting draft
     assert ResumeVersion.objects.get(number=2).status == "superseded"
     assert (v3.status, service.published().number) == ("draft", 1)
     service.reject(v3.number, "کوتاه‌تر")
     assert service.draft() is None and service.latest().number == 1
     v4 = service.restore(2)
-    assert v4.number == 4 and v4.source == "restore" and v4.body == ResumeVersion.objects.get(number=2).body
+    assert (
+        v4.number == 4
+        and v4.source == "restore"
+        and v4.body == ResumeVersion.objects.get(number=2).body
+    )
     service.publish(4)
     got = [(v.number, v.status) for v in ResumeVersion.objects.order_by("number")]
     assert got == [(1, "superseded"), (2, "superseded"), (3, "rejected"), (4, "published")]
@@ -1957,16 +2021,23 @@ def test_decisions_are_refused_while_a_resume_chat_is_busy(cover):
         gate.set()
         t.join()
         runner._chat_threads.pop(str(chat.pk), None)
-    assert service.publish(v.number).status == "published"  # the dead chat thread no longer locks anything
+    assert (
+        service.publish(v.number).status == "published"
+    )  # the dead chat thread no longer locks anything
 
 
 def test_a_chat_turn_makes_one_draft_and_only_from_resume_md():
     from apps.resume import agent
 
     run = service.new_chat()  # seeds: draft v1 + the library
-    edit = ("fs_edit", {"path": "resume/resume.md", "old_str": "## معرفی شرکت", "new_str": "## درباره‌ی شرکت"})
+    edit = (
+        "fs_edit",
+        {"path": "resume/resume.md", "old_str": "## معرفی شرکت", "new_str": "## درباره‌ی شرکت"},
+    )
     stray = ("fs_write", {"path": "slides/x.html", "content": "x"})
-    res = agent.turn(run, "عنوان بخش اول را عوض کن", generate=scripted(([edit, stray], ""), ([], "انجام شد")))
+    res = agent.turn(
+        run, "عنوان بخش اول را عوض کن", generate=scripted(([edit, stray], ""), ([], "انجام شد"))
+    )
     assert res.stopped == "final" and "2 ساخته شد" in res.text
     v1, v2 = ResumeVersion.objects.order_by("number")
     assert (v1.status, v2.status, v2.source, v2.base_id) == ("superseded", "draft", "agent", v1.pk)

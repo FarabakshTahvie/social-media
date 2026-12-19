@@ -4,8 +4,8 @@
       hx-disabled-elt="find button[type=submit]">
   <div id="composer-chips" class="composer-chips"></div>
   <textarea name="{% if mode == 'new' %}topic{% else %}message{% endif %}" rows="1" data-autogrow class="composer-input"
-            aria-label="{% if mode == 'new' %}موضوع یا متن{% elif run.workflow == 'resume' %}پیام به رزومه‌ساز{% elif run.is_solo %}پیام به ایجنت Chat{% else %}پیام به Orchestrator{% endif %}"
-            placeholder="{% if mode == 'new' %}موضوع را بنویس یا متن آماده را بچسبان؛ سند، صوت و تصویر را پیوست کن{% elif run.workflow == 'resume' %}مثلاً: پروژه‌ی برج نگار را به جدول پروژه‌های شاخص اضافه کن{% else %}مثلاً: عنوان اسلاید ۲ را کوتاه‌تر کن{% endif %}"></textarea>
+            aria-label="{% if mode == 'new' %}موضوع یا متن{% elif run.workflow == 'resume' %}پیام به رزومه‌ساز{% elif run.workflow == 'landing' %}پیام به لندینگ‌ساز{% elif run.is_solo %}پیام به ایجنت Chat{% else %}پیام به Orchestrator{% endif %}"
+            placeholder="{% if mode == 'new' %}موضوع را بنویس یا متن آماده را بچسبان؛ سند، صوت و تصویر را پیوست کن{% elif run.workflow == 'resume' %}مثلاً: پروژه‌ی برج نگار را به جدول پروژه‌های شاخص اضافه کن{% elif run.workflow == 'landing' %}مثلاً: تیتر اصلی را کوتاه‌تر و رسمی‌تر کن{% else %}مثلاً: عنوان اسلاید ۲ را کوتاه‌تر کن{% endif %}"></textarea>
   {% if mode == "new" %}
   <div class="flex flex-wrap items-center gap-2 text-xs">
     <label class="flex items-center gap-1 text-2">{% icon "users" "size-4 text-3" %}

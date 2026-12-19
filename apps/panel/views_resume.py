@@ -14,6 +14,8 @@ from apps.panel.htmx import toast
 from apps.panel.views import staff
 from apps.resume import kit, service
 from apps.resume.models import ResumeImage, ResumeVersion
+from apps.sync import models as sync_models
+from apps.sync import tasks as sync_tasks
 from apps.workflows import uploads
 from apps.workflows.guards import failure_text
 from apps.workflows.models import Run
@@ -39,6 +41,8 @@ def _version(number) -> ResumeVersion | None:
 
 
 def _main_ctx(*, show=None, theme=None) -> dict:
+    from django.conf import settings
+
     theme = theme if theme in kit.THEMES else service.default_theme()
     return {
         "published": service.published(),
@@ -49,6 +53,10 @@ def _main_ctx(*, show=None, theme=None) -> dict:
         "themes": kit.THEMES,
         "versions": list(ResumeVersion.objects.all()[:50]),
         "busy": service.chat_busy(),
+        "sync_configured": bool(settings.FARABAKHSH_BASE_URL and settings.FARABAKHSH_SYNC_TOKEN),
+        "sync_rec": sync_models.SyncRecord.objects.filter(
+            kind=sync_models.SyncRecord.Kind.RESUME, key="resume"
+        ).first(),
     }
 
 
@@ -178,6 +186,9 @@ def resume_theme(request):
         service.set_default_theme(request.POST.get("theme", ""))
     except service.ResumeError as exc:
         return _refuse(str(exc), "error")
+    pub = service.published()
+    if pub is not None:
+        sync_tasks.enqueue(sync_models.SyncRecord.Kind.RESUME, "resume", pub.sha256)
     return _reply(
         request,
         "قالب پیش‌فرض عوض شد",
@@ -188,10 +199,21 @@ def resume_theme(request):
 
 @staff
 @require_POST
+def resume_sync_now(request):
+    pub = service.published()
+    if pub is None:
+        return _refuse("نسخه‌ی منتشرشده‌ای نیست", "warning")
+    sync_tasks.enqueue(sync_models.SyncRecord.Kind.RESUME, "resume", pub.sha256)
+    return _reply(request, "ارسال رزومه به سایت در صف قرار گرفت", "success")
+
+
+@staff
+@require_POST
 def resume_version_action(request, number, action):
     try:
         if action == "approve":
             v = service.publish(number)
+            sync_tasks.enqueue(sync_models.SyncRecord.Kind.RESUME, "resume", v.sha256)
             return _reply(request, f"نسخه‌ی {v.number} منتشر شد", show=v.number)
         if action == "reject":
             service.reject(number, request.POST.get("feedback", ""))

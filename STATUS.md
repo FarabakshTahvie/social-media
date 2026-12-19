@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-19 · **فاز جاری:** ۳۸ تمام، منتظر تست روی ماشین خودت · **آخرین `make test`:** `479 passed` (فاز ۳۸: ۱ تست حذف و ۳ تست جدید سبز؛ `ruff` OK؛ همه‌ی چک‌های `doctor` OK)
+**آخرین به‌روزرسانی:** 2026-12-20 · **فاز جاری:** ۳۹ (کد هر دو ریپو تمام، فقط INT-1 و INT-2 باز) · **آخرین `make test`:** `491 passed` (روی Postgres 18.6؛ `ruff` OK؛ همه‌ی چک‌های اصلی `doctor` OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -46,7 +46,7 @@
 | ۳۶ | انتشار چندشبکه‌ای و اینستاگرام | ⚠ تمام ولی مورد باز دارد | `SocialAccount.Platform.INSTAGRAM` + `SocialPost.reported_at` (`0003_instagram_and_report`)، `apps/social/instagram.py` (`v27.0`، هدر Bearer، کانتینر/کروسل)، مسیر عمومی امضاشده‌ی `/public/slide/<token>.jpg` (`media.py`، `views.py`)، `publish.py` (`propose_many`، `take_report`، `CAPTION_MAX[bale]=1024`)، `tools_social.py` (`list_social_accounts`، `publish_social`) در Orchestrator و Solo، `threads.note`، کارت‌های چندشبکه و فرم اینستاگرام در پنل، `tests/test_social_multi.py` (۱۰ تست جدید) |
 | ۳۷ | رزومه‌ی شرکت | ⚠ تمام ولی مورد باز دارد | apps/resume (مدل‌ها، service، kit، agent، md2pdf)، صفحه‌ی /panel/resume/ با ۵ قالب و قالب پیش‌فرض، نسخه‌های فقط‌افزودنی و تایید، رزومه‌ساز پایدار، کتابخانه‌ی تصویر، ویرایش دستی، tests/test_resume.py |
 | ۳۸ | بریف اصلاحی رزومه | ⚠ تمام ولی مورد باز دارد | حذف نسخه، تصویر بی‌استفاده و گفتگو، ‏seeded و last_number، starter و latest بدون crash، پیش‌نمایش با عکس صفحه‌ها (pypdfium2)، کارت‌های قالب، PDF فقط دانلود |
-| ۳۹ | اتصال به فرابخش (site sync) | ◐ در حال انجام | P0، P1، AI-1 (webm + Whisper اول پروفایل + هشدار doctor/setup) و FB-6 (رونویسی صوت روی `feature/content-sync`) انجام و تست شدند؛ باقی از FB-1 ادامه دارد. نکته: Gemini رسمی webm را پشتیبانی نمی‌کند و رونویسی webm به Whisper وابسته است. |
+| ۳۹ | اتصال به فرابخش (site sync) | ⚠ تمام ولی مورد باز دارد | FB-1..FB-8 (commit `4280848` روی `feature/content-sync` در FB) و AI-1..AI-8 (apps `sync` و `landing`، sync رزومه/مقاله/لندینگ، `deploy/`، قوانین ۵۹–۶۴، `491 passed`) تکمیل شدند؛ فقط INT-1 (تست سرتاسری با دو سرور و Redis) و INT-2 (rollout دستی) باز است. اندازه‌ی PDF نمونه: `3.92 MB` (۱۲ عکس رنگی ≈ `3.70 MB`؛ صفحه‌ی ۱ WebP برای وب `137.9 KB`). |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -163,6 +163,16 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
+فاز ۳۹ در سطح کد و تست در هر دو ریپو کامل شد (`AI: 491 passed` روی Postgres 18.6 و `FB: commit 4280848` روی `feature/content-sync`). فقط **INT-1** (اجرای سرتاسری لوکال با دو سرور زنده و Redis) و **INT-2** (چک‌لیست rollout دستی روی سرور) باز مانده است.
+
+یافته‌های فاز ۳۹ (AI-2..AI-8):
+- `apps/sync` (`SyncRecord`, migration `0001_initial`, `FarabakhshClient`, `webp_variants`, `tasks.py`, `resume_push.py`, `articles.py`, `article_push.py`, `landing_push.py`, `site_sync_all`) و پنل `/panel/site/` + نوار وضعیت `_resume_sync.html` + وضعیت مقاله در `tree.py`/`_tree.html` و مودال `_article_publish_modal.html`.
+- `apps/landing` (`LandingVersion`/`LandingSettings`, migration `0001_initial`, `kit.py` با parse/lint/to_site_doc هم‌خوان با FB, `service.py`, `agent.py` با `GUIDE` و `site_overview`, پنل `/panel/landing/` با پیش‌نمایش موقت در سایت)؛ کتابخانه‌ی تصویر مشترک در `apps/resume/service.py` (`image_usage()`، `chat_busy()` و `_drop_image()` هر دو workflow را می‌بینند).
+- `deploy/`: `slidegen.service` (`--workers 1`), `slidegen-celery.service`, `slidegen-celery-site.service`, `nginx.conf`, `update.sh`, `backup.sh`, `slidegen-backup.service/.timer`, `SETUP.md` (اسکریپت‌ها LF و اجرایی).
+- باگ سازگاری `pypdf`: در `kit.py` پارامترهای حذف‌شده‌ی `remove_identicals`/`remove_orphans` به `remove_duplicates=True, remove_unreferenced=True` تغییر یافت.
+- اندازه‌گیری PDF رزومه‌ی نمونه (`architectural-navy`): `4,106,003 B` (`3.92 MB`) — بخش عمده (`3,875,447 B`) مربوط به ۱۲ عکس رنگی تعبیه‌شده است؛ صفحه‌ی ۱ وب به WebP (`1192×1686`) برابر `141,236 B` (`137.9 KB`) است (بسیار کمتر از سقف `500 KB`).
+- تست‌ها: `tests/test_phase39_sync.py` (۱۰ تست جدید) + به‌روزرسانی `test_settings_pages.py` (هشدارهای جدید `setup.py`) و `test_transcription_router.py` (ترتیب پیش‌فرض جدید Whisper اول).
+
 همه‌ی فازهای ۰ تا ۲۳ تکمیل و تست شده‌اند و بریف‌های اصلاحی فاز ۲۴، ۲۵، ۲۶، فاز ۲۷ تا ۳۶ (آخرین: فاز ۳۶ — انتشار چندشبکه‌ای و اینستاگرام) پیاده شده‌اند (`471 passed`). موارد «روی ماشین خودت» فازهای ۲۴ تا ۳۶ هنوز باز است.
 
 یافته‌های فاز ۳۶ (انتشار چندشبکه‌ای و اینستاگرام):

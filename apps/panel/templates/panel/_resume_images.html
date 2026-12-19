@@ -18,7 +18,7 @@
       <img src="{% url 'panel-resume-image' r.im.asset_id %}" alt="{{ r.im.caption }}" loading="lazy" class="aspect-[4/3] w-full rounded-[6px] border border-base-300 object-cover">
       <div class="ltr mono truncate text-[11px] text-3" title="{{ r.im.caption }}">{{ r.im.asset_id }}</div>
       {% if r.used %}
-      <div class="text-[11px] text-3">در نسخه‌ی <span class="num">{{ r.used|join:"، " }}</span></div>
+      <div class="text-[11px] text-3">استفاده‌شده در: <span class="num">{{ r.used|join:"، " }}</span></div>
       {% else %}
       <button type="button" class="btn btn-ghost btn-xs text-error" hx-post="{% url 'panel-resume-image-delete' r.im.asset_id %}" hx-target="#resume-images" hx-swap="outerHTML" hx-confirm="این تصویر برای همیشه حذف شود؟">{% icon "trash-2" "size-3" %}حذف</button>
       {% endif %}

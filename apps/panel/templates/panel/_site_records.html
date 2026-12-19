@@ -1,0 +1,39 @@
+<div id="site-records" class="surface overflow-x-auto">
+  <table class="table table-sm w-full">
+    <thead>
+      <tr>
+        <th>نوع</th>
+        <th>کلید</th>
+        <th>وضعیت</th>
+        <th>تلاش</th>
+        <th>آخرین خطا</th>
+        <th>لینک</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for rec in records %}
+      <tr>
+        <td>{{ rec.get_kind_display }}</td>
+        <td class="mono text-xs">{{ rec.key }}</td>
+        <td>
+          {% if rec.fatal %}<span class="badge badge-error badge-sm">دائمی</span>{% endif %}
+          <span class="text-xs">{{ rec.get_status_display }}</span>
+        </td>
+        <td class="num text-xs">{{ rec.attempts }}</td>
+        <td class="text-xs max-w-xs truncate">{{ rec.last_error|default:"—" }}</td>
+        <td class="text-xs">
+          {% if rec.remote_url %}<a href="{{ rec.remote_url }}" target="_blank" rel="noopener" class="link">بازکردن</a>{% else %}—{% endif %}
+        </td>
+        <td>
+          <button type="button" class="btn btn-xs btn-ghost"
+                  hx-post="/panel/site/records/{{ rec.pk }}/retry/"
+                  hx-target="#site-records" hx-swap="outerHTML">تلاش دوباره</button>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="text-center text-sm text-[var(--text-3)] py-6">هنوز رکورد همگام‌سازی ثبت نشده است.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

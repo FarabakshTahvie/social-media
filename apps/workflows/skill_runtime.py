@@ -28,6 +28,8 @@ ROLES = {
     "writer_image": Role("ایجنت تصویر مقاله‌نویس", True),
     "resume": Role("رزومه‌ساز", True),
     "resume_image": Role("ایجنت تصویر رزومه", True),
+    "landing": Role("لندینگ‌ساز", True),
+    "landing_image": Role("ایجنت تصویر لندینگ", True),
 }
 INLINE_MAX = 16_000
 

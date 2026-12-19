@@ -74,7 +74,11 @@ def note(run_id, key: str, text: str) -> None:
     run_agent merges a trailing user message into the next task, so the agent reads it with the next message.
     """
     messages = load(run_id, key)
-    if messages and messages[-1].get("role") == "user" and isinstance(messages[-1].get("content"), str):
+    if (
+        messages
+        and messages[-1].get("role") == "user"
+        and isinstance(messages[-1].get("content"), str)
+    ):
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + text}
     else:
         messages.append({"role": "user", "content": text})

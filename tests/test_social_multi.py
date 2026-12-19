@@ -206,7 +206,9 @@ def test_instagram_carousel_and_container_reuse(env, monkeypatch):
         if method == "GET" and path == "media_777":
             return {"permalink": "https://www.instagram.com/p/ABC/"}
         if method == "GET" and path.endswith("/media"):
-            return {"data": [{"id": "latest_888", "permalink": "https://www.instagram.com/p/LATEST/"}]}
+            return {
+                "data": [{"id": "latest_888", "permalink": "https://www.instagram.com/p/LATEST/"}]
+            }
         raise AssertionError((method, path, params))
 
     monkeypatch.setattr(instagram, "call", fake_call)
@@ -218,9 +220,13 @@ def test_instagram_carousel_and_container_reuse(env, monkeypatch):
         "caption",
         on_container=lambda cid: seen_containers.append(cid),
     )
-    child_calls = [c for c in calls if c[0] == "POST" and (c[2] or {}).get("is_carousel_item") == "true"]
+    child_calls = [
+        c for c in calls if c[0] == "POST" and (c[2] or {}).get("is_carousel_item") == "true"
+    ]
     assert len(child_calls) == 3
-    carousel_call = next(c for c in calls if c[0] == "POST" and (c[2] or {}).get("media_type") == "CAROUSEL")
+    carousel_call = next(
+        c for c in calls if c[0] == "POST" and (c[2] or {}).get("media_type") == "CAROUSEL"
+    )
     assert len(carousel_call[2]["children"].split(",")) == 3
     assert seen_containers == ["parent_99"]
     pub_call = next(c for c in calls if c[0] == "POST" and c[1].endswith("/media_publish"))
@@ -230,7 +236,10 @@ def test_instagram_carousel_and_container_reuse(env, monkeypatch):
     # 1-slide photo
     calls.clear()
     res1 = instagram.publish(ig_acc, ["https://pub/1.jpg"], "hello")
-    assert calls[0][0] == "POST" and calls[0][2] == {"image_url": "https://pub/1.jpg", "caption": "hello"}
+    assert calls[0][0] == "POST" and calls[0][2] == {
+        "image_url": "https://pub/1.jpg",
+        "caption": "hello",
+    }
     assert res1["id"] == "media_777"
 
     # Existing FINISHED container: no new creation
@@ -361,7 +370,11 @@ def test_note_merges_into_a_trailing_user_message(env):
         run.id,
         "orchestrator",
         [
-            {"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "function": {"name": "x", "arguments": "{}"}}]},
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{"id": "c1", "function": {"name": "x", "arguments": "{}"}}],
+            },
             {"role": "tool", "tool_call_id": "c1", "name": "x", "content": "ok"},
         ],
     )

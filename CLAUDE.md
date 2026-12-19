@@ -101,6 +101,12 @@ tests/
 - **۵۶. رزومه:** منبع حقیقت `ResumeVersion` است و فقط `apps/resume/service.py` آن را می‌نویسد. بدنه‌ی هیچ نسخه‌ای عوض نمی‌شود؛ هر تغییر یک نسخه‌ی تازه است. حداکثر یک `draft` و یک `published` (قید دیتابیس). ایجنت `resume` ابزار انتشار، رد، حذف و بازگردانی ندارد: آخر نوبتی که عادی تمام شد (نه خطا و لغو)، اگر `resume/resume.md` عوض شده و lint سالم است، `service.finish` یک draft می‌سازد. تایید، رد، بازگردانی و ذخیره‌ی دستی فقط در view پنل و فقط وقتی هیچ گفتگوی رزومه `busy` نیست. حذف فقط view پنل است و فقط وقتی هیچ گفتگوی رزومه `busy` نیست. نسخه‌ی `published` حذف نمی‌شود. شماره‌ی نسخه هرگز دوباره استفاده نمی‌شود (`ResumeSettings.last_number`). نمونه‌ی اولیه فقط یک‌بار seed می‌شود (`ResumeSettings.seeded`). تصویر فقط وقتی حذف می‌شود که شناسه‌اش در متن هیچ نسخه‌ای (با هر وضعیت) نباشد. بدون نسخه، شروع کار `service.starter()` است.
 - **۵۷. تصویر و Markdown رزومه:** تصویر فقط `![کپشن](img_xxxxxxxx)` با `asset_id` از `ResumeImage` (حذف ندارد). Markdown با `html=False` رندر می‌شود و `| safe` در `document.html` نیست. `apps/resume/md2pdf/` عیناً از MD2PDF کپی شده و عوض نمی‌شود. `agent.GUIDE` باید با رفتار `kit.py` و قالب‌ها یکی بماند: هر تغییر آن‌ها یعنی بازبینی `GUIDE` و بالابردن `kit.RENDER_REV`.
 - **۵۸. پیش‌نمایش رزومه:** پیش‌نمایش رزومه عکس صفحه‌ها (JPEG) است: PDF با `kit.render_pdf` روی `render-worker` ساخته، با `pypdfium2` به صفحه‌ها تبدیل و در `media/resume/pages/<key>/` کش می‌شود (`service.build`؛ یک ساخت برای هر کلید با قفل). PDF هرگز در `<iframe>` یا `<embed>` نمی‌آید و `/panel/resume/pdf/` همیشه `attachment` است. «آدرس رزومه» `/panel/resume/` است و مسیر عمومی تازه ممنوع است (قاعده‌ی ۵۴). هر گفتگوی رزومه یک `Run(workflow="resume")` است و فقط از `run_chat` می‌رود.
+- **۵۹. ارتباط با فرابخش:** هر درخواست HTTP به فرابخش فقط از `apps/sync/client.py` (`FarabakhshClient`) می‌رود. توکن فقط در هدر `Authorization: Bearer` است و هرگز در لاگ، پیام خطا یا `SyncRecord` نمی‌آید.
+- **۶۰. تایید پیش از ارسال:** هیچ محتوایی بدون تایید کاربر push نمی‌شود: رزومه و لندینگ فقط نسخه‌ی `published`، مقاله فقط با کلیک کاربر روی «انتشار در سایت». ایجنت ابزار انتشار ندارد؛ فقط لینک پیش‌نمایش موقت (`noindex`) مجاز است.
+- **۶۱. لندینگ:** لندینگ مثل رزومه نسخه‌های تغییرناپذیر دارد (`LandingVersion` با قید یک `draft` و یک `published`). `apps/landing/kit.py` و `apps/landing/agent.py:GUIDE` همیشه هم‌خوان‌اند (تست سازگاری). HTML خروجی فقط از `nh3` می‌گذرد.
+- **۶۲. قرارداد sync:** هر تغییر قرارداد API یعنی بالابردن `schema_version` و به‌روزرسانی `docs/CONTENT_SYNC_API.md` در هر دو ریپو.
+- **۶۳. استقرار production:** gunicorn روی سرور فقط با `--workers 1` اجرا می‌شود (چون `runner._threads` و `is_orphan` در حافظه‌ی پروسه‌اند). صف‌های Celery جدا هستند: `leads` (با beat) و `site`.
+- **۶۴. کتابخانه‌ی تصویر مشترک:** رزومه و لندینگ هر دو از `ResumeImage` استفاده می‌کنند و `resume.service.image_usage()` استفاده‌ی هر دو را می‌شمارد.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.
@@ -145,3 +151,11 @@ tests/
 - PDF رزومه با دو صفحه‌ی Chromium ساخته می‌شود (جلد بدون header/footer، بدنه با header/footer) و با `pypdf` یکی می‌شود. اگر شماره‌ی صفحه‌ها یا شمارنده‌ی «از N» عجیب بود، همین دو مرحله را بررسی کن.
 - افزونه‌هایی مثل IDM هر پاسخ `application/pdf` را حتی داخل `<iframe>` و با `Content-Disposition: inline` می‌گیرند و کادر را خالی می‌گذارند؛ برای همین پیش‌نمایش رزومه عکس صفحه‌هاست و PDF فقط با کلیک «دانلود» می‌آید. اگر `PAGE_SCALE` یا `THUMB_W` در `service.py` عوض شد، پوشه‌ی `media/resume/pages` را پاک کن (کلید کش آن‌ها را نمی‌شمارد).
 - علامت‌های تراز ستون جدول (`:---`) یک style درون‌خطی می‌گذارند و تراز قالب را بی‌اثر می‌کنند؛ `GUIDE` به ایجنت می‌گوید در جدول تازه از `| --- |` استفاده کند.
+- `push` به `main` فرابخش = دیپلوی خودکار روی سرور زنده؛ کار فرابخش فقط روی branch `feature/content-sync`.
+- صوت `webm` فقط با Whisper رونویسی می‌شود؛ Gemini رسمی پشتیبانی نمی‌کند.
+- `gunicorn` روی سرور باید `--workers 1` باشد (`uvicorn` فقط برای dev است).
+- `PLAYWRIGHT_BROWSERS_PATH` باید در همه‌ی unitهای systemd (وب، celery `leads`، celery `site`) تنظیم باشد.
+- بعد از تغییر `PUBLIC_SCALE`، `PUBLIC_Q`، `PAGE_SCALE` یا `THUMB_W` پوشه‌های `media/resume/pages` و `media/resume/public` پاک شوند.
+- اگر `FIELD_ENCRYPTION_KEY` گم شود، کلیدهای API ذخیره‌شده قابل بازیابی نیستند.
+- در `nh3` نباید هم‌زمان `rel` در `attributes` و `link_rel` ست شود (panic).
+- در `pypdf` جدید `compress_identical_objects` از `remove_duplicates=True, remove_unreferenced=True` استفاده می‌کند (`remove_identicals`/`remove_orphans` حذف شده‌اند).

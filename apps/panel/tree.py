@@ -100,22 +100,50 @@ def build_tree(run: Run) -> dict:
 
     article_items = []
     adir = root / articles.DIR
-    for p in sorted(adir.glob("*.md")) if adir.exists() else []:
-        m = articles.meta(root, p.relative_to(root).as_posix())
-        cover = root / m["cover"] if m["cover"] else None
-        article_items.append(
-            {
-                "ref": f"file:{m['path']}",
-                "label": m["title"],
-                "excerpt": m["excerpt"],
-                "words": m["words"],
-                "thumb": f"{media_url(run, m['cover'])}?v={cover.stat().st_mtime_ns}"
-                if cover
-                else "",
-                "icon": "file-text",
-                "status": "",
-            }
-        )
+    if adir.exists():
+        from apps.sync import articles as sync_articles
+        from apps.sync.models import SyncRecord
+
+        ext_ids = {
+            p.relative_to(root).as_posix(): sync_articles.external_id(
+                str(run.pk), p.relative_to(root).as_posix()
+            )
+            for p in sorted(adir.glob("*.md"))
+        }
+        recs = {
+            r.key: r
+            for r in SyncRecord.objects.filter(
+                kind=SyncRecord.Kind.ARTICLE, key__in=list(ext_ids.values())
+            )
+        }
+        for p in sorted(adir.glob("*.md")):
+            rel = p.relative_to(root).as_posix()
+            m = articles.meta(root, rel)
+            cover = root / m["cover"] if m["cover"] else None
+            rec = recs.get(ext_ids[rel])
+            site_status = ""
+            if rec and rec.status != SyncRecord.Status.IDLE:
+                if rec.status in (SyncRecord.Status.PENDING, SyncRecord.Status.RUNNING):
+                    site_status = "pending"
+                elif rec.status == SyncRecord.Status.DONE:
+                    st_sha = sync_articles.quick_sha(root, rel)
+                    site_status = "published" if rec.content_sha == st_sha else "outdated"
+                else:
+                    site_status = rec.status
+            article_items.append(
+                {
+                    "ref": f"file:{m['path']}",
+                    "label": m["title"],
+                    "excerpt": m["excerpt"],
+                    "words": m["words"],
+                    "thumb": f"{media_url(run, m['cover'])}?v={cover.stat().st_mtime_ns}"
+                    if cover
+                    else "",
+                    "icon": "file-text",
+                    "status": "",
+                    "site_status": site_status,
+                }
+            )
 
     notes = []
     for sub in ("research", "notes"):
@@ -278,6 +306,23 @@ def preview_ctx(run: Run, ref: str) -> dict:
             out["markdown"] = ext == ".md"
             if out["markdown"] and rel.startswith(articles.DIR + "/"):
                 out["article"], out["base"] = True, media_url(run, articles.DIR + "/")
+                out["article_path"] = rel
+                out["run_pk"] = run.pk
+                from apps.sync import articles as sync_articles
+                from apps.sync.models import SyncRecord
+
+                ext_id = sync_articles.external_id(str(run.pk), rel)
+                rec = SyncRecord.objects.filter(kind=SyncRecord.Kind.ARTICLE, key=ext_id).first()
+                if rec and rec.status == SyncRecord.Status.DONE:
+                    out["article_site_status"] = (
+                        "published"
+                        if rec.content_sha == sync_articles.quick_sha(root, rel)
+                        else "outdated"
+                    )
+                elif rec and rec.status in (SyncRecord.Status.PENDING, SyncRecord.Status.RUNNING):
+                    out["article_site_status"] = "pending"
+                else:
+                    out["article_site_status"] = ""
         else:
             raise PreviewError("type")
         m = SLIDE.match(rel)

@@ -81,7 +81,9 @@ from apps.llm import router
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-DEFAULT_BASE = "https://graph.facebook.com"  # an Instagram Login token uses https://graph.instagram.com
+DEFAULT_BASE = (
+    "https://graph.facebook.com"  # an Instagram Login token uses https://graph.instagram.com
+)
 VERSION = "v27.0"  # VERIFY
 MAX_CAPTION = 2200  # VERIFY
 MAX_HASHTAGS = 30  # VERIFY
@@ -117,7 +119,9 @@ def classify(status: int, code) -> str:  # VERIFY the codes
     return "bad_request"
 
 
-def call(account, method: str, path: str, params: dict | None = None, timeout: float = 60.0) -> dict:
+def call(
+    account, method: str, path: str, params: dict | None = None, timeout: float = 60.0
+) -> dict:
     """{base}/{VERSION}/{path}; returns the JSON body. The token goes in a header, errors are scrubbed."""
     base = (account.base_url or DEFAULT_BASE).strip().rstrip("/")
     url = f"{base}/{VERSION}/{path}"
@@ -141,7 +145,9 @@ def call(account, method: str, path: str, params: dict | None = None, timeout: f
         return body
     err = body.get("error") if isinstance(body.get("error"), dict) else {}
     text = str(err.get("error_user_msg") or err.get("message") or (r.text or "")[:200])
-    raise InstagramError(classify(r.status_code, err.get("code")), router.scrub(text, account.token)[:300])
+    raise InstagramError(
+        classify(r.status_code, err.get("code")), router.scrub(text, account.token)[:300]
+    )
 
 
 # ------------------------------------------------------------------ checks and pictures
@@ -170,7 +176,9 @@ def jpeg_from_png(raw: bytes) -> bytes:
     """What Instagram downloads: the slide as an RGB JPEG within the size limits."""
     im = Image.open(io.BytesIO(raw)).convert("RGB")
     if im.width > MAX_WIDTH:
-        im = im.resize((MAX_WIDTH, round(im.height * MAX_WIDTH / im.width)), Image.Resampling.LANCZOS)
+        im = im.resize(
+            (MAX_WIDTH, round(im.height * MAX_WIDTH / im.width)), Image.Resampling.LANCZOS
+        )
     buf = io.BytesIO()
     for quality in (92, 85, 75, 60):
         buf = io.BytesIO()
@@ -199,7 +207,9 @@ def wait_ready(account, container: str) -> str:
         if status in ("ERROR", "EXPIRED"):
             raise InstagramError("media", str(body.get("status") or status))
         if waited >= POLL_MAX_S:
-            raise InstagramError("timeout", f"container still {status or 'unknown'} after {POLL_MAX_S}s")
+            raise InstagramError(
+                "timeout", f"container still {status or 'unknown'} after {POLL_MAX_S}s"
+            )
         sleep(POLL_EVERY_S)
         waited += POLL_EVERY_S
 
@@ -210,7 +220,9 @@ def _make_container(account, urls: list[str], caption: str) -> str:
         return _id(call(account, "POST", f"{ig}/media", {"image_url": urls[0], "caption": caption}))
     children = []
     for url in urls:
-        child = _id(call(account, "POST", f"{ig}/media", {"image_url": url, "is_carousel_item": "true"}))
+        child = _id(
+            call(account, "POST", f"{ig}/media", {"image_url": url, "is_carousel_item": "true"})
+        )
         wait_ready(account, child)
         children.append(child)
     params = {"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption}
@@ -224,7 +236,9 @@ def _latest(account) -> dict:
     return {"id": str(rows[0].get("id") or ""), "permalink": str(rows[0].get("permalink") or "")}
 
 
-def publish(account, urls: list[str], caption: str, *, container: str = "", on_container=None) -> dict:
+def publish(
+    account, urls: list[str], caption: str, *, container: str = "", on_container=None
+) -> dict:
     """Create (or reuse) the container, wait for it, publish it -> {"id": media id, "permalink": url or ''}.
 
     `container` is what an earlier attempt left behind: a lost answer to media_publish must not become a
@@ -246,11 +260,19 @@ def publish(account, urls: list[str], caption: str, *, container: str = "", on_c
     if status == "PUBLISHED":
         found = _latest(account)
         return {"id": found["id"] or container, "permalink": found["permalink"]}
-    res = call(account, "POST", f"{account.channel_id}/media_publish", {"creation_id": container}, timeout=120.0)
+    res = call(
+        account,
+        "POST",
+        f"{account.channel_id}/media_publish",
+        {"creation_id": container},
+        timeout=120.0,
+    )
     media_id = _id(res)
     permalink = ""
     try:
-        permalink = str(call(account, "GET", media_id, {"fields": "permalink"}).get("permalink") or "")
+        permalink = str(
+            call(account, "GET", media_id, {"fields": "permalink"}).get("permalink") or ""
+        )
     except InstagramError:
         pass  # the post is live; a missing link must not turn it into a failure
     return {"id": media_id, "permalink": permalink}
@@ -261,7 +283,10 @@ def test_connection(account) -> dict:
     try:
         me = call(account, "GET", account.channel_id, {"fields": "username"})
         limit = call(
-            account, "GET", f"{account.channel_id}/content_publishing_limit", {"fields": "quota_usage,config"}
+            account,
+            "GET",
+            f"{account.channel_id}/content_publishing_limit",
+            {"fields": "quota_usage,config"},
         )
     except InstagramError as exc:
         return {"ok": False, "kind": exc.kind, "error": exc.message}
@@ -286,7 +311,9 @@ TTL_S = 3600
 
 
 def public_url(run_id, scene: str, sha256: str) -> str:
-    token = signing.dumps({"r": str(run_id), "s": scene, "h": sha256[:16]}, salt=SALT, compress=True)
+    token = signing.dumps(
+        {"r": str(run_id), "s": scene, "h": sha256[:16]}, salt=SALT, compress=True
+    )
     return f"{settings.PUBLIC_BASE_URL}/public/slide/{token}.jpg"
 ```
 
@@ -335,7 +362,9 @@ def slide_jpeg(request, token):
 
 **`config/settings.py`** (بخش «پروژه»):
 ```python
-PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="").strip().rstrip("/")  # for networks that download pictures (Instagram)
+PUBLIC_BASE_URL = (
+    env("PUBLIC_BASE_URL", default="").strip().rstrip("/")
+)  # for networks that download pictures (Instagram)
 ```
 
 **`.env.example`**: دو خط تازه:
@@ -387,7 +416,9 @@ NOTES = {
     P.EITAA: "slides are sent one by one, the caption goes with the first; plain text",
     P.INSTAGRAM: instagram.RULES,
 }
-STALE_SENDING = timedelta(minutes=10)  # a claim older than this is a crashed send, it may be claimed again
+STALE_SENDING = timedelta(
+    minutes=10
+)  # a claim older than this is a crashed send, it may be claimed again
 DECK = "main"
 SCENE_RE = re.compile(r"[a-z0-9_-]{1,24}")
 HTML_TAG = re.compile(r"</?[a-zA-Z]")
@@ -429,7 +460,10 @@ def describe_accounts() -> list[str]:
             f"caption up to {CAPTION_MAX[platform]} characters; {NOTES[platform]}"
         )
     if missing:
-        lines.append("NOT SET UP (the user adds them in the panel page 'شبکه اجتماعی'): " + ", ".join(missing))
+        lines.append(
+            "NOT SET UP (the user adds them in the panel page 'شبکه اجتماعی'): "
+            + ", ".join(missing)
+        )
     return lines
 
 
@@ -487,9 +521,9 @@ def propose(run_id, scenes: list[str], caption: str, platform: str = P.TELEGRAM)
             raise PublishError(NO_PUBLIC_URL)
         if problem := instagram.slides_problem(slides):
             raise PublishError(problem)
-    SocialPost.objects.filter(run_id=run_id, platform=platform, status=SocialPost.Status.PENDING).update(
-        status=SocialPost.Status.SUPERSEDED, updated_at=timezone.now()
-    )
+    SocialPost.objects.filter(
+        run_id=run_id, platform=platform, status=SocialPost.Status.PENDING
+    ).update(status=SocialPost.Status.SUPERSEDED, updated_at=timezone.now())
     return SocialPost.objects.create(
         run_id=run_id,
         platform=platform,
@@ -498,7 +532,9 @@ def propose(run_id, scenes: list[str], caption: str, platform: str = P.TELEGRAM)
     )
 
 
-def propose_many(run_id, scenes: list[str], items: list[tuple[str, str]]) -> tuple[list[SocialPost], dict[str, str]]:
+def propose_many(
+    run_id, scenes: list[str], items: list[tuple[str, str]]
+) -> tuple[list[SocialPost], dict[str, str]]:
     """items: [(platform, caption)]. Every network is prepared on its own: one that cannot be does not stop the rest."""
     posts, errors = [], {}
     for platform, caption in items:
@@ -537,7 +573,9 @@ def card_ctx(run) -> dict:
 
 def version(run_id) -> str:
     """Part of the flow version: changes when ANY post of the run is created or changes state."""
-    rows = list(SocialPost.objects.filter(run_id=run_id).order_by("pk").values_list("pk", "status", "error"))
+    rows = list(
+        SocialPost.objects.filter(run_id=run_id).order_by("pk").values_list("pk", "status", "error")
+    )
     if not rows:
         return "0"
     text = "|".join(f"{pk}{status[0]}{int(bool(error))}" for pk, status, error in rows)
@@ -594,14 +632,18 @@ def send(post: SocialPost) -> SocialPost:
             username = ((result or {}).get("chat") or {}).get("username") or ""
             message_id = str((result or {}).get("message_id") or "")
             post.remote_id = message_id
-            post.remote_url = f"https://t.me/{username}/{message_id}" if username and message_id else ""
+            post.remote_url = (
+                f"https://t.me/{username}/{message_id}" if username and message_id else ""
+            )
         elif post.platform == P.BALE:
             result = bale.send_media_group(acc, slides, caption_text)
             msg = result[0] if isinstance(result, list) and result else (result or {})
             message_id = str(msg.get("message_id") or "")
             post.remote_id = message_id
             channel_handle = str(acc.channel_id).lstrip("@")
-            post.remote_url = str(f"https://ble.ir/{channel_handle}/{message_id}") if message_id else ""
+            post.remote_url = (
+                str(f"https://ble.ir/{channel_handle}/{message_id}") if message_id else ""
+            )
         elif post.platform == P.RUBIKA:
             result = rubika.send_slides(acc, slides, caption_text)
             post.remote_id = str((result or {}).get("message_id") or "")
@@ -619,7 +661,9 @@ def send(post: SocialPost) -> SocialPost:
                 urls,
                 caption_text,
                 container=post.remote_id,  # left by an earlier attempt, see instagram.publish
-                on_container=lambda cid: SocialPost.objects.filter(pk=post.pk).update(remote_id=cid),
+                on_container=lambda cid: SocialPost.objects.filter(pk=post.pk).update(
+                    remote_id=cid
+                ),
             )
             post.remote_id, post.remote_url = result["id"], result["permalink"]
         else:
@@ -644,9 +688,9 @@ def send(post: SocialPost) -> SocialPost:
 
 
 def reject(post_id, run_id, feedback: str) -> SocialPost | None:
-    n = SocialPost.objects.filter(pk=post_id, run_id=run_id, status=SocialPost.Status.PENDING).update(
-        status=SocialPost.Status.REJECTED, feedback=feedback, updated_at=timezone.now()
-    )
+    n = SocialPost.objects.filter(
+        pk=post_id, run_id=run_id, status=SocialPost.Status.PENDING
+    ).update(status=SocialPost.Status.REJECTED, feedback=feedback, updated_at=timezone.now())
     return SocialPost.objects.get(pk=post_id) if n else None
 
 
@@ -658,16 +702,21 @@ def take_report(run_id, *, wait_for_all: bool = True) -> str:
     agent never answers without knowing what was already sent.
     """
     S = SocialPost.Status
-    if wait_for_all and SocialPost.objects.filter(run_id=run_id, status__in=(S.PENDING, S.SENDING)).exists():
+    if (
+        wait_for_all
+        and SocialPost.objects.filter(run_id=run_id, status__in=(S.PENDING, S.SENDING)).exists()
+    ):
         return ""
     posts = list(
-        SocialPost.objects.filter(run_id=run_id, status__in=(S.SENT, S.REJECTED), reported_at__isnull=True).order_by("id")
+        SocialPost.objects.filter(
+            run_id=run_id, status__in=(S.SENT, S.REJECTED), reported_at__isnull=True
+        ).order_by("id")
     )
     if not posts:
         return ""
-    taken = SocialPost.objects.filter(pk__in=[p.pk for p in posts], reported_at__isnull=True).update(
-        reported_at=timezone.now()
-    )
+    taken = SocialPost.objects.filter(
+        pk__in=[p.pk for p in posts], reported_at__isnull=True
+    ).update(reported_at=timezone.now())
     if not taken:
         return ""
     lines = []
@@ -676,7 +725,10 @@ def take_report(run_id, *, wait_for_all: bool = True) -> str:
         if p.status == S.SENT:
             lines.append(f"- {name}: منتشر شد" + (f" ({p.remote_url})" if p.remote_url else ""))
         else:
-            lines.append(f"- {name}: رد شد" + (f"؛ بازخورد: {p.feedback}" if p.feedback else "؛ بدون بازخورد"))
+            lines.append(
+                f"- {name}: رد شد"
+                + (f"؛ بازخورد: {p.feedback}" if p.feedback else "؛ بدون بازخورد")
+            )
     tail = REPORT_TAIL if wait_for_all else NOTE_TAIL
     return "نتیجه‌ی تصمیم من درباره‌ی پیش‌نمایش‌ها:\n" + "\n".join(lines) + "\n" + tail
 ```
@@ -692,7 +744,11 @@ def note(run_id, key: str, text: str) -> None:
     run_agent merges a trailing user message into the next task, so the agent reads it with the next message.
     """
     messages = load(run_id, key)
-    if messages and messages[-1].get("role") == "user" and isinstance(messages[-1].get("content"), str):
+    if (
+        messages
+        and messages[-1].get("role") == "user"
+        and isinstance(messages[-1].get("content"), str)
+    ):
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + text}
     else:
         messages.append({"role": "user", "content": text})
@@ -747,9 +803,13 @@ def publish_social(ctx: Ctx, a: PublishSocialArgs) -> ToolOutput:
     platforms = [p.platform for p in a.posts]
     if len(set(platforms)) != len(platforms):
         return ToolOutput("ERROR: a network is listed twice")
-    posts, errors = publish.propose_many(ctx.run_id, a.slides, [(p.platform, p.caption) for p in a.posts])
+    posts, errors = publish.propose_many(
+        ctx.run_id, a.slides, [(p.platform, p.caption) for p in a.posts]
+    )
     if not posts:
-        return ToolOutput("ERROR: " + "؛ ".join(f"{publish.platform_name(k)}: {v}" for k, v in errors.items()))
+        return ToolOutput(
+            "ERROR: " + "؛ ".join(f"{publish.platform_name(k)}: {v}" for k, v in errors.items())
+        )
     names = "، ".join(p.get_platform_display() for p in posts)
     text = (
         f"پیش‌نمایش برای {names} آماده است ({len(posts[0].slides)} اسلاید). هر شبکه کارت جدا دارد: "
@@ -757,7 +817,9 @@ def publish_social(ctx: Ctx, a: PublishSocialArgs) -> ToolOutput:
         "تا تایید نکنی چیزی منتشر نمی‌شود."
     )
     if errors:
-        text += "\nآماده نشد: " + "؛ ".join(f"{publish.platform_name(k)}: {v}" for k, v in errors.items())
+        text += "\nآماده نشد: " + "؛ ".join(
+            f"{publish.platform_name(k)}: {v}" for k, v in errors.items()
+        )
     return ToolOutput(text)
 
 
@@ -878,7 +940,9 @@ def publish_approve(request, pk, post_id):
         )
     _report_if_done(run)
     return toast(
-        _flow_response(request, run, force=True), f"پست در {post.get_platform_display()} منتشر شد", "success"
+        _flow_response(request, run, force=True),
+        f"پست در {post.get_platform_display()} منتشر شد",
+        "success",
     )
 
 
@@ -897,8 +961,8 @@ def publish_reject(request, pk, post_id):
 
 **`apps/panel/urls.py`**: بعد از مسیرهای eitaa:
 ```python
-    path("social/instagram/save/", views_social.instagram_save, name="panel-social-instagram-save"),
-    path("social/instagram/test/", views_social.instagram_test, name="panel-social-instagram-test"),
+(path("social/instagram/save/", views_social.instagram_save, name="panel-social-instagram-save"),)
+(path("social/instagram/test/", views_social.instagram_test, name="panel-social-instagram-test"),)
 ```
 
 **`apps/panel/views.py`** (دو ویرایش)

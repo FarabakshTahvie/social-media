@@ -29,7 +29,9 @@ def classify(status: int, description: str) -> str:
     return "bad_request"
 
 
-def call(account, method: str, data: dict | None = None, files: dict | None = None, timeout: float = 60.0):
+def call(
+    account, method: str, data: dict | None = None, files: dict | None = None, timeout: float = 60.0
+):
     base = (account.base_url or DEFAULT_BASE).strip().rstrip("/")
     url = f"{base}/{account.token}/{method}"
     try:
@@ -56,7 +58,7 @@ def test_connection(account) -> dict:
         me = call(account, "getMe")
     except EitaaError as exc:
         return {"ok": False, "kind": exc.kind, "error": exc.message}
-    
+
     return {
         "ok": True,
         "bot": me.get("username", me.get("first_name", "")),

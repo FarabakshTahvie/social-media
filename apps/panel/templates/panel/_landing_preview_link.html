@@ -1,0 +1,7 @@
+{% load panel_extras %}
+{% if url %}
+<div class="surface flex flex-wrap items-center justify-between gap-2 border-s-4 border-s-[var(--color-info)] px-4 py-2.5 text-sm">
+  <span>لینک پیش‌نمایش موقت (noindex، اعتبار ۲۴ ساعت) آماده است.</span>
+  <a href="{{ url }}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary">{% icon "external-link" "size-3" %}بازکردن پیش‌نمایش</a>
+</div>
+{% endif %}

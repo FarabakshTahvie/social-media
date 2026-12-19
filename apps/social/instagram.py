@@ -17,7 +17,9 @@ from apps.llm import router
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-DEFAULT_BASE = "https://graph.facebook.com"  # an Instagram Login token uses https://graph.instagram.com
+DEFAULT_BASE = (
+    "https://graph.facebook.com"  # an Instagram Login token uses https://graph.instagram.com
+)
 VERSION = "v27.0"  # VERIFY: latest Graph API version as of Nov 4, 2026
 MAX_CAPTION = 2200  # VERIFY: error-codes doc confirms 2,200 chars
 MAX_HASHTAGS = 30  # VERIFY: error-codes doc confirms 30 hashtags
@@ -142,7 +144,9 @@ def wait_ready(account, container: str) -> str:
         if status in ("ERROR", "EXPIRED"):
             raise InstagramError("media", str(body.get("status") or status))
         if waited >= POLL_MAX_S:
-            raise InstagramError("timeout", f"container still {status or 'unknown'} after {POLL_MAX_S}s")
+            raise InstagramError(
+                "timeout", f"container still {status or 'unknown'} after {POLL_MAX_S}s"
+            )
         sleep(POLL_EVERY_S)
         waited += POLL_EVERY_S
 
@@ -203,7 +207,9 @@ def publish(
     media_id = _id(res)
     permalink = ""
     try:
-        permalink = str(call(account, "GET", media_id, {"fields": "permalink"}).get("permalink") or "")
+        permalink = str(
+            call(account, "GET", media_id, {"fields": "permalink"}).get("permalink") or ""
+        )
     except InstagramError:
         pass  # the post is live; a missing link must not turn it into a failure
     return {"id": media_id, "permalink": permalink}

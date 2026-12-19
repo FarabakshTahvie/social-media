@@ -99,7 +99,11 @@ def _messenger_save(request, platform: str):
     if form.cleaned_data["token"]:
         acc.token = form.cleaned_data["token"]
     acc.save()
-    return toast(render(request, cfg["template"], _ctx(platform)), f"تنظیمات {cfg['name']} ذخیره شد", "success")
+    return toast(
+        render(request, cfg["template"], _ctx(platform)),
+        f"تنظیمات {cfg['name']} ذخیره شد",
+        "success",
+    )
 
 
 def _messenger_test(request, platform: str):

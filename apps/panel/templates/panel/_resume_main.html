@@ -1,5 +1,6 @@
 {% load panel_extras %}
 <div id="resume-main" class="space-y-4"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% include "panel/_resume_sync.html" %}
   {% if busy %}
   <div class="surface flex items-center gap-2 border-s-4 border-s-[var(--color-warning)] px-4 py-2.5 text-xs text-2">
     {% icon "loader" "size-4" %}یک گفتگوی رزومه در حال کار است؛ تایید، رد، بازگردانی، حذف و ذخیره‌ی دستی تا پایانش بسته‌اند.

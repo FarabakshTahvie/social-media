@@ -8,6 +8,7 @@ import base64
 import hashlib
 import html
 import io
+import os
 import re
 import uuid
 from functools import lru_cache
@@ -19,6 +20,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markdown_it import MarkdownIt
 from markupsafe import Markup
 from mdit_py_plugins.tasklists import tasklists_plugin
+from PIL import Image
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexers import TextLexer, get_lexer_by_name
@@ -30,8 +32,9 @@ from apps.workflows.render_policy import decide
 
 KIT = Path(__file__).resolve().parent / "md2pdf"
 RENDER_REV = (
-    1  # bump when the logic of this module changes the output: it is part of the PDF cache key
+    2  # bump when the logic of this module changes the output: it is part of the PDF cache key
 )
+PRINT_MAX_SIDE, PRINT_QUALITY = 1600, 82
 DEFAULT_THEME = "architectural-navy"
 THEMES = {
     "architectural-navy": {"class": "architectural", "name": "معماری سرمه‌ای"},
@@ -68,6 +71,31 @@ def work_dir() -> Path:
 
 def pages_dir() -> Path:
     return Path(settings.MEDIA_ROOT) / "resume" / "pages"
+
+
+def public_dir() -> Path:
+    return Path(settings.MEDIA_ROOT) / "resume" / "public"
+
+
+def print_copy(path: Path) -> Path:
+    """Smaller copy only for PDF rendering (the library keeps the original file untouched)."""
+    out = work_dir() / "print" / f"{path.stem}-{PRINT_MAX_SIDE}{path.suffix}"
+    if out.is_file():
+        return out
+    with Image.open(path) as im:
+        if max(im.size) <= PRINT_MAX_SIDE:
+            return path
+        im.thumbnail((PRINT_MAX_SIDE, PRINT_MAX_SIDE), Image.Resampling.LANCZOS)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix(out.suffix + f".{uuid.uuid4().hex[:6]}.tmp")
+        if im.mode in ("RGBA", "LA", "P"):
+            im.save(tmp, "PNG", optimize=True)
+        else:
+            im.convert("RGB").save(
+                tmp, "JPEG", quality=PRINT_QUALITY, optimize=True, progressive=True
+            )
+        os.replace(tmp, out)
+    return out
 
 
 @lru_cache(maxsize=1)
@@ -355,7 +383,8 @@ PDF_RENDERER = chromium_pdf  # tests replace this
 
 
 def render_pdf(text: str, theme: str, images: dict[str, Path]) -> bytes:
-    page, co, meta, logo_uri = build_html(text, theme, images)
+    sized = {k: print_copy(p) for k, p in images.items() if p.is_file()}
+    page, co, meta, logo_uri = build_html(text, theme, sized)
     head, foot = header_footer(co, logo_uri, str(meta.get("title") or co["document_type"]))
     work_dir().mkdir(parents=True, exist_ok=True)
     f = work_dir() / f"{uuid.uuid4().hex}.html"
@@ -368,6 +397,7 @@ def render_pdf(text: str, theme: str, images: dict[str, Path]) -> bytes:
     for blob in (cover, body):
         for pg in PdfReader(io.BytesIO(blob)).pages:
             writer.add_page(pg)
+    writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
     writer.add_metadata(
         {
             "/Title": f"{meta.get('title', '')} - {co['name']}",

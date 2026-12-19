@@ -1,0 +1,21 @@
+{% extends "panel/base.html" %}
+{% load panel_extras %}
+{% block title %}لندینگ{% endblock %}
+{% block content %}
+{% include "panel/_page_header.html" with title="صفحه‌ی لندینگ سایت" subtitle="متن اصلی سایت فرابخش؛ هر تغییر یک پیش‌نویس است و با لینک موقت روی خود سایت پیش‌نمایش داده می‌شود." %}
+
+{% include "panel/_landing_main.html" %}
+
+<div class="mt-6 grid gap-4 lg:grid-cols-5">
+  <div class="space-y-4 lg:col-span-3">
+    <details class="surface">
+      <summary class="cursor-pointer p-4 text-base font-semibold">ویرایش دستی (Markdown)</summary>
+      {% include "panel/_landing_editor.html" %}
+    </details>
+  </div>
+  <div class="space-y-4 lg:col-span-2">
+    {% include "panel/_landing_chats.html" %}
+    {% include "panel/_resume_images.html" %}
+  </div>
+</div>
+{% endblock %}

@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from django.conf import settings
+
 from apps.llm import router
 from apps.llm.models import Profile, Provider
 from apps.services.keys import candidates
@@ -143,6 +145,28 @@ def setup_status() -> list[Check]:
                     False,
                 )
             )
+    if not (settings.FARABAKHSH_BASE_URL and settings.FARABAKHSH_SYNC_TOKEN):
+        checks.append(
+            Check(
+                "farabakhsh-sync",
+                "اتصال همگام‌سازی به سایت فرابخش",
+                False,
+                "FARABAKHSH_BASE_URL یا FARABAKHSH_SYNC_TOKEN تنظیم نشده است",
+                "/panel/site/",
+                False,
+            )
+        )
+    if not settings.PUBLIC_BASE_URL:
+        checks.append(
+            Check(
+                "public-base-url",
+                "آدرس عمومی سرور (PUBLIC_BASE_URL)",
+                False,
+                "برای انتشار اینستاگرام و لینک‌های عمومی لازم است",
+                "/panel/social/",
+                False,
+            )
+        )
     return checks
 
 

@@ -5,6 +5,14 @@
       <span class="ltr mono min-w-0 flex-1 truncate text-sm">{{ title }}</span>
       {% if prev %}<button type="button" class="btn btn-ghost btn-xs btn-square" data-preview="{{ prev }}" data-nav="prev" aria-label="قبلی">{% icon "chevron-right" %}</button>{% endif %}
       {% if next %}<button type="button" class="btn btn-ghost btn-xs btn-square" data-preview="{{ next }}" data-nav="next" aria-label="بعدی">{% icon "chevron-left" %}</button>{% endif %}
+      {% if article and article_path %}
+      <button type="button" class="btn btn-xs btn-primary"
+              hx-get="{% url 'panel-article-publish-modal' run_pk %}?path={{ article_path|urlencode }}"
+              hx-target="body" hx-swap="beforeend">
+        {% icon "globe" "size-3" %}
+        {% if article_site_status == "published" or article_site_status == "outdated" %}به‌روزرسانی / برداشتن{% else %}انتشار در سایت{% endif %}
+      </button>
+      {% endif %}
       {% if download %}<a class="btn btn-ghost btn-xs btn-square" href="{{ download }}" download title="دانلود" aria-label="دانلود">{% icon "download" %}</a>{% endif %}
       {% if source %}<a class="btn btn-ghost btn-xs btn-square" href="{{ source }}" target="_blank" rel="noopener noreferrer" title="منبع" aria-label="منبع">{% icon "external-link" %}</a>{% endif %}
       <button type="button" class="btn btn-ghost btn-xs btn-square" data-preview-close aria-label="بستن">{% icon "x" %}</button>

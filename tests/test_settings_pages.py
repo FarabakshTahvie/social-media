@@ -66,7 +66,12 @@ def test_setup_ready_when_all_required_profiles_have_a_usable_key(monkeypatch):
     assert setup.blocking() == []
     # Warnings remain for missing Tavily/Firecrawl, but none are blocking
     warns = setup.warnings()
-    assert {w.key for w in warns} == {"svc-tavily", "svc-firecrawl"}
+    assert {w.key for w in warns} == {
+        "svc-tavily",
+        "svc-firecrawl",
+        "farabakhsh-sync",
+        "public-base-url",
+    }
     assert all(not w.blocks_run for w in warns)
 
 
@@ -82,7 +87,7 @@ def test_service_keys_do_not_block_but_warn(c, monkeypatch):
     assert "disabled" not in submit_fragment
 
 
-def test_run_button_is_disabled_only_for_blocking_checks(c, monkeypatch):
+def test_run_button_is_disabled_only_for_blocking_checks(c, monkeypatch, settings):
     monkeypatch.setattr(setup, "chromium_installed", lambda: False)
     _seed_all_required_keys()
     ServiceKey.objects.create(service="tavily", label="t1", secret="tvly-123456789")
@@ -94,6 +99,9 @@ def test_run_button_is_disabled_only_for_blocking_checks(c, monkeypatch):
 
     # Once chromium is ok and all keys exist, compact green banner renders and button is enabled
     monkeypatch.setattr(setup, "chromium_installed", lambda: True)
+    settings.FARABAKHSH_BASE_URL = "https://fb.example"
+    settings.FARABAKHSH_SYNC_TOKEN = "sync-tok"
+    settings.PUBLIC_BASE_URL = "https://ai.example"
     html_ready = c.get("/panel/").content.decode()
     assert "همه‌چیز برای ساخت اسلاید آماده است." in html_ready
     submit_ready = html_ready.rsplit("شروع ساخت", 1)[0].rsplit("<button", 1)[1]

@@ -39,6 +39,8 @@ INSTALLED_APPS = [
     "apps.social",
     "apps.leads",
     "apps.resume",
+    "apps.landing",
+    "apps.sync",
     "apps.workflows",
     "apps.panel",
 ]
@@ -122,6 +124,12 @@ USE_TZ = True
 STATIC_URL = (
     "/static/"  # absolute: pages live under /panel/ and /admin/, a relative URL breaks there
 )
+STATIC_ROOT = BASE_DIR / "staticfiles"
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
 
 
 # --- پروژه ---
@@ -134,7 +142,11 @@ CACHE_WARN_MIN_TOKENS = env.int("CACHE_WARN_MIN_TOKENS", default=3000)
 TRANSCRIBE_API_TOKEN = env(
     "TRANSCRIBE_API_TOKEN", default=""
 )  # empty = POST /api/transcribe/ does not exist
-PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="").strip().rstrip("/")  # for networks that download pictures (Instagram)
+FARABAKHSH_BASE_URL = env("FARABAKHSH_BASE_URL", default="").strip().rstrip("/")
+FARABAKHSH_SYNC_TOKEN = env("FARABAKHSH_SYNC_TOKEN", default="").strip()
+PUBLIC_BASE_URL = (
+    env("PUBLIC_BASE_URL", default="").strip().rstrip("/")
+)  # for networks that download pictures (Instagram)
 LAB_PROFILES = ("chat", "vision", "transcript")
 
 # رندر اسلاید: offline | allowlist (پیش‌فرض) | open
@@ -159,6 +171,7 @@ QA_IMAGE_SIDE = env.int("QA_IMAGE_SIDE", default=1024)
 REDIS_URL = env("REDIS_URL", default="redis://127.0.0.1:6379/0")
 CELERY_BROKER_URL = REDIS_URL
 CELERY_TASK_DEFAULT_QUEUE = "leads"
+CELERY_TASK_ROUTES = {"sync.*": {"queue": "site"}}
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TASK_IGNORE_RESULT = True
@@ -168,7 +181,10 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_EAGER", default=False)
 CELERY_TASK_EAGER_PROPAGATES = True
 CELERY_TIMEZONE = TIME_ZONE
-CELERY_BEAT_SCHEDULE = {"leads-tick": {"task": "leads.tick", "schedule": 60.0}}
+CELERY_BEAT_SCHEDULE = {
+    "leads-tick": {"task": "leads.tick", "schedule": 60.0},
+    "sync-tick": {"task": "sync.tick", "schedule": 120.0},
+}
 LEADS_USER_AGENT = env("LEADS_USER_AGENT", default="Mozilla/5.0 (compatible; SlidegenBot/1.0)")
 
 REST_FRAMEWORK = {

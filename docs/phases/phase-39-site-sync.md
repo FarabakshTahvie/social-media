@@ -41,30 +41,31 @@
 |---|---|---|---|
 | P0 | خواندن کد، baseline تست دو پروژه، ساخت branch FB | [x] | FB روی `feature/content-sync` (baseline: 447 tests, 2 errors از قبل روی `warehouse_id` در `inventory`/`core`؛ AI: `DATABASE_URL=sqlite:///:memory:` 478 passed, 1 failed از قبل روی `test_run_continues_from_checkpoint_or_restarts` چون postgres خاموش بود) |
 | P1 | نوشتن `docs/CONTENT_SYNC_API.md` در هر دو ریپو (بخش ۲ همین سند) | [x] | در هر دو ریپو نوشته شد؛ `.gitattributes` در AI اضافه شد |
-| FB-1 | اپ `website`، تنظیمات، nh3، URL و navigation، هدر عمومی `base.html` | [ ] | |
-| FB-2 | ذخیره‌ی رسانه + API همگام‌سازی (ping، media، overview، احراز هویت) | [ ] | |
-| FB-3 | رزومه: مدل، commit، `/resume` و `/resume.pdf`، کش | [ ] | |
-| FB-4 | مقاله: مدل، API، صفحه‌های عمومی، CSS | [ ] | |
-| FB-5 | لندینگ: مدل، اعتبارسنجی، رندر بلوک‌ها، اسلات‌ها، سئو، preview، `home_view`، کاتالوگ عمومی | [ ] | |
+| FB-1 | اپ `website`، تنظیمات، nh3، URL و navigation، هدر عمومی `base.html` | [x] | commit `4280848` در FB (`feature/content-sync`) |
+| FB-2 | ذخیره‌ی رسانه + API همگام‌سازی (ping، media، overview، احراز هویت) | [x] | commit `4280848` در FB (`website/views_api.py`, `prune_public_media`) |
+| FB-3 | رزومه: مدل، commit، `/resume` و `/resume.pdf`، کش | [x] | commit `4280848` در FB (`ResumeRelease`, ETag, `X-Accel-Redirect`) |
+| FB-4 | مقاله: مدل، API، صفحه‌های عمومی، CSS | [x] | commit `4280848` در FB (`Article`, `sanitize.py`, `.fb-article`) |
+| FB-5 | لندینگ: مدل، اعتبارسنجی، رندر بلوک‌ها، اسلات‌ها، سئو، preview، `home_view`، کاتالوگ عمومی | [x] | commit `4280848` در FB (`LandingRelease`, `website/landing.py`, blocks) |
 | FB-6 | رونویسی صوت: فیلدها، signal، تسک، صف `ai`، sweep، UI، backfill | [x] | `projects/tests_voice_transcript.py` (7 تست سبز) + `utils.tests_navigation` سبز؛ migration `0038_stageevent_transcript_done_at_and_more`؛ آیکون `sparkles` در sprite و `docs/ICONS.md` |
-| FB-7 | استقرار FB: nginx، سرویس celery-ai، update.sh، README، DESIGN_SYSTEM | [ ] | |
-| FB-8 | تست‌های FB | [ ] | |
+| FB-7 | استقرار FB: nginx، سرویس celery-ai، update.sh، README، DESIGN_SYSTEM | [x] | commit `4280848` در FB (`deploy/nginx.conf`, `farabakhsh-celery-ai.service`, `update.sh`, قوانین ۶۰–۶۴) |
+| FB-8 | تست‌های FB | [x] | commit `4280848` در FB (`website/tests.py`) |
 | AI-1 | رونویسی: `.webm` + Whisper اول پروفایل + تست | [x] | `transcript.FORMATS[".webm"]`، `PROFILES["transcript"]` با `whisper-1` اول، هشدار `setup.py`، `test_transcribe_api.py` (5 تست) و `test_phase1_core.py` (4 تست) سبز |
-| AI-2 | تنظیمات production، `.env.example`، `active_work`، Makefile | [ ] | |
-| AI-3 | هسته‌ی sync: client، SyncRecord، تسک‌ها، تصویر variant، صفحه‌ی «سایت»، doctor | [ ] | |
-| AI-4 | رزومه: کاهش حجم PDF، public bundle، امن‌سازی همزمانی، sync و UI | [ ] | |
-| AI-5 | مقاله: تبدیل به HTML امن، انتشار و برداشتن، UI | [ ] | |
-| AI-6 | لندینگ: اپ، kit، service، agent، پنل، preview، sync | [ ] | |
-| AI-7 | پوشه‌ی `deploy/` پروژه‌ی AI | [ ] | |
-| AI-8 | تست‌ها، `CLAUDE.md`، `STATUS.md`، `docs/README.md` | [ ] | |
-| INT-1 | تست سرتاسری لوکال با دو سرور | [ ] | |
-| INT-2 | چک‌لیست rollout (مراحل دستی کاربر) | [ ] | |
+| AI-2 | تنظیمات production، `.env.example`، `active_work`، Makefile | [x] | `settings.py`, `pyproject.toml` (`nh3`, `gunicorn`), `.env.example`, `Makefile` (`worker-site`), `active_work`, `setup.py` |
+| AI-3 | هسته‌ی sync: client، SyncRecord، تسک‌ها، تصویر variant، صفحه‌ی «سایت»، doctor | [x] | `apps/sync/` (migration `0001_initial`), `views_site.py`, `site.html`, تست‌های `TestSyncClientAndTasks` سبز |
+| AI-4 | رزومه: کاهش حجم PDF، public bundle، امن‌سازی همزمانی، sync و UI | [x] | `print_copy`, `compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)`, `RENDER_REV=2`, `public_bundle`, `resume_push.py`, `_resume_sync.html`؛ PDF نمونه `3.92 MB` (علت: ۱۲ عکس رنگی تعبیه‌شده ≈ `3.70 MB`؛ صفحه‌ی ۱ WebP برای وب `137.9 KB`) |
+| AI-5 | مقاله: تبدیل به HTML امن، انتشار و برداشتن، UI | [x] | `apps/sync/articles.py`, `article_push.py`, وضعیت در `tree.py`/`_tree.html`, دکمه و مودال `_article_publish_modal.html`, تست `TestArticleSync` سبز |
+| AI-6 | لندینگ: اپ، kit، service، agent، پنل، preview، sync | [x] | `apps/landing/` (migration `0001_initial`), `landing_push.py`, `views_landing.py`, قالب‌های `landing*`, کتابخانه‌ی تصویر مشترک در `resume/service.py`, تست‌های `TestLandingApp` سبز |
+| AI-7 | پوشه‌ی `deploy/` پروژه‌ی AI | [x] | `slidegen.service` (`--workers 1`), `slidegen-celery.service`, `slidegen-celery-site.service`, `nginx.conf`, `update.sh`, `backup.sh`, `slidegen-backup.*`, `SETUP.md` (اسکریپت‌ها LF و اجرایی) |
+| AI-8 | تست‌ها، `CLAUDE.md`، `STATUS.md`، `docs/README.md` | [x] | `tests/test_phase39_sync.py` (10 تست سبز)، قوانین ۵۹–۶۴ و دام‌ها در `CLAUDE.md`، `docs/README.md`، `STATUS.md`؛ `test_settings_pages.py` و `test_transcription_router.py` به‌روز شدند |
+| INT-1 | تست سرتاسری لوکال با دو سرور | [ ] | منتظر اجرای دستی با دو سرور زنده و Redis |
+| INT-2 | چک‌لیست rollout (مراحل دستی کاربر) | [ ] | چک‌لیست در بخش ۵ سند آماده است |
 
 ### لاگ سشن‌ها
 
 | تاریخ | شناسه‌های کارشده | کارهای مانده یا مسدود | commit |
 |---|---|---|---|
 | 2026-12-19 | P0, P1, AI-1, FB-6 | سشن بعد از FB-1 شروع کند. توجه: در baseline تست‌های FB، ۲ تست قدیمی (`test_create_purchase_deduplication`, `test_create_purchase_from_form_success_updates_stock`) روی `warehouse_id` خطا می‌دهند (خارج از دامنه‌ی این فاز). در AI هم سرویس postgres محلی را قبل از تست کامل روشن کن. | در حال commit |
+| 2026-12-20 | AI-2..AI-8 (تکمیل کد و تست بخش AI؛ FB-1..FB-8 از قبل روی `4280848` انجام شده بود) | تنها INT-1 (تست سرتاسری دو سرور لوکال با Redis) و INT-2 (rollout دستی روی سرور) باز است. | commit بعدی |
 
 ---
 
@@ -171,13 +172,13 @@
 - `requirements.txt`: `nh3` (نسخه‌ی pin‌شده).
 - `config/settings.py`:
 ```python
-CONTENT_SYNC_TOKEN = env('CONTENT_SYNC_TOKEN', default='').strip()        # خالی = API وجود ندارد
-AI_API_BASE_URL = env('AI_API_BASE_URL', default='').strip().rstrip('/')
-AI_TRANSCRIBE_TOKEN = env('AI_TRANSCRIBE_TOKEN', default='').strip()      # خالی = رونویسی خاموش
-PUBLIC_MEDIA_ROOT = BASE_DIR / 'media' / 'public'   # فقط دیسک محلی، نه Storage پیش‌فرض (آروان)
-PUBLIC_MEDIA_URL = '/pub/'
-USE_X_ACCEL = env.bool('USE_X_ACCEL', default=not DEBUG)
-CELERY_TASK_ROUTES = {'projects.transcribe_stage_voice': {'queue': 'ai'}}
+CONTENT_SYNC_TOKEN = env("CONTENT_SYNC_TOKEN", default="").strip()  # خالی = API وجود ندارد
+AI_API_BASE_URL = env("AI_API_BASE_URL", default="").strip().rstrip("/")
+AI_TRANSCRIBE_TOKEN = env("AI_TRANSCRIBE_TOKEN", default="").strip()  # خالی = رونویسی خاموش
+PUBLIC_MEDIA_ROOT = BASE_DIR / "media" / "public"  # فقط دیسک محلی، نه Storage پیش‌فرض (آروان)
+PUBLIC_MEDIA_URL = "/pub/"
+USE_X_ACCEL = env.bool("USE_X_ACCEL", default=not DEBUG)
+CELERY_TASK_ROUTES = {"projects.transcribe_stage_voice": {"queue": "ai"}}
 ```
   در بلوک `if 'test' in sys.argv` توکن‌ها را خالی کن و تست‌ها با `override_settings` روشنشان کنند. `.env.example` را کامل کن.
 - `config/urls.py`: `path('', include('website.urls', namespace='website'))` **قبل از** `home_view`. در DEBUG مسیر `/pub/` را با `django.conf.urls.static.static(PUBLIC_MEDIA_URL, document_root=PUBLIC_MEDIA_ROOT)` سرو کن.
@@ -203,9 +204,12 @@ def content_api(view):
         if not token:
             raise Http404
         sent = request.headers.get("Authorization", "")
-        if not sent.startswith("Bearer ") or not hmac.compare_digest(sent[7:].strip().encode(), token.encode()):
+        if not sent.startswith("Bearer ") or not hmac.compare_digest(
+            sent[7:].strip().encode(), token.encode()
+        ):
             return JsonResponse({"ok": False, "code": "unauthorized"}, status=401)
         return view(request, *a, **kw)
+
     return csrf_exempt(wrapper)
 ```
 `PUT` رسانه، **استریم** با hash حین خواندن (ویدیو تا ۳۰۰MB هرگز کامل در حافظه نمی‌آید):
@@ -216,9 +220,10 @@ def media_put(request, sha256, ext):
     cap = MAX_BYTES.get(ext)
     if cap is None:
         return err("bad_ext", 415)
-    if (m := PublicMedia.objects.filter(sha256=sha256).first()):
+    if m := PublicMedia.objects.filter(sha256=sha256).first():
         return ok(url=m.url, size=m.size)
-    tmpdir = settings.PUBLIC_MEDIA_ROOT / ".tmp"; tmpdir.mkdir(parents=True, exist_ok=True)
+    tmpdir = settings.PUBLIC_MEDIA_ROOT / ".tmp"
+    tmpdir.mkdir(parents=True, exist_ok=True)
     tmp = tmpdir / f"{uuid.uuid4().hex}.part"
     h, size = hashlib.sha256(), 0
     try:
@@ -227,14 +232,17 @@ def media_put(request, sha256, ext):
                 size += len(chunk)
                 if size > cap:
                     return err("too_large", 413)
-                h.update(chunk); out.write(chunk)
+                h.update(chunk)
+                out.write(chunk)
         if h.hexdigest() != sha256:
             return err("hash_mismatch", 400)
-        kind, w, hgt = sniff(tmp, ext)          # ValueError ← ۴۱۵
+        kind, w, hgt = sniff(tmp, ext)  # ValueError ← ۴۱۵
         final = settings.PUBLIC_MEDIA_ROOT / sha256[:2] / f"{sha256}.{ext}"
         final.parent.mkdir(parents=True, exist_ok=True)
         os.replace(tmp, final)
-        m = PublicMedia.objects.create(sha256=sha256, ext=ext, kind=kind, size=size, width=w, height=hgt)
+        m = PublicMedia.objects.create(
+            sha256=sha256, ext=ext, kind=kind, size=size, width=w, height=hgt
+        )
         return ok(url=m.url, size=size)
     except ValueError as e:
         return err(str(e), 415)
@@ -299,13 +307,49 @@ def resume_pdf(request):
 
 `website/sanitize.py` با nh3:
 ```python
-TAGS = {"h2","h3","h4","p","br","hr","ul","ol","li","strong","em","b","i","s","blockquote","code","pre","a",
-        "img","figure","figcaption","video","source","table","thead","tbody","tr","th","td"}
-ATTRS = {"a": {"href","title"}, "img": {"src","alt","title","width","height"},
-         "video": {"controls","preload","poster","src","playsinline"}, "source": {"src","type"},
-         "th": {"scope"}, "td": {"colspan","rowspan"}}
+TAGS = {
+    "h2",
+    "h3",
+    "h4",
+    "p",
+    "br",
+    "hr",
+    "ul",
+    "ol",
+    "li",
+    "strong",
+    "em",
+    "b",
+    "i",
+    "s",
+    "blockquote",
+    "code",
+    "pre",
+    "a",
+    "img",
+    "figure",
+    "figcaption",
+    "video",
+    "source",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td",
+}
+ATTRS = {
+    "a": {"href", "title"},
+    "img": {"src", "alt", "title", "width", "height"},
+    "video": {"controls", "preload", "poster", "src", "playsinline"},
+    "source": {"src", "type"},
+    "th": {"scope"},
+    "td": {"colspan", "rowspan"},
+}
+
+
 def clean_article_html(html):
-    return nh3.clean(html, tags=TAGS, attributes=ATTRS, url_schemes={"http","https","mailto"})
+    return nh3.clean(html, tags=TAGS, attributes=ATTRS, url_schemes={"http", "https", "mailto"})
 ```
 - روی `link_rel` دقت کن: وقتی `rel` در attributes هست nh3 panic می‌کند و نباید آن را مجاز کنی.
 - بعد از پاک‌سازی، placeholderهای `media/<sha>.<ext>` را فقط برای shaهای موجود در `PublicMedia` به URL واقعی بازنویسی کن. به `<img>` هم `loading="lazy" decoding="async"` اضافه کن.
@@ -336,12 +380,14 @@ def clean_article_html(html):
 - برای هر بلوک یک partial در `templates/website/blocks/<type>.html` و dispatch در قالب اصلی `{% include b.template with block=b %}`.
 - CTA با `resolve_cta(action)`:
 ```python
-CTA = {"resume": lambda: reverse("website:resume"),
-       "phone": lambda: "tel:" + settings.COMPANY_CONTACT["office_phone"]["tel"],
-       "login": lambda: reverse("accounts:login"),
-       "products": lambda: reverse("catalog:item_list"),
-       "services": lambda: reverse("catalog:service_list"),
-       "articles": lambda: reverse("website:articles")}
+CTA = {
+    "resume": lambda: reverse("website:resume"),
+    "phone": lambda: "tel:" + settings.COMPANY_CONTACT["office_phone"]["tel"],
+    "login": lambda: reverse("accounts:login"),
+    "products": lambda: reverse("catalog:item_list"),
+    "services": lambda: reverse("catalog:service_list"),
+    "articles": lambda: reverse("website:articles"),
+}
 ```
 - اسلات‌ها (همه با کش موجود):
 ```python
@@ -349,9 +395,15 @@ def slot_data(name):
     if name == "services":
         return {"cards": showcase.slider("service"), "all_url": reverse("catalog:service_list")}
     if name == "products":
-        return {"cards": showcase.slider("item")[:8], "all_url": reverse("catalog:item_list")}   # + دکمه‌ی «نمایش همه محصولات»
+        return {
+            "cards": showcase.slider("item")[:8],
+            "all_url": reverse("catalog:item_list"),
+        }  # + دکمه‌ی «نمایش همه محصولات»
     if name == "articles":
-        return {"articles": latest_articles(3), "all_url": reverse("website:articles")}           # کش با website.cache
+        return {
+            "articles": latest_articles(3),
+            "all_url": reverse("website:articles"),
+        }  # کش با website.cache
     if name == "contact":
         return {"contact": settings.COMPANY_CONTACT}
 ```
@@ -376,6 +428,7 @@ payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
 def home_view(request):
     if not request.user.is_authenticated or request.GET.get("landing") == "1":
         from website.views_public import landing
+
         return landing(request)
     ...  # رفتار فعلی برای کاربر واردشده بدون تغییر
 ```
@@ -386,7 +439,9 @@ def home_view(request):
 ### FB-6 — رونویسی صوت
 **مدل:** فیلدهای جدید `StageEvent` (migration فقط افزودنی):
 ```python
-transcript_status = models.CharField(max_length=10, blank=True, default="")   # "" | pending | done | failed
+transcript_status = models.CharField(
+    max_length=10, blank=True, default=""
+)  # "" | pending | done | failed
 transcript_text = models.TextField(blank=True)
 transcript_error = models.CharField(max_length=200, blank=True)
 transcript_requested_at = models.DateTimeField(null=True, blank=True)
@@ -395,23 +450,30 @@ transcript_done_at = models.DateTimeField(null=True, blank=True)
 **کلاینت** `utils/ai_client.py` با `requests` (نصب‌شده است، httpx ندارید):
 ```python
 class AITransient(Exception): ...
+
+
 class AIPermanent(Exception): ...
+
 
 def transcribe(fileobj, filename, language="fa") -> dict:
     base, token = settings.AI_API_BASE_URL, settings.AI_TRANSCRIBE_TOKEN
     if not (base and token):
         raise AIPermanent("رونویسی تنظیم نشده")
     try:
-        r = requests.post(f"{base}/api/transcribe/", headers={"Authorization": f"Bearer {token}"},
-                          files={"file": (filename, fileobj, "application/octet-stream")},
-                          data={"language": language}, timeout=(5, 200))
+        r = requests.post(
+            f"{base}/api/transcribe/",
+            headers={"Authorization": f"Bearer {token}"},
+            files={"file": (filename, fileobj, "application/octet-stream")},
+            data={"language": language},
+            timeout=(5, 200),
+        )
     except requests.RequestException as exc:
         raise AITransient(type(exc).__name__)
     if r.status_code == 200:
         return r.json()
     if r.status_code in (429, 500, 502, 503, 504):
         raise AITransient(f"HTTP {r.status_code}")
-    raise AIPermanent(f"HTTP {r.status_code}: {r.text[:120]}")     # توکن و جزئیات بلند هرگز
+    raise AIPermanent(f"HTTP {r.status_code}: {r.text[:120]}")  # توکن و جزئیات بلند هرگز
 ```
 **signal** (در `projects/signals.py`، و import در `ProjectsConfig.ready`). شکست `.delay` نباید تکمیل مرحله را بشکند:
 ```python
@@ -419,18 +481,28 @@ def transcribe(fileobj, filename, language="fa") -> dict:
 def queue_voice_transcript(sender, instance, created, raw=False, **kw):
     if raw or not created or not instance.voice or not settings.AI_TRANSCRIBE_TOKEN:
         return
-    StageEvent.objects.filter(pk=instance.pk).update(transcript_status="pending", transcript_requested_at=timezone.now())
+    StageEvent.objects.filter(pk=instance.pk).update(
+        transcript_status="pending", transcript_requested_at=timezone.now()
+    )
+
     def go():
         try:
             transcribe_stage_voice.delay(instance.pk)
         except Exception:
             logger.exception("transcribe enqueue failed; sweep will retry")
+
     transaction.on_commit(go)
 ```
 **تسک** (`projects/celery_tasks.py`، فایل با همین نام autodiscover می‌شود):
 ```python
-@shared_task(bind=True, name="projects.transcribe_stage_voice", ignore_result=True,
-             max_retries=3, soft_time_limit=240, time_limit=270)
+@shared_task(
+    bind=True,
+    name="projects.transcribe_stage_voice",
+    ignore_result=True,
+    max_retries=3,
+    soft_time_limit=240,
+    time_limit=270,
+)
 def transcribe_stage_voice(self, event_id):
     ev = StageEvent.objects.filter(pk=event_id).exclude(voice="").first()
     if ev is None or ev.transcript_status == "done":
@@ -440,7 +512,7 @@ def transcribe_stage_voice(self, event_id):
             data = ai_client.transcribe(fh, os.path.basename(ev.voice.name))
     except ai_client.AITransient as exc:
         if self.request.retries < self.max_retries:
-            raise self.retry(countdown=30 * 2 ** self.request.retries)
+            raise self.retry(countdown=30 * 2**self.request.retries)
         return _mark(ev.pk, "failed", error=str(exc))
     except (ai_client.AIPermanent, OSError) as exc:
         return _mark(ev.pk, "failed", error=str(exc))
@@ -554,20 +626,30 @@ CELERY_BEAT_SCHEDULE["sync-tick"] = {"task": "sync.tick", "schedule": 120.0}
 class SyncError(Exception):
     # kind: config | auth | disabled | validation | missing_media | server | network | timeout | gone
     def __init__(self, kind, message="", *, status=None, payload=None):
-        super().__init__(f"{kind}: {message}"); self.kind, self.message, self.status, self.payload = kind, message, status, payload
+        super().__init__(f"{kind}: {message}")
+        self.kind, self.message, self.status, self.payload = kind, message, status, payload
+
 
 class FarabakhshClient:
     def __init__(self, base, token):
         if not (base and token):
             raise SyncError("config", "FARABAKHSH_BASE_URL / FARABAKHSH_SYNC_TOKEN تنظیم نشده")
-        self.http = httpx.Client(base_url=f"{base}/api/content/", headers={"Authorization": f"Bearer {token}"},
-                                 timeout=httpx.Timeout(60, read=300))
-    def put_media(self, item):               # item: path, sha256, ext, mime, size
+        self.http = httpx.Client(
+            base_url=f"{base}/api/content/",
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=httpx.Timeout(60, read=300),
+        )
+
+    def put_media(self, item):  # item: path, sha256, ext, mime, size
         def body():
             with open(item.path, "rb") as fh:
                 yield from iter(lambda: fh.read(1 << 20), b"")
-        r = self.http.put(f"media/{item.sha256}.{item.ext}", content=body(),
-                          headers={"Content-Type": item.mime, "Content-Length": str(item.size)})   # بدون chunked
+
+        r = self.http.put(
+            f"media/{item.sha256}.{item.ext}",
+            content=body(),
+            headers={"Content-Type": item.mime, "Content-Length": str(item.size)},
+        )  # بدون chunked
         self._check(r)
 ```
 - نگاشت خطا: ۴۰۱ و ۴۰۳ ← `auth`، ۴۰۴ ← `disabled` («API فرابخش خاموش است یا فرابخش هنوز به‌روز نشده»)، ۴۰۹ ← `missing_media` با payload، ۴۰۰/۴۱۳/۴۱۵ ← `validation`، ۵xx ← `server`، خطای شبکه و timeout. متن خطا از `router.scrub` و `guards.safe_error` عبور کند و توکن هرگز در پیام نباشد.
@@ -596,6 +678,7 @@ class FarabakhshClient:
 ```python
 PRINT_MAX_SIDE, PRINT_QUALITY = 1600, 82
 
+
 def print_copy(path: Path) -> Path:
     """نسخه‌ی کوچک‌تر فقط برای PDF (کتابخانه همان اصل را نگه می‌دارد). نام فایل کتابخانه content-addressed است."""
     out = work_dir() / "print" / f"{path.stem}-{PRINT_MAX_SIDE}{path.suffix}"
@@ -610,7 +693,9 @@ def print_copy(path: Path) -> Path:
         if im.mode in ("RGBA", "LA", "P"):
             im.save(tmp, "PNG", optimize=True)
         else:
-            im.convert("RGB").save(tmp, "JPEG", quality=PRINT_QUALITY, optimize=True, progressive=True)
+            im.convert("RGB").save(
+                tmp, "JPEG", quality=PRINT_QUALITY, optimize=True, progressive=True
+            )
         os.replace(tmp, out)
     return out
 ```
@@ -624,7 +709,7 @@ def print_copy(path: Path) -> Path:
 tmp = out.with_name(f"{out.name}.{uuid.uuid4().hex[:8]}.tmp")
 ...  # ساخت داخل tmp
 try:
-    tmp.replace(out)                    # اگر out همان لحظه ساخته شده باشد OSError می‌دهد
+    tmp.replace(out)  # اگر out همان لحظه ساخته شده باشد OSError می‌دهد
 except OSError:
     shutil.rmtree(tmp, ignore_errors=True)
 ```
@@ -632,13 +717,16 @@ except OSError:
 ```python
 PUBLIC_SCALE, PUBLIC_Q, PUBLIC_THUMB_W = 2.0, 80, 420
 
+
 def public_bundle(version, theme) -> dict:
     """{pdf:{path,sha256,size}, thumb:{…,w,h}, pages:[{path,sha256,size,w,h}]}؛ ساخت یک‌بار برای هر کلید، روی دیسک کش."""
     key = cache_key(version, theme)
-    out = kit.public_dir() / key                 # media/resume/public/<key>/
+    out = kit.public_dir() / key  # media/resume/public/<key>/
     with _lock(key):
         if not (out / "bundle.json").is_file():
-            _rasterize_public(_pdf(version, theme, key), out)    # صفحه‌ها WebP، thumb، bundle.json آخر نوشته می‌شود
+            _rasterize_public(
+                _pdf(version, theme, key), out
+            )  # صفحه‌ها WebP، thumb، bundle.json آخر نوشته می‌شود
         return _read_bundle(out, pdf=_pdf(version, theme, key))
 ```
 - `_rasterize_public`: مثل `_rasterize` با pypdfium2 و `im.save(path, "WEBP", quality=PUBLIC_Q, method=6)`. shaها را همان‌جا حساب کن و `prune_cache` پوشه‌ی public را هم پاک کند. اگر `PUBLIC_SCALE` و `PUBLIC_Q` عوض شد، پوشه‌ی public باید پاک شود (در `CLAUDE.md` بنویس).
@@ -680,10 +768,20 @@ def push_resume(rec):
 ```python
 def _rewrite(tag, attr, value):
     if attr in ("src", "poster"):
-        item = media_for(value)            # مسیر محلی workspace ← MediaItem (تصویر ← variant 1280 WebP، ویدیو ← خود فایل)
-        return f"media/{item.sha256}.{item.ext}" if item else None     # URL بیرونی ممنوع است
+        item = media_for(
+            value
+        )  # مسیر محلی workspace ← MediaItem (تصویر ← variant 1280 WebP، ویدیو ← خود فایل)
+        return f"media/{item.sha256}.{item.ext}" if item else None  # URL بیرونی ممنوع است
     return value
-html = nh3.clean(raw, tags=TAGS, attributes=ATTRS, url_schemes={"http", "https", "mailto"}, attribute_filter=_rewrite)
+
+
+html = nh3.clean(
+    raw,
+    tags=TAGS,
+    attributes=ATTRS,
+    url_schemes={"http", "https", "mailto"},
+    attribute_filter=_rewrite,
+)
 ```
   (`TAGS` و `ATTRS` همان مجموعه‌ی FB-4 است. نسخه‌ی nh3 را بررسی کن که `attribute_filter` دارد.)
 - `problems(...)` (مانع انتشار): تصویر بدون `alt`، رسانه‌ی ناموجود، تیتر نداشتن (`# `)، ویدیوی بیش از ۳۰۰MB.
@@ -776,16 +874,20 @@ og_image: img_ab12cd34
 ```python
 NAMES = ("hero", "section", "features", "stats", "steps", "gallery", "faq", "cta", "slot")
 
+
 def _md() -> MarkdownIt:
     md = MarkdownIt("commonmark", {"html": False, "linkify": False}).enable("table")
     for n in NAMES:
-        md.use(container_plugin, name=n, marker=":")        # mdit_py_plugins.container (وابستگی موجود)
+        md.use(container_plugin, name=n, marker=":")  # mdit_py_plugins.container (وابستگی موجود)
     return md
 
-def parse(text) -> LandingDoc:     # pydantic: Seo + list[Block]؛ هر بلوک تابع _parse_<type>(info, inner_tokens)
-    meta, body = resume_kit.split_frontmatter(text)         # ValueError فارسی برای front matter خراب
-    ...                                                      # گروه‌بندی توکن‌های سطح بالا: container_<name>_open … close
-                                                             # tok.info = "hero image=img_x" ← shlex.split ← پارامترها
+
+def parse(
+    text,
+) -> LandingDoc:  # pydantic: Seo + list[Block]؛ هر بلوک تابع _parse_<type>(info, inner_tokens)
+    meta, body = resume_kit.split_frontmatter(text)  # ValueError فارسی برای front matter خراب
+    ...  # گروه‌بندی توکن‌های سطح بالا: container_<name>_open … close
+    # tok.info = "hero image=img_x" ← shlex.split ← پارامترها
 ```
 - **lint (`kit.lint(text, known_ids)`، همه با پیام فارسی و حداکثر ۲۰ مورد):**
   - کلیدهای front matter: `title` ≤ ۷۰ نویسه، `description` بین ۷۰ و ۱۶۰، `keywords` حداکثر ۸، `og_image` موجود در کتابخانه.

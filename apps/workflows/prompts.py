@@ -69,7 +69,8 @@ liked, what stays, what changes, required elements and logos, strict or flexible
 
 
 def solo_prompt() -> str:
-    return f"""{SOLO}
+    return (
+        f"""{SOLO}
 
 SLIDE RULES (every slide you write):
 Link BOTH, in this order: <link rel="stylesheet" href="../../slide-kit/base.css"><link rel="stylesheet" href="../../slide-kit/design.css">.
@@ -78,7 +79,9 @@ the class that set_plan returned for the scene. Place design.logo_asset_ids logo
 All slides must look like one deck. Set <html lang="fa" dir="rtl"> for Persian. {_network_line()}
 PHOTOS ARE ALWAYS LOCAL: only files under ../../assets/ that exist (fs_list assets shows the exact names;
 the extension may be jpg, png or svg). Never hot-link an image. Use the asset metadata (aspect, luminance,
-lum_top, lum_bottom) to choose object-fit and text contrast.""" + PUBLISH_RULES
+lum_top, lum_bottom) to choose object-fit and text contrast."""
+        + PUBLISH_RULES
+    )
 
 
 ORCHESTRATOR = """You are the Orchestrator of a slide-making team and the ONLY agent the user talks to.

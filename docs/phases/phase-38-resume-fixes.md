@@ -51,8 +51,12 @@ uv add "pypdfium2>=4.30"
 ```python
 class ResumeSettings(models.Model):  # singleton: pk=1
     default_theme = models.CharField(max_length=30, default="architectural-navy")
-    seeded = models.BooleanField(default=False)  # the sample was offered once; deleting everything never brings it back
-    last_number = models.PositiveIntegerField(default=0)  # highest version number ever used: numbers are never reused
+    seeded = models.BooleanField(
+        default=False
+    )  # the sample was offered once; deleting everything never brings it back
+    last_number = models.PositiveIntegerField(
+        default=0
+    )  # highest version number ever used: numbers are never reused
 ```
 
 ```bash
@@ -179,7 +183,9 @@ def image_usage() -> dict[str, list[int]]:
 
 def image_rows() -> list[dict]:
     usage = image_usage()
-    return [{"im": im, "used": sorted(usage.get(im.asset_id, []))} for im in ResumeImage.objects.all()]
+    return [
+        {"im": im, "used": sorted(usage.get(im.asset_id, []))} for im in ResumeImage.objects.all()
+    ]
 
 
 def _drop_image(im: ResumeImage) -> None:
@@ -258,16 +264,18 @@ def finish(run_id, base: ResumeVersion | None, written: str, summary: str) -> st
         return "پیش‌نویس ساخته نشد؛ رزومه هنوز این مشکل‌ها را دارد: " + "؛ ".join(exc.problems[:3])
     except ResumeError as exc:
         return f"تغییر ذخیره نشد: {exc}"
-    return (
-        f"پیش‌نویس نسخه‌ی {v.number} ساخته شد؛ در صفحه‌ی رزومه پیش‌نمایشش را ببین و تایید یا رد کن."
-    )
+    return f"پیش‌نویس نسخه‌ی {v.number} ساخته شد؛ در صفحه‌ی رزومه پیش‌نمایشش را ببین و تایید یا رد کن."
 ```
 
 **۷) بخش `# PDF` را کامل جایگزین کن** (از `def prune_pdfs` تا آخر فایل):
 
 ```python
 # ------------------------------------------------------------------ PDF and page pictures
-PAGE_SCALE, THUMB_W, JPEG_Q = 1.6, 420, 88  # 1.0 = 72 dpi; changing them means deleting media/resume/pages
+PAGE_SCALE, THUMB_W, JPEG_Q = (
+    1.6,
+    420,
+    88,
+)  # 1.0 = 72 dpi; changing them means deleting media/resume/pages
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 
@@ -365,7 +373,9 @@ def turn(run: Run, task: str, *, generate=None) -> AgentResult:
     ctx = Ctx(
         run.pk,
         AGENT,
-        Workspace(runner.workspace_root(run.pk), SCOPES["resume"], settings.WORKSPACE_MAX_TEXT_BYTES),
+        Workspace(
+            runner.workspace_root(run.pk), SCOPES["resume"], settings.WORKSPACE_MAX_TEXT_BYTES
+        ),
         {"generate": generate, "skills": bundle.allowed, "inputs": run_inputs(run.pk)},
     )
     where = (
@@ -540,7 +550,9 @@ def resume_page(request, key, name):
     if not path.is_file():
         raise Http404
     resp = FileResponse(open(path, "rb"), content_type="image/jpeg")
-    resp["Cache-Control"] = "private, max-age=31536000, immutable"  # the key is the hash of what it shows
+    resp["Cache-Control"] = (
+        "private, max-age=31536000, immutable"  # the key is the hash of what it shows
+    )
     resp["X-Content-Type-Options"] = "nosniff"
     return resp
 
@@ -616,7 +628,9 @@ def resume_save(request):
         ctx = {**_editor_ctx(text, base), "problems": exc.problems}
         return render(request, "panel/_resume_editor.html", ctx)
     except service.ResumeError as exc:
-        return render(request, "panel/_resume_editor.html", {**_editor_ctx(text, base), "error": str(exc)})
+        return render(
+            request, "panel/_resume_editor.html", {**_editor_ctx(text, base), "error": str(exc)}
+        )
     ctx = {**_editor_ctx(), **_main_ctx(show=v.number), **_images_ctx(), "oob": True}
     resp = render(request, "panel/_resume_editor.html", ctx)
     return toast(resp, f"پیش‌نویس نسخه‌ی {v.number} ساخته شد", "success")
@@ -649,7 +663,9 @@ def resume_image_delete(request, asset_id):
         service.delete_image(asset_id)
     except service.ResumeError as exc:
         return _refuse(str(exc))
-    return toast(render(request, "panel/_resume_images.html", _images_ctx()), "تصویر حذف شد", "info")
+    return toast(
+        render(request, "panel/_resume_images.html", _images_ctx()), "تصویر حذف شد", "info"
+    )
 
 
 @staff
@@ -700,33 +716,39 @@ def resume_chat_delete(request, pk):
 در `apps/panel/urls.py` مسیرهای رزومه را با این مجموعه‌ی کامل جایگزین کن (همان بلوک بعد از مسیرهای `leads/`):
 
 ```python
-    path("resume/", views_resume.resume, name="panel-resume"),
-    path("resume/main/", views_resume.resume_main, name="panel-resume-main"),
-    path("resume/preview/", views_resume.resume_preview, name="panel-resume-preview"),
-    path("resume/thumb/", views_resume.resume_thumb, name="panel-resume-thumb"),
-    path("resume/page/<slug:key>/<str:name>", views_resume.resume_page, name="panel-resume-page"),
-    path("resume/pdf/", views_resume.resume_pdf, name="panel-resume-pdf"),
-    path("resume/theme/", views_resume.resume_theme, name="panel-resume-theme"),
-    path("resume/save/", views_resume.resume_save, name="panel-resume-save"),
+(path("resume/", views_resume.resume, name="panel-resume"),)
+(path("resume/main/", views_resume.resume_main, name="panel-resume-main"),)
+(path("resume/preview/", views_resume.resume_preview, name="panel-resume-preview"),)
+(path("resume/thumb/", views_resume.resume_thumb, name="panel-resume-thumb"),)
+(path("resume/page/<slug:key>/<str:name>", views_resume.resume_page, name="panel-resume-page"),)
+(path("resume/pdf/", views_resume.resume_pdf, name="panel-resume-pdf"),)
+(path("resume/theme/", views_resume.resume_theme, name="panel-resume-theme"),)
+(path("resume/save/", views_resume.resume_save, name="panel-resume-save"),)
+(
     path(
         "resume/versions/<int:number>/<str:action>/",
         views_resume.resume_version_action,
         name="panel-resume-version",
     ),
-    path("resume/images/", views_resume.resume_image_upload, name="panel-resume-images"),
-    path("resume/images/prune/", views_resume.resume_images_prune, name="panel-resume-images-prune"),
-    path("resume/image/<str:asset_id>/", views_resume.resume_image, name="panel-resume-image"),
+)
+(path("resume/images/", views_resume.resume_image_upload, name="panel-resume-images"),)
+(path("resume/images/prune/", views_resume.resume_images_prune, name="panel-resume-images-prune"),)
+(path("resume/image/<str:asset_id>/", views_resume.resume_image, name="panel-resume-image"),)
+(
     path(
         "resume/image/<str:asset_id>/delete/",
         views_resume.resume_image_delete,
         name="panel-resume-image-delete",
     ),
-    path("resume/chat/", views_resume.resume_chat_new, name="panel-resume-chat-new"),
+)
+(path("resume/chat/", views_resume.resume_chat_new, name="panel-resume-chat-new"),)
+(
     path(
         "resume/chat/<uuid:pk>/delete/",
         views_resume.resume_chat_delete,
         name="panel-resume-chat-delete",
     ),
+)
 ```
 
 ## گام ۷ — قالب‌ها

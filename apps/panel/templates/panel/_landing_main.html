@@ -1,0 +1,97 @@
+{% load panel_extras %}
+<div id="landing-main" class="space-y-4"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div class="surface flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+    <div class="flex flex-wrap items-center gap-2">
+      {% if not sync_configured %}
+        {% icon "globe" "size-4 text-3" %}
+        <span class="text-2">همگام‌سازی با سایت فرابخش تنظیم نشده است.</span>
+      {% elif not published %}
+        {% icon "globe" "size-4 text-3" %}
+        <span class="text-2">نسخه‌ی منتشرشده‌ای برای ارسال به سایت نیست.</span>
+      {% elif sync_rec and sync_rec.status == "done" and sync_rec.content_sha == published.sha256 %}
+        {% icon "check" "size-4 text-success" %}
+        <span>نسخه‌ی <span class="num">{{ published.number }}</span> در سایت فعال است.</span>
+        {% if sync_rec.remote_url %}<a href="{{ sync_rec.remote_url }}" target="_blank" rel="noopener noreferrer" class="link text-xs">مشاهده</a>{% endif %}
+      {% elif sync_rec and sync_rec.status in "pending,running" %}
+        {% icon "loader" "size-4 text-info" %}
+        <span>نسخه‌ی <span class="num">{{ published.number }}</span> در صف ارسال به سایت است.</span>
+      {% elif sync_rec and sync_rec.status == "failed" %}
+        {% icon "triangle-alert" "size-4 text-error" %}
+        <span class="text-error">ارسال ناموفق بود{% if sync_rec.last_error %}: <span class="text-xs">{{ sync_rec.last_error }}</span>{% endif %}</span>
+      {% else %}
+        {% icon "globe" "size-4 text-warning" %}
+        <span>نسخه‌ی <span class="num">{{ published.number }}</span> هنوز به سایت ارسال نشده است.</span>
+      {% endif %}
+    </div>
+    {% if sync_configured and published %}
+    <button type="button" class="btn btn-xs btn-outline" hx-post="{% url 'panel-landing-sync' %}" hx-target="#landing-main" hx-swap="outerHTML">
+      {% icon "refresh-cw" "size-3" %}ارسال به سایت
+    </button>
+    {% endif %}
+  </div>
+
+  <div id="landing-preview-slot"></div>
+
+  {% if busy %}
+  <div class="surface flex items-center gap-2 border-s-4 border-s-[var(--color-warning)] px-4 py-2.5 text-xs text-2">
+    {% icon "loader" "size-4" %}یک گفتگوی رزومه یا لندینگ در حال کار است؛ تایید، رد، بازگردانی، حذف و ذخیره‌ی دستی تا پایانش بسته‌اند.
+  </div>
+  {% endif %}
+
+  {% if draft %}
+  <div class="surface space-y-3 border-s-4 border-s-[var(--color-warning)] p-4">
+    <div class="flex flex-wrap items-center gap-2">
+      {% icon "pause" "size-4 text-warning" %}
+      <h2 class="text-base font-semibold">پیش‌نویس نسخه‌ی <span class="num">{{ draft.number }}</span> منتظر تایید توست</h2>
+      <span class="chip" data-s="waiting_input">{{ draft.get_source_display }}</span>
+      <span class="flex-1"></span>
+      {% if sync_configured %}
+      <button type="button" class="btn btn-sm" hx-post="{% url 'panel-landing-preview' draft.number %}" hx-target="#landing-preview-slot" hx-swap="innerHTML">
+        {% icon "external-link" %}پیش‌نمایش در سایت
+      </button>
+      {% endif %}
+    </div>
+    {% if draft.note %}<p class="text-sm text-2">{{ draft.note }}</p>{% endif %}
+    <form class="space-y-3">
+      <textarea name="feedback" rows="2" class="textarea textarea-bordered w-full text-sm" placeholder="اگر رد می‌کنی، چه چیزی عوض شود؟ (اختیاری)"></textarea>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary" hx-post="{% url 'panel-landing-version' draft.number 'approve' %}" hx-target="#landing-main" hx-swap="outerHTML" hx-confirm="این نسخه به‌عنوان لندینگ رسمی سایت منتشر شود؟" hx-disabled-elt="closest form button"{% if busy %} disabled{% endif %}>{% icon "check" %}تایید و انتشار</button>
+        <button type="button" class="btn btn-outline" hx-post="{% url 'panel-landing-version' draft.number 'reject' %}" hx-include="closest form" hx-target="#landing-main" hx-swap="outerHTML" hx-disabled-elt="closest form button"{% if busy %} disabled{% endif %}>{% icon "x" %}رد</button>
+      </div>
+    </form>
+  </div>
+  {% elif not published %}
+  <div class="surface px-4 py-3 text-sm text-2">هنوز نسخه‌ای نیست. از «ویرایش دستی» یا یک گفتگوی لندینگ شروع کن.</div>
+  {% endif %}
+
+  <div class="surface overflow-x-auto p-4">
+    <h2 class="mb-3 text-base font-semibold">نسخه‌ها</h2>
+    <table class="table table-sm">
+      <thead><tr><th>نسخه</th><th>وضعیت</th><th>منبع</th><th>توضیح</th><th>زمان</th><th></th></tr></thead>
+      <tbody>
+        {% for v in versions %}
+        <tr class="hover{% if shown and v.pk == shown.pk %} bg-[var(--raised)]{% endif %}">
+          <td class="num mono">{{ v.number }}</td>
+          <td><span class="chip" data-s="{{ v.chip }}">{{ v.get_status_display }}</span></td>
+          <td class="text-xs text-2">{{ v.get_source_display }}</td>
+          <td class="max-w-72 text-xs text-2">{{ v.note|truncatechars:70 }}{% if v.feedback %}<div class="text-3">بازخورد: {{ v.feedback|truncatechars:70 }}</div>{% endif %}</td>
+          <td class="num text-xs text-3">{{ v.created_at|date:"m/d H:i" }}</td>
+          <td class="whitespace-nowrap text-end">
+            {% if sync_configured %}
+            <button type="button" class="btn btn-xs" hx-post="{% url 'panel-landing-preview' v.number %}" hx-target="#landing-preview-slot" hx-swap="innerHTML">پیش‌نمایش</button>
+            {% endif %}
+            {% if v.status != "draft" %}
+            <button type="button" class="btn btn-xs" hx-post="{% url 'panel-landing-version' v.number 'restore' %}" hx-target="#landing-main" hx-swap="outerHTML" hx-confirm="این نسخه به‌عنوان پیش‌نویس تازه برگردد؟"{% if busy %} disabled{% endif %}>بازگردانی</button>
+            {% endif %}
+            {% if v.status != "published" %}
+            <button type="button" class="btn btn-xs btn-ghost text-error" hx-post="{% url 'panel-landing-version' v.number 'delete' %}" hx-target="#landing-main" hx-swap="outerHTML" hx-confirm="نسخه‌ی {{ v.number }} برای همیشه حذف شود؟"{% if busy %} disabled{% endif %}>حذف</button>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="py-4 text-center text-xs text-3">نسخه‌ای ثبت نشده است.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

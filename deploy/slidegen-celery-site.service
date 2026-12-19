@@ -1,0 +1,15 @@
+[Unit]
+Description=Slidegen Celery worker (site sync queue)
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/slidegen/app
+Environment=PLAYWRIGHT_BROWSERS_PATH=/var/www/slidegen/browsers PYTHONUTF8=1
+ExecStart=/var/www/slidegen/app/.venv/bin/celery -A config worker -Q site -n site@%h -P threads -c 2 -l INFO
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

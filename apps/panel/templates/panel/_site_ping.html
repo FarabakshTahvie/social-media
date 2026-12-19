@@ -1,0 +1,16 @@
+{% if ok %}
+<div class="surface p-3 text-sm border border-base-300">
+  <span class="font-medium text-success">اتصال برقرار است</span>
+  <span class="mx-2 text-[var(--text-3)]">|</span>
+  <span>نسخه‌ی API: <span class="mono">{{ data.schema_version }}</span></span>
+  {% if data.features %}
+  <span class="mx-2 text-[var(--text-3)]">|</span>
+  <span>قابلیت‌ها: <span class="mono">{{ data.features|join:", " }}</span></span>
+  {% endif %}
+</div>
+{% else %}
+<div class="surface p-3 text-sm border border-error/40 text-error">
+  <span class="font-medium">{{ error }}</span>
+  {% if detail %}<div class="mt-1 text-xs mono ltr">{{ detail }}</div>{% endif %}
+</div>
+{% endif %}

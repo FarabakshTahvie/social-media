@@ -43,21 +43,30 @@ def call(account, method: str, data: dict | None = None, timeout: float = 60.0):
         body = r.json()
     except ValueError:
         body = {}
-    if r.status_code == 200 and isinstance(body, dict) and (body.get("ok", True) if "ok" in body else True) and not body.get("err"):
+    if (
+        r.status_code == 200
+        and isinstance(body, dict)
+        and (body.get("ok", True) if "ok" in body else True)
+        and not body.get("err")
+    ):
         # Rubika v3 returns data directly or in result
         return body.get("result", body)
-    description = router.scrub(str(body.get("description") or body.get("err") or (r.text or "")[:200]), account.token)
+    description = router.scrub(
+        str(body.get("description") or body.get("err") or (r.text or "")[:200]), account.token
+    )
     raise RubikaError(classify(r.status_code, description), description[:300])
 
 
-def upload_file(account, filename: str, file_bytes: bytes, mime: str, file_type: str = "Image") -> str:
+def upload_file(
+    account, filename: str, file_bytes: bytes, mime: str, file_type: str = "Image"
+) -> str:
     """Two-step upload: 1) requestSendFile -> upload_url 2) POST file -> file_id."""
     req_data = {"type": file_type}
     res = call(account, "requestSendFile", req_data)
     upload_url = res.get("upload_url") if isinstance(res, dict) else None
     if not upload_url:
         raise RubikaError("server", "دریافت آدرس آپلود فایل با خطا مواجه شد")
-    
+
     files = {"file": (filename, file_bytes, mime)}
     try:
         r = httpx.post(upload_url, files=files, timeout=120.0)
@@ -66,8 +75,10 @@ def upload_file(account, filename: str, file_bytes: bytes, mime: str, file_type:
         raise RubikaError("timeout", type(exc).__name__) from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise RubikaError("network", type(exc).__name__) from exc
-    
-    file_id = up_res.get("file_id") or (up_res.get("result", {}).get("file_id") if isinstance(up_res.get("result"), dict) else None)
+
+    file_id = up_res.get("file_id") or (
+        up_res.get("result", {}).get("file_id") if isinstance(up_res.get("result"), dict) else None
+    )
     if not file_id:
         raise RubikaError("server", "شناسه فایل آپلود شده دریافت نشد")
     return str(file_id)
@@ -79,10 +90,10 @@ def test_connection(account) -> dict:
         chat = call(account, "getChat", {"chat_id": account.channel_id})
     except RubikaError as exc:
         return {"ok": False, "kind": exc.kind, "error": exc.message}
-    
+
     bot_info = me.get("bot", me) if isinstance(me, dict) else {}
     chat_info = chat.get("chat", chat) if isinstance(chat, dict) else {}
-    
+
     return {
         "ok": True,
         "bot": bot_info.get("username", bot_info.get("bot_title", "")),

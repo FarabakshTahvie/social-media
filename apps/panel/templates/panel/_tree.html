@@ -35,6 +35,10 @@
         <span class="tree-article-title">{{ it.label }}</span>
         {% if it.excerpt %}<span class="tree-article-excerpt">{{ it.excerpt }}</span>{% endif %}
         <span class="num text-3 text-xs">{{ it.words }} کلمه</span>
+        {% if it.site_status == "published" %}<span class="chip" data-s="done">در سایت</span>
+        {% elif it.site_status == "pending" %}<span class="chip" data-s="running">منتظر ارسال</span>
+        {% elif it.site_status == "outdated" %}<span class="chip" data-s="waiting_input">نیاز به به‌روزرسانی</span>
+        {% elif it.site_status == "failed" %}<span class="chip" data-s="failed">ارسال ناموفق</span>{% endif %}
       </button>
       {% endfor %}
     </div>
