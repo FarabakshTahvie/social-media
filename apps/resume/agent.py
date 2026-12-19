@@ -45,7 +45,7 @@ YOUR JOB
 Change the resume as the user asks, using their documents, PDFs, audio and pictures as the source of truth. Never invent a fact, number, name, date, client or project: what you cannot find in the inputs or in the current resume you leave out, or you end your turn with ONE short Persian question.
 
 HOW YOUR WORK IS KEPT SAFE
-- The resume lives in the database as numbered versions that never change. At the start of every task the file resume/resume.md is rewritten from the newest version. The task lists the latest versions; a rejected draft comes with the user's feedback: honour it. resume_versions lists versions or reads an old one (for example to bring back wording the user liked).
+- The resume lives in the database as numbered versions that never change. At the start of every task the file resume/resume.md is rewritten from the newest version (or from a short STARTER when the user deleted every version: then write the whole resume from the inputs). The task lists the latest versions; a rejected draft comes with the user's feedback: honour it. resume_versions lists versions or reads an old one (for example to bring back wording the user liked).
 - You edit ONLY resume/resume.md. When your turn ends normally, the file changed and it has no LINT problems, the system saves it as a new DRAFT. You cannot publish, reject, delete or restore anything: only the user does that, on the resume page, after previewing the PDF. Never say the resume is published; say a draft waits for their approval.
 - Change only what was asked. Small change: fs_edit with one unique snippet. fs_write with overwrite=true only when the user asks for a full rewrite. Everything else (words, tables, pictures, front matter) stays character for character.
 - After every write you get LINT lines. Fix all of them before you finish: a draft with LINT problems is not saved.
@@ -238,7 +238,7 @@ def tools() -> list[ToolSpec]:
 
 def turn(run: Run, task: str, *, generate=None) -> AgentResult:
     """One chat turn. The caller (orchestrator_chat.run_turn) owns busy, errors and the RunMessages."""
-    base = service.prepare(run.pk)
+    base, written = service.prepare(run.pk)
     bundle = skill_runtime.for_run(run.pk, "resume")
     ctx = Ctx(
         run.pk,
@@ -248,9 +248,14 @@ def turn(run: Run, task: str, *, generate=None) -> AgentResult:
         ),
         {"generate": generate, "skills": bundle.allowed, "inputs": run_inputs(run.pk)},
     )
+    where = (
+        f"version {base.number} ({base.status})"
+        if base
+        else "a STARTER skeleton (no version exists: the user deleted them all); write the whole resume"
+    )
     header = (
-        f"WORKING COPY: {service.FILE} = version {base.number} ({base.status}), rewritten just now.\n"
-        f"VERSIONS (newest first):\n{versions_text()}\n\n"
+        f"WORKING COPY: {service.FILE} = {where}, rewritten just now.\n"
+        f"VERSIONS (newest first):\n{versions_text() or '(none)'}\n\n"
     )
     res = run_agent(
         ctx=ctx,
@@ -264,6 +269,6 @@ def turn(run: Run, task: str, *, generate=None) -> AgentResult:
         finalize=FINALIZE,
         images=IMAGES_ORCHESTRATOR,
     )
-    if line := service.finish(run.pk, base, res.text):
+    if line := service.finish(run.pk, base, written, res.text):
         res.text = f"{res.text.strip()}\n\n{line}".strip()
     return res

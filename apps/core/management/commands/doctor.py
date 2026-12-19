@@ -28,6 +28,7 @@ PACKAGES = [
     "mdit_py_plugins",
     "jinja2",
     "pygments",
+    "pypdfium2",
 ]
 
 

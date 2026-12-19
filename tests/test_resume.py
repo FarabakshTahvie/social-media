@@ -5,13 +5,14 @@ import threading
 
 import pytest
 from django.contrib.auth import get_user_model
+from PIL import Image
 from pypdf import PdfWriter
 
 from apps.llm.types import ChatResult, ToolCall
 from apps.resume import kit, service
 from apps.resume.models import ResumeImage, ResumeVersion
 from apps.workflows import runner
-from apps.workflows.models import Run
+from apps.workflows.models import Asset, Run
 
 pytestmark = pytest.mark.django_db
 COVER = "img_aaaaaaaa"
@@ -190,7 +191,55 @@ def test_a_chat_turn_makes_one_draft_and_only_from_resume_md():
     assert ResumeVersion.objects.count() == 2
 
 
-def test_page_pdf_and_approve_views(client, monkeypatch):
+def png_bytes() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (700, 500), "#336699").save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_delete_version_rules(cover):
+    service.create_draft(doc("یک"), source="import")
+    service.publish(1)
+    service.create_draft(doc("دو"), source="agent")
+    with pytest.raises(service.ResumeError):  # the published version is never deleted
+        service.delete_version(1)
+    service.delete_version(2)  # a draft is
+    v3 = service.create_draft(doc("سه"), source="user")
+    assert v3.number == 3  # numbers are never reused
+    service.publish(3)
+    service.delete_version(1)  # superseded now
+    assert [v.number for v in ResumeVersion.objects.all()] == [3]
+    assert kit.lint(service.starter(), service.library_ids()) == []
+
+
+def test_unused_images_and_chats_can_be_deleted_and_nothing_is_reseeded():
+    service.ensure_seed()
+    extra = service.add_image(png_bytes(), "extra")
+    run = service.new_chat()
+    service.prepare(run.pk)
+    root = runner.workspace_root(run.pk)
+    copy = Asset.objects.get(run_id=run.pk, asset_id=extra.asset_id)
+    assert (root / copy.path).is_file()
+
+    rows = service.image_rows()
+    used_id = next(r["im"].asset_id for r in rows if r["used"])
+    unused = sum(1 for r in rows if not r["used"])
+    with pytest.raises(service.ResumeError):  # v1 uses it
+        service.delete_image(used_id)
+    assert service.delete_unused_images() == unused
+    assert not Asset.objects.filter(run_id=run.pk, asset_id=extra.asset_id).exists()
+    assert not (root / copy.path).exists()  # the chat's own copy went too
+
+    service.delete_version(1)
+    assert service.delete_unused_images() == len(rows) - unused
+    service.ensure_seed()  # deleting everything must not bring the sample back
+    assert (ResumeVersion.objects.count(), ResumeImage.objects.count()) == (0, 0)
+
+    service.delete_chat(run.pk)
+    assert not Run.objects.filter(pk=run.pk).exists() and not root.exists()
+
+
+def test_preview_is_page_pictures_built_once_and_pdf_is_only_a_download(client, monkeypatch):
     calls = []
 
     def fake(html_file, head, foot):
@@ -200,13 +249,17 @@ def test_page_pdf_and_approve_views(client, monkeypatch):
     monkeypatch.setattr(kit, "PDF_RENDERER", fake)
     client.force_login(get_user_model().objects.create_user("u", password="x", is_staff=True))
     page = client.get("/panel/resume/")
-    assert page.status_code == 200 and b'id="resume-main"' in page.content
-    url = "/panel/resume/pdf/?theme=modern-split"
-    r = client.get(url)
-    assert r.status_code == 200 and r["Content-Type"] == "application/pdf"
-    assert r["X-Frame-Options"] == "SAMEORIGIN"
-    assert b"".join(r.streaming_content).startswith(b"%PDF")
-    assert "attachment" in client.get(url + "&download=1")["Content-Disposition"]
-    assert len(calls) == 1  # the second request came from the cache
-    assert client.post("/panel/resume/versions/1/approve/").status_code == 200
-    assert ResumeVersion.objects.get(number=1).status == "published"
+    assert page.status_code == 200 and b"<iframe" not in page.content and not calls
+
+    r = client.get("/panel/resume/preview/?theme=modern-split")
+    urls = re.findall(rb"/panel/resume/page/[0-9a-f]{24}/\d+\.jpg", r.content)
+    assert len(urls) == 2  # blank cover + blank body
+    img = client.get(urls[0].decode())
+    assert img["Content-Type"] == "image/jpeg"
+    assert b"".join(img.streaming_content).startswith(b"\xff\xd8\xff")
+
+    thumb = client.get("/panel/resume/thumb/?theme=modern-split")
+    assert thumb.status_code == 200 and thumb["Content-Type"] == "image/jpeg"
+    pdf = client.get("/panel/resume/pdf/?theme=modern-split")
+    assert "attachment" in pdf["Content-Disposition"]
+    assert len(calls) == 1  # preview, thumbnail and download share ONE build

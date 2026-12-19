@@ -1,12 +1,15 @@
 """Versions, pictures and PDFs of the company resume. The ONLY writer of ResumeVersion / ResumeImage."""
 
 import hashlib
+import json
 import os
 import re
 import shutil
+import threading
 import time
 from pathlib import Path
 
+import pypdfium2 as pdfium
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Max
@@ -46,8 +49,29 @@ def draft() -> ResumeVersion | None:
 
 
 def latest() -> ResumeVersion | None:
-    """The version the next change starts from: the draft waiting for the user, else the published one."""
-    return draft() or published()
+    """The version the next change starts from: the waiting draft, else the published one, else the newest
+    version that was not rejected, else the newest of all. None only when no version exists."""
+    return (
+        draft()
+        or published()
+        or ResumeVersion.objects.exclude(status=V.REJECTED).first()
+        or ResumeVersion.objects.first()
+    )
+
+
+def starter() -> str:
+    """The text a resume starts from when no version exists (every one was deleted)."""
+    co = kit.company()
+    cover = ResumeImage.objects.first()
+    head = [
+        "---",
+        f"title: {json.dumps(co['document_type'] + ' ' + co['name'], ensure_ascii=False)}",
+        f"subtitle: {json.dumps(co['tagline'], ensure_ascii=False)}",
+    ]
+    if cover:
+        head.append(f"cover_image: {cover.asset_id}")
+    body = ["---", "", "## معرفی شرکت", "", f"{co['legal_name']}؛ {co['tagline']}.", ""]
+    return "\n".join([*head, *body])
 
 
 # ------------------------------------------------------------------ pictures
@@ -145,7 +169,12 @@ def ensure_idle() -> None:
 
 # ------------------------------------------------------------------ versions
 def _next_number() -> int:
-    return (ResumeVersion.objects.aggregate(m=Max("number"))["m"] or 0) + 1
+    """Numbers are never reused, even after the newest version was deleted."""
+    row, _ = ResumeSettings.objects.get_or_create(pk=1)
+    top = ResumeVersion.objects.aggregate(m=Max("number"))["m"] or 0
+    n = max(row.last_number, top) + 1
+    ResumeSettings.objects.filter(pk=1).update(last_number=n)
+    return n
 
 
 @transaction.atomic
@@ -219,9 +248,86 @@ def restore(number: int) -> ResumeVersion:
     return create_draft(old.body, source=SRC.RESTORE, note=f"بازگردانی نسخه‌ی {old.number}")
 
 
+def delete_version(number: int) -> None:
+    """A published version is never deleted: publish another one first. Its number is never reused."""
+    ensure_idle()
+    v = ResumeVersion.objects.filter(number=number).first()
+    if v is None:
+        raise ResumeError("این نسخه وجود ندارد")
+    if v.status == V.PUBLISHED:
+        raise ResumeError("نسخه‌ی منتشرشده حذف نمی‌شود؛ اول نسخه‌ی دیگری را منتشر کن")
+    row, _ = ResumeSettings.objects.get_or_create(pk=1)
+    if v.number > row.last_number:
+        ResumeSettings.objects.filter(pk=1).update(last_number=v.number)
+    v.delete()
+
+
+def image_usage() -> dict[str, list[int]]:
+    """asset_id -> numbers of the versions (any status) whose text uses it."""
+    out: dict[str, list[int]] = {}
+    for number, body in ResumeVersion.objects.values_list("number", "body"):
+        for asset_id in set(ID_RE.findall(body)):
+            out.setdefault(asset_id, []).append(number)
+    return out
+
+
+def image_rows() -> list[dict]:
+    usage = image_usage()
+    return [
+        {"im": im, "used": sorted(usage.get(im.asset_id, []))} for im in ResumeImage.objects.all()
+    ]
+
+
+def _drop_image(im: ResumeImage) -> None:
+    # the chats' own copies (made by sync_run) go too, so that no old chat can bring the picture back
+    copies = Asset.objects.filter(run__workflow="resume", found_by="resume", asset_id=im.asset_id)
+    for a in copies:
+        (runner.workspace_root(a.run_id) / a.path).unlink(missing_ok=True)
+    copies.delete()
+    image_path(im).unlink(missing_ok=True)
+    im.delete()
+
+
+def delete_image(asset_id: str) -> None:
+    ensure_idle()
+    im = ResumeImage.objects.filter(asset_id=asset_id).first()
+    if im is None:
+        raise ResumeError("این تصویر وجود ندارد")
+    if used := image_usage().get(asset_id):
+        nums = "، ".join(str(n) for n in sorted(used))
+        raise ResumeError(f"این تصویر در نسخه‌ی {nums} استفاده شده؛ اول آن نسخه‌ها را حذف کن")
+    _drop_image(im)
+
+
+def delete_unused_images() -> int:
+    ensure_idle()
+    used = image_usage()
+    gone = [im for im in ResumeImage.objects.all() if im.asset_id not in used]
+    for im in gone:
+        _drop_image(im)
+    return len(gone)
+
+
+def delete_chat(run_id) -> None:
+    run = Run.objects.filter(pk=run_id, workflow="resume").first()
+    if run is None:
+        raise ResumeError("این گفتگو وجود ندارد")
+    runner.heal_busy(run)
+    if run.busy:
+        raise ResumeError("این گفتگو در حال کار است؛ بعد از پایانش حذفش کن")
+    root = runner.workspace_root(run.pk)
+    run.delete()  # events, messages, assets and agent threads go with it; resume versions do not
+    shutil.rmtree(root, ignore_errors=True)
+
+
 def ensure_seed() -> None:
-    """First time: the sample profile.md of MD2PDF becomes DRAFT v1 and its pictures become the library."""
+    """First time only: the sample profile.md of MD2PDF becomes DRAFT v1 and its pictures become the library.
+    ResumeSettings.seeded makes it once for good: deleting every version never brings the sample back."""
+    row, _ = ResumeSettings.objects.get_or_create(pk=1)
+    if row.seeded:
+        return
     if ResumeVersion.objects.exists():
+        ResumeSettings.objects.filter(pk=1).update(seeded=True)
         return
     try:
         with transaction.atomic():
@@ -237,6 +343,7 @@ def ensure_seed() -> None:
                 source=SRC.IMPORT,
                 note="نمونه‌ی اولیه‌ی MD2PDF؛ پیش از تایید، متن و آمار را بازبینی کن",
             )
+            ResumeSettings.objects.filter(pk=1).update(seeded=True)
     except IntegrityError:
         return  # another request seeded at the same moment
 
@@ -303,22 +410,23 @@ def import_used(run_id, text: str) -> None:
         )
 
 
-def prepare(run_id) -> ResumeVersion:
-    """Start of a chat turn: library pictures visible, working copy = the newest version."""
+def prepare(run_id) -> tuple[ResumeVersion | None, str]:
+    """Start of a chat turn: library pictures visible, working copy = the newest version (or the starter)."""
     ensure_seed()
     sync_run(run_id)
-    cur = latest()
+    base = latest()
+    written = normalize(base.body if base else starter())
     f = runner.workspace_root(run_id) / FILE
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(cur.body, encoding="utf-8")
-    return cur
+    f.write_text(written, encoding="utf-8")
+    return base, written
 
 
-def finish(run_id, base: ResumeVersion, summary: str) -> str:
+def finish(run_id, base: ResumeVersion | None, written: str, summary: str) -> str:
     """End of a turn that ended normally. Returns one Persian line for the reply ('' = nothing changed)."""
     f = runner.workspace_root(run_id) / FILE
-    text = normalize(f.read_text(encoding="utf-8")) if f.is_file() else base.body
-    if sha(text) == base.sha256:
+    text = normalize(f.read_text(encoding="utf-8")) if f.is_file() else written
+    if text == written:
         return ""
     import_used(run_id, text)
     try:
@@ -327,7 +435,7 @@ def finish(run_id, base: ResumeVersion, summary: str) -> str:
             source=SRC.AGENT,
             note=" ".join(summary.split())[:300],
             run_id=run_id,
-            base_number=base.number,
+            base_number=base.number if base else None,
         )
     except LintError as exc:
         return "پیش‌نویس ساخته نشد؛ رزومه هنوز این مشکل‌ها را دارد: " + "؛ ".join(exc.problems[:3])
@@ -336,26 +444,87 @@ def finish(run_id, base: ResumeVersion, summary: str) -> str:
     return f"پیش‌نویس نسخه‌ی {v.number} ساخته شد؛ در صفحه‌ی رزومه پیش‌نمایشش را ببین و تایید یا رد کن."
 
 
-# ------------------------------------------------------------------ PDF
-def prune_pdfs() -> None:
+# ------------------------------------------------------------------ PDF and page pictures
+PAGE_SCALE, THUMB_W, JPEG_Q = (
+    1.6,
+    420,
+    88,
+)  # 1.0 = 72 dpi; changing them means deleting media/resume/pages
+_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def prune_cache() -> None:
     cutoff = time.time() - PDF_KEEP_DAYS * 86400
     for p in kit.pdf_dir().glob("*.pdf"):
         if p.stat().st_mtime < cutoff:
             p.unlink(missing_ok=True)
+    for d in kit.pages_dir().glob("*"):
+        if d.is_dir() and d.stat().st_mtime < cutoff:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def cache_key(version: ResumeVersion, theme: str) -> str:
+    """One key for the PDF and its page pictures: (text, theme, look of the kit)."""
+    if theme not in kit.THEMES:
+        raise ResumeError("قالب ناشناخته است")
+    return hashlib.sha256(f"{version.sha256}:{theme}:{kit.digest()}".encode()).hexdigest()[:24]
+
+
+def _lock(key: str) -> threading.Lock:
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(key, threading.Lock())
+
+
+def _pdf(version: ResumeVersion, theme: str, key: str) -> Path:
+    """The caller holds the lock of `key`."""
+    out = kit.pdf_dir() / f"{key}.pdf"
+    if not out.is_file():
+        data = kit.render_pdf(version.body, theme, image_map())
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix(".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(out)
+        prune_cache()
+    return out
 
 
 def pdf_for(version: ResumeVersion, theme: str) -> Path:
-    """The PDF of one version in one theme; cached on disk by (text, theme, look of the kit)."""
-    if theme not in kit.THEMES:
-        raise ResumeError("قالب ناشناخته است")
-    key = hashlib.sha256(f"{version.sha256}:{theme}:{kit.digest()}".encode()).hexdigest()[:24]
-    out = kit.pdf_dir() / f"{key}.pdf"
-    if out.is_file():
-        return out
-    data = kit.render_pdf(version.body, theme, image_map())
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_suffix(".tmp")
-    tmp.write_bytes(data)
+    """The PDF of one version in one theme (a download); cached on disk."""
+    key = cache_key(version, theme)
+    with _lock(key):
+        return _pdf(version, theme, key)
+
+
+def _rasterize(pdf: Path, out: Path) -> None:
+    """pages/<n>.jpg for every page, thumb.jpg for page 1; pages.json is written LAST (= done)."""
+    tmp = out.with_name(out.name + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    doc = pdfium.PdfDocument(str(pdf))
+    try:
+        count = len(doc)
+        for i in range(count):
+            page = doc[i]
+            im = page.render(scale=PAGE_SCALE).to_pil().convert("RGB")
+            page.close()
+            im.save(tmp / f"{i + 1}.jpg", "JPEG", quality=JPEG_Q)
+            if i == 0:
+                small = im.copy()
+                small.thumbnail((THUMB_W, THUMB_W * 2))
+                small.save(tmp / "thumb.jpg", "JPEG", quality=82)
+    finally:
+        doc.close()
+    (tmp / "pages.json").write_text(json.dumps({"pages": count}), encoding="utf-8")
+    shutil.rmtree(out, ignore_errors=True)
     tmp.replace(out)
-    prune_pdfs()
-    return out
+
+
+def build(version: ResumeVersion, theme: str) -> tuple[str, int]:
+    """-> (key, page count). The PDF and its page pictures are built once per key, however many requests ask."""
+    key = cache_key(version, theme)
+    out = kit.pages_dir() / key
+    with _lock(key):
+        if not (out / "pages.json").is_file():
+            _rasterize(_pdf(version, theme, key), out)
+        return key, json.loads((out / "pages.json").read_text(encoding="utf-8"))["pages"]

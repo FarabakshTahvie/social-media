@@ -61,6 +61,9 @@ urlpatterns = [
     path("leads/<int:pk>/export/", views_leads.campaign_export, name="panel-lead-export"),
     path("resume/", views_resume.resume, name="panel-resume"),
     path("resume/main/", views_resume.resume_main, name="panel-resume-main"),
+    path("resume/preview/", views_resume.resume_preview, name="panel-resume-preview"),
+    path("resume/thumb/", views_resume.resume_thumb, name="panel-resume-thumb"),
+    path("resume/page/<slug:key>/<str:name>", views_resume.resume_page, name="panel-resume-page"),
     path("resume/pdf/", views_resume.resume_pdf, name="panel-resume-pdf"),
     path("resume/theme/", views_resume.resume_theme, name="panel-resume-theme"),
     path("resume/save/", views_resume.resume_save, name="panel-resume-save"),
@@ -70,8 +73,21 @@ urlpatterns = [
         name="panel-resume-version",
     ),
     path("resume/images/", views_resume.resume_image_upload, name="panel-resume-images"),
+    path(
+        "resume/images/prune/", views_resume.resume_images_prune, name="panel-resume-images-prune"
+    ),
     path("resume/image/<str:asset_id>/", views_resume.resume_image, name="panel-resume-image"),
+    path(
+        "resume/image/<str:asset_id>/delete/",
+        views_resume.resume_image_delete,
+        name="panel-resume-image-delete",
+    ),
     path("resume/chat/", views_resume.resume_chat_new, name="panel-resume-chat-new"),
+    path(
+        "resume/chat/<uuid:pk>/delete/",
+        views_resume.resume_chat_delete,
+        name="panel-resume-chat-delete",
+    ),
     path(
         "runs/<uuid:pk>/publish/<int:post_id>/approve/",
         views_social.publish_approve,

@@ -66,6 +66,10 @@ def work_dir() -> Path:
     return Path(settings.MEDIA_ROOT) / "resume" / "work"
 
 
+def pages_dir() -> Path:
+    return Path(settings.MEDIA_ROOT) / "resume" / "pages"
+
+
 @lru_cache(maxsize=1)
 def company() -> dict:
     return yaml.safe_load((KIT / "company.yaml").read_text(encoding="utf-8"))["company"]

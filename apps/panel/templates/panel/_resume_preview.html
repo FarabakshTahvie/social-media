@@ -1,0 +1,17 @@
+{% load panel_extras %}
+{% if error %}
+<div class="space-y-3">
+  <div class="alert alert-error text-sm">{% icon "triangle-alert" "size-4" %}<span>ساخت پیش‌نمایش ناموفق بود</span></div>
+  <pre class="ltr max-h-64 overflow-auto whitespace-pre-wrap text-xs">{{ error }}</pre>
+  <button type="button" class="btn btn-sm" hx-get="{% url 'panel-resume-preview' %}?v={{ v }}&amp;theme={{ theme }}" hx-target="#resume-preview" hx-swap="innerHTML">{% icon "rotate-ccw" %}دوباره تلاش کن</button>
+</div>
+{% else %}
+<div class="mx-auto flex max-w-[860px] flex-col gap-5">
+  {% for name in names %}
+  <figure>
+    <img src="{% url 'panel-resume-page' key name %}" alt="صفحه‌ی {{ forloop.counter }}" loading="lazy" class="aspect-[210/297] w-full rounded-[6px] border border-base-300 bg-white">
+    <figcaption class="num mt-1 text-center text-xs text-3">صفحه‌ی {{ forloop.counter }} از {{ names|length }}</figcaption>
+  </figure>
+  {% endfor %}
+</div>
+{% endif %}

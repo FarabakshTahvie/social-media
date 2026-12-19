@@ -1,11 +1,11 @@
-"""Company resume (rules 56-58 of CLAUDE.md): the page, versions, manual edit, picture library, PDF, chats."""
+"""Company resume (rules 56-58 of CLAUDE.md): the page, versions, manual edit, picture library, previews, PDF, chats."""
 
+import re
 from pathlib import Path
 
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
-from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
 
 from apps.llm.models import Profile
@@ -17,6 +17,9 @@ from apps.resume.models import ResumeImage, ResumeVersion
 from apps.workflows import uploads
 from apps.workflows.guards import failure_text
 from apps.workflows.models import Run
+
+KEY = re.compile(r"[0-9a-f]{24}")
+PAGE_NAME = re.compile(r"(?:\d{1,3}|thumb)\.jpg")
 
 
 def _num(value) -> int | None:
@@ -30,18 +33,17 @@ def _refuse(text: str, kind: str = "warning"):
 
 
 def _version(number) -> ResumeVersion | None:
-    if (n := _num(number)) is not None:
-        return ResumeVersion.objects.filter(number=n).first()
+    if (n := _num(number)) is not None and (v := ResumeVersion.objects.filter(number=n).first()):
+        return v
     return service.published() or service.latest()
 
 
 def _main_ctx(*, show=None, theme=None) -> dict:
     theme = theme if theme in kit.THEMES else service.default_theme()
-    shown = _version(show)
     return {
         "published": service.published(),
         "draft": service.draft(),
-        "shown": shown,
+        "shown": _version(show),
         "theme": theme,
         "default_theme": service.default_theme(),
         "themes": kit.THEMES,
@@ -53,7 +55,7 @@ def _main_ctx(*, show=None, theme=None) -> dict:
 def _editor_ctx(text=None, base=None) -> dict:
     cur = service.latest()
     return {
-        "editor_text": text if text is not None else (cur.body if cur else ""),
+        "editor_text": text if text is not None else (cur.body if cur else service.starter()),
         "base": base if base is not None else (cur.number if cur else ""),
     }
 
@@ -63,8 +65,21 @@ def _readiness() -> dict:
     return {"ready": bool(p) and setup.profile_ready(p)[0]}
 
 
-def _reply(request, text: str = "", kind: str = "success", *, show=None, theme=None):
-    resp = render(request, "panel/_resume_main.html", _main_ctx(show=show, theme=theme))
+def _chats_ctx() -> dict:
+    return {"chats": list(Run.objects.filter(workflow="resume")[:20]), **_readiness()}
+
+
+def _images_ctx() -> dict:
+    return {"rows": service.image_rows()}
+
+
+def _reply(request, text: str = "", kind: str = "success", *, show=None, theme=None, images=False):
+    """The main block. images=True also refreshes the picture library (what is 'used' just changed)."""
+    ctx = _main_ctx(show=show, theme=theme)
+    if images:
+        ctx.update(_images_ctx())
+    template = "panel/_resume_oob.html" if images else "panel/_resume_main.html"
+    resp = render(request, template, ctx)
     return toast(resp, text, kind) if text else resp
 
 
@@ -72,13 +87,7 @@ def _reply(request, text: str = "", kind: str = "success", *, show=None, theme=N
 def resume(request):
     service.ensure_seed()
     ctx = _main_ctx(show=request.GET.get("v"), theme=request.GET.get("theme"))
-    ctx.update(
-        page="resume",
-        chats=list(Run.objects.filter(workflow="resume")[:20]),
-        images=list(ResumeImage.objects.all()),
-        **_editor_ctx(),
-        **_readiness(),
-    )
+    ctx.update(page="resume", **_chats_ctx(), **_images_ctx(), **_editor_ctx())
     return render(request, "panel/resume.html", ctx)
 
 
@@ -88,17 +97,65 @@ def resume_main(request):
     return _reply(request, show=request.GET.get("v"), theme=request.GET.get("theme"))
 
 
-@staff
-@xframe_options_sameorigin  # the preview is this site's own PDF inside an <iframe>
-def resume_pdf(request):
-    service.ensure_seed()
+def _target(request) -> tuple[ResumeVersion, str]:
     version = _version(request.GET.get("v"))
     theme = request.GET.get("theme") or service.default_theme()
     if version is None or theme not in kit.THEMES:
         raise Http404
+    return version, theme
+
+
+@staff
+def resume_preview(request):
+    """The resume as page pictures (the real PDF layout). The block shows the reason when the build fails."""
+    version, theme = _target(request)
+    try:
+        key, pages = service.build(version, theme)
+    except Exception as exc:  # noqa: BLE001  (the block must show the reason, not stay empty)
+        ctx = {"error": failure_text(exc, "resume preview"), "v": version.number, "theme": theme}
+        return render(request, "panel/_resume_preview.html", ctx)
+    names = [f"{n}.jpg" for n in range(1, pages + 1)]
+    return render(request, "panel/_resume_preview.html", {"key": key, "names": names})
+
+
+@staff
+def resume_thumb(request):
+    """Cover of the resume in one theme (card of the theme picker)."""
+    version, theme = _target(request)
+    try:
+        key, _ = service.build(version, theme)
+    except Exception as exc:  # noqa: BLE001
+        failure_text(exc, "resume thumb")
+        return HttpResponse(status=502)
+    resp = FileResponse(open(kit.pages_dir() / key / "thumb.jpg", "rb"), content_type="image/jpeg")
+    resp["Cache-Control"] = "private, max-age=600"
+    resp["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+@staff
+def resume_page(request, key, name):
+    if not (KEY.fullmatch(key) and PAGE_NAME.fullmatch(name)):
+        raise Http404
+    path = kit.pages_dir() / key / name
+    if not path.is_file():
+        raise Http404
+    resp = FileResponse(open(path, "rb"), content_type="image/jpeg")
+    resp["Cache-Control"] = (
+        "private, max-age=31536000, immutable"  # the key is the hash of what it shows
+    )
+    resp["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+@staff
+def resume_pdf(request):
+    """Only a download. The preview is page pictures: a PDF in an <iframe> is grabbed by download managers."""
+    service.ensure_seed()
+    version, theme = _target(request)
     try:
         path = service.pdf_for(version, theme)
-    except Exception as exc:  # noqa: BLE001  (an iframe must show the reason, not a blank page)
+    except Exception as exc:  # noqa: BLE001
         return HttpResponse(
             f"ساخت PDF ناموفق بود:\n{failure_text(exc, 'resume pdf')}",
             status=502,
@@ -107,7 +164,7 @@ def resume_pdf(request):
     resp = FileResponse(
         open(path, "rb"),
         content_type="application/pdf",
-        as_attachment=request.GET.get("download") == "1",
+        as_attachment=True,
         filename=f"farabakhsh-resume-v{version.number}-{theme}.pdf",
     )
     resp["X-Content-Type-Options"] = "nosniff"
@@ -141,11 +198,11 @@ def resume_version_action(request, number, action):
             return _reply(request, "پیش‌نویس رد شد", "info")
         if action == "restore":
             v = service.restore(number)
-            return _reply(
-                request,
-                f"نسخه‌ی {number} به‌عنوان پیش‌نویس تازه (نسخه‌ی {v.number}) برگشت",
-                show=v.number,
-            )
+            msg = f"نسخه‌ی {number} به‌عنوان پیش‌نویس تازه (نسخه‌ی {v.number}) برگشت"
+            return _reply(request, msg, show=v.number, images=True)
+        if action == "delete":
+            service.delete_version(number)
+            return _reply(request, f"نسخه‌ی {number} حذف شد", "info", images=True)
     except service.ResumeError as exc:
         return _refuse(str(exc))
     raise Http404
@@ -165,7 +222,7 @@ def resume_save(request):
         return render(
             request, "panel/_resume_editor.html", {**_editor_ctx(text, base), "error": str(exc)}
         )
-    ctx = {**_editor_ctx(), **_main_ctx(show=v.number), "oob": True}
+    ctx = {**_editor_ctx(), **_main_ctx(show=v.number), **_images_ctx(), "oob": True}
     resp = render(request, "panel/_resume_editor.html", ctx)
     return toast(resp, f"پیش‌نویس نسخه‌ی {v.number} ساخته شد", "success")
 
@@ -184,10 +241,33 @@ def resume_image_upload(request):
             errors.append(f"{f.name}: {exc}")
         else:
             added += 1
-    resp = render(request, "panel/_resume_images.html", {"images": list(ResumeImage.objects.all())})
+    resp = render(request, "panel/_resume_images.html", _images_ctx())
     text = f"{added} تصویر اضافه شد" + (("؛ ردشد: " + "؛ ".join(errors[:2])) if errors else "")
     kind = "error" if not added else ("warning" if errors else "success")
     return toast(resp, text, kind)
+
+
+@staff
+@require_POST
+def resume_image_delete(request, asset_id):
+    try:
+        service.delete_image(asset_id)
+    except service.ResumeError as exc:
+        return _refuse(str(exc))
+    return toast(
+        render(request, "panel/_resume_images.html", _images_ctx()), "تصویر حذف شد", "info"
+    )
+
+
+@staff
+@require_POST
+def resume_images_prune(request):
+    try:
+        n = service.delete_unused_images()
+    except service.ResumeError as exc:
+        return _refuse(str(exc))
+    text = f"{n} تصویر بی‌استفاده حذف شد" if n else "تصویر بی‌استفاده‌ای نبود"
+    return toast(render(request, "panel/_resume_images.html", _images_ctx()), text, "info")
 
 
 @staff
@@ -212,3 +292,13 @@ def resume_chat_new(request):
     resp = HttpResponse(status=204)
     resp["HX-Redirect"] = reverse("panel-run", args=[run.pk])
     return resp
+
+
+@staff
+@require_POST
+def resume_chat_delete(request, pk):
+    try:
+        service.delete_chat(pk)
+    except service.ResumeError as exc:
+        return _refuse(str(exc))
+    return toast(render(request, "panel/_resume_chats.html", _chats_ctx()), "گفتگو حذف شد", "info")

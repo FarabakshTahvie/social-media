@@ -14,21 +14,7 @@
     </details>
   </div>
   <div class="space-y-4 lg:col-span-2">
-    <div class="surface p-4">
-      <div class="mb-3 flex items-center justify-between gap-2">
-        <h2 class="text-base font-semibold">گفتگوهای رزومه</h2>
-        <button type="button" class="btn btn-sm btn-primary" hx-post="{% url 'panel-resume-chat-new' %}" hx-swap="none" hx-disabled-elt="this"{% if not ready %} disabled{% endif %}>{% icon "plus" %}گفتگوی تازه</button>
-      </div>
-      {% if not ready %}<p class="mb-3 text-xs text-warning">پروفایل «رزومه‌ساز» آماده نیست: <span class="ltr mono">seed_models</span> را اجرا کن و در صفحه‌ی کلیدها برای مدلش کلید بگذار.</p>{% endif %}
-      {% for r in chats %}
-      <a href="{% url 'panel-run' r.pk %}" class="flex items-center justify-between gap-2 rounded-[6px] px-2 py-1.5 text-sm hover:bg-[var(--raised)]">
-        <span class="truncate">{{ r.title }}</span>
-        {% if r.busy %}<span class="chip" data-s="running">در حال کار</span>{% endif %}
-      </a>
-      {% empty %}
-      <p class="text-xs text-3">هنوز گفتگویی نداری. یک گفتگو شروع کن، سند یا صوت یا تصویر پیوست کن و بنویس چه چیزی عوض شود.</p>
-      {% endfor %}
-    </div>
+    {% include "panel/_resume_chats.html" %}
     {% include "panel/_resume_images.html" %}
   </div>
 </div>

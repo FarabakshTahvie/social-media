@@ -76,3 +76,9 @@ class ResumeImage(models.Model):
 
 class ResumeSettings(models.Model):  # singleton: pk=1
     default_theme = models.CharField(max_length=30, default="architectural-navy")
+    seeded = models.BooleanField(
+        default=False
+    )  # the sample was offered once; deleting everything never brings it back
+    last_number = models.PositiveIntegerField(
+        default=0
+    )  # highest version number ever used: numbers are never reused

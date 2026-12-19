@@ -2,7 +2,7 @@
 <div id="resume-main" class="space-y-4"{% if oob %} hx-swap-oob="true"{% endif %}>
   {% if busy %}
   <div class="surface flex items-center gap-2 border-s-4 border-s-[var(--color-warning)] px-4 py-2.5 text-xs text-2">
-    {% icon "loader" "size-4" %}یک گفتگوی رزومه در حال کار است؛ تایید، رد، بازگردانی و ذخیره‌ی دستی تا پایانش بسته‌اند.
+    {% icon "loader" "size-4" %}یک گفتگوی رزومه در حال کار است؛ تایید، رد، بازگردانی، حذف و ذخیره‌ی دستی تا پایانش بسته‌اند.
   </div>
   {% endif %}
 
@@ -29,21 +29,36 @@
   {% endif %}
 
   {% if shown %}
-  <div class="flex flex-wrap items-center gap-2">
-    {% for tid, t in themes.items %}
-    <button type="button" class="btn btn-sm {% if tid == theme %}btn-primary{% else %}btn-outline{% endif %}" hx-get="{% url 'panel-resume-main' %}?v={{ shown.number }}&amp;theme={{ tid }}" hx-target="#resume-main" hx-swap="outerHTML">{{ t.name }}{% if tid == default_theme %} <span class="text-xs">(پیش‌فرض)</span>{% endif %}</button>
-    {% endfor %}
-    <span class="flex-1"></span>
-    {% if theme != default_theme %}
-    <button type="button" class="btn btn-sm" hx-post="{% url 'panel-resume-theme' %}" hx-vals='{"theme": "{{ theme }}", "v": "{{ shown.number }}"}' hx-target="#resume-main" hx-swap="outerHTML">پیش‌فرض کن</button>
-    {% endif %}
-    <a class="btn btn-sm" href="{% url 'panel-resume-pdf' %}?v={{ shown.number }}&amp;theme={{ theme }}&amp;download=1">{% icon "download" %}دانلود PDF</a>
+  <div class="surface space-y-3 p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-base font-semibold">قالب</h2>
+      <div class="flex flex-wrap items-center gap-2">
+        {% if theme != default_theme %}
+        <button type="button" class="btn btn-sm" hx-post="{% url 'panel-resume-theme' %}" hx-vals='{"theme": "{{ theme }}", "v": "{{ shown.number }}"}' hx-target="#resume-main" hx-swap="outerHTML">پیش‌فرض کن</button>
+        {% endif %}
+        <a class="btn btn-sm" href="{% url 'panel-resume-pdf' %}?v={{ shown.number }}&amp;theme={{ theme }}">{% icon "download" %}دانلود PDF</a>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      {% for tid, t in themes.items %}
+      <button type="button" class="surface block min-w-0 p-2 text-start transition-colors hover:bg-[var(--raised)]{% if tid == theme %} ring-2 ring-[var(--color-accent)]{% endif %}" hx-get="{% url 'panel-resume-main' %}?v={{ shown.number }}&amp;theme={{ tid }}" hx-target="#resume-main" hx-swap="outerHTML">
+        <img src="{% url 'panel-resume-thumb' %}?v={{ shown.number }}&amp;theme={{ tid }}" alt="{{ t.name }}" loading="lazy" class="aspect-[210/297] w-full rounded-[6px] border border-base-300 bg-[var(--raised)] object-cover">
+        <div class="mt-2 flex items-center justify-between gap-1 text-xs">
+          <span class="truncate">{{ t.name }}</span>
+          {% if tid == default_theme %}<span class="chip" data-s="done">پیش‌فرض</span>{% endif %}
+        </div>
+      </button>
+      {% endfor %}
+    </div>
+    <p class="text-xs text-3">جلد هر کارت از همین رزومه ساخته می‌شود؛ بار اول چند ثانیه طول می‌کشد و بعدش از کش می‌آید.</p>
   </div>
+
   <div class="text-xs text-2">در حال نمایش: نسخه‌ی <span class="num">{{ shown.number }}</span> · {{ shown.get_status_display }}</div>
-  <div class="surface overflow-hidden p-0">
-    <iframe src="{% url 'panel-resume-pdf' %}?v={{ shown.number }}&amp;theme={{ theme }}" class="h-[80vh] w-full border-0" title="پیش‌نمایش رزومه"></iframe>
+  <div id="resume-preview" class="surface p-4" hx-get="{% url 'panel-resume-preview' %}?v={{ shown.number }}&amp;theme={{ theme }}" hx-trigger="load" hx-swap="innerHTML">
+    <div class="flex items-center justify-center gap-2 py-16 text-sm text-2"><span class="loading loading-spinner loading-sm"></span>در حال ساخت پیش‌نمایش؛ بار اول برای هر نسخه و قالب چند ثانیه طول می‌کشد</div>
   </div>
-  <p class="text-xs text-3">ساخت PDF بار اول برای هر نسخه و قالب چند ثانیه طول می‌کشد؛ بعدش از کش می‌آید.</p>
+  {% else %}
+  <div class="surface px-4 py-6 text-center text-sm text-2">هیچ نسخه‌ای نیست. از «ویرایش دستی» یا یک گفتگوی رزومه شروع کن.</div>
   {% endif %}
 
   <div class="surface overflow-x-auto p-4">
@@ -63,10 +78,14 @@
             {% if v.status != "draft" %}
             <button type="button" class="btn btn-xs" hx-post="{% url 'panel-resume-version' v.number 'restore' %}" hx-target="#resume-main" hx-swap="outerHTML" hx-confirm="این نسخه به‌عنوان پیش‌نویس تازه برگردد؟"{% if busy %} disabled{% endif %}>بازگردانی</button>
             {% endif %}
+            {% if v.status != "published" %}
+            <button type="button" class="btn btn-xs btn-ghost text-error" hx-post="{% url 'panel-resume-version' v.number 'delete' %}" hx-target="#resume-main" hx-swap="outerHTML" hx-confirm="نسخه‌ی {{ v.number }} برای همیشه حذف شود؟"{% if busy %} disabled{% endif %}>حذف</button>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
+    <p class="mt-2 text-xs text-3">نسخه‌ی منتشرشده حذف نمی‌شود؛ برای حذفش اول نسخه‌ی دیگری را منتشر کن.</p>
   </div>
 </div>

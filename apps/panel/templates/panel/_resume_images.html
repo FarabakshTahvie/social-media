@@ -1,20 +1,30 @@
 {% load panel_extras %}
-<div id="resume-images" class="surface p-4">
-  <div class="mb-3 flex items-center justify-between">
+<div id="resume-images" class="surface p-4"{% if images_oob or oob %} hx-swap-oob="true"{% endif %}>
+  <div class="mb-3 flex items-center justify-between gap-2">
     <h2 class="text-base font-semibold">تصویرهای رزومه</h2>
-    <span class="num text-xs text-3">{{ images|length }}</span>
+    <div class="flex items-center gap-2">
+      <span class="num text-xs text-3">{{ rows|length }}</span>
+      <button type="button" class="btn btn-ghost btn-xs text-error" hx-post="{% url 'panel-resume-images-prune' %}" hx-target="#resume-images" hx-swap="outerHTML" hx-confirm="همه‌ی تصویرهایی که در هیچ نسخه‌ای استفاده نشده‌اند برای همیشه حذف شوند؟">{% icon "trash-2" "size-3" %}حذف بی‌استفاده‌ها</button>
+    </div>
   </div>
   <form class="mb-3 flex items-center gap-2" hx-post="{% url 'panel-resume-images' %}" hx-target="#resume-images" hx-swap="outerHTML" hx-encoding="multipart/form-data" hx-disabled-elt="find button">
     <input type="file" name="file" accept=".png,.jpg,.jpeg,.webp,.gif" multiple required class="file-input file-input-bordered file-input-sm min-w-0 flex-1">
     <button class="btn btn-sm btn-primary">{% icon "upload" %}افزودن</button>
   </form>
-  <p class="mb-3 text-xs text-3">شناسه‌ی زیر هر تصویر را در Markdown بنویس؛ ایجنت هم همین‌ها را می‌بیند. تصویرها حذف نمی‌شوند چون نسخه‌های قدیمی به آن‌ها ارجاع دارند.</p>
+  <p class="mb-3 text-xs text-3">شناسه‌ی زیر هر تصویر را در Markdown بنویس؛ ایجنت هم همین‌ها را می‌بیند. تصویری که در هیچ نسخه‌ای نیست حذف‌شدنی است؛ تصویر استفاده‌شده تا وقتی نسخه‌هایش هستند حذف نمی‌شود.</p>
   <div class="grid grid-cols-3 gap-2">
-    {% for im in images %}
+    {% for r in rows %}
     <div class="min-w-0">
-      <img src="{% url 'panel-resume-image' im.asset_id %}" alt="{{ im.caption }}" loading="lazy" class="aspect-[4/3] w-full rounded-[6px] border border-base-300 object-cover">
-      <div class="ltr mono truncate text-[11px] text-3" title="{{ im.caption }}">{{ im.asset_id }}</div>
+      <img src="{% url 'panel-resume-image' r.im.asset_id %}" alt="{{ r.im.caption }}" loading="lazy" class="aspect-[4/3] w-full rounded-[6px] border border-base-300 object-cover">
+      <div class="ltr mono truncate text-[11px] text-3" title="{{ r.im.caption }}">{{ r.im.asset_id }}</div>
+      {% if r.used %}
+      <div class="text-[11px] text-3">در نسخه‌ی <span class="num">{{ r.used|join:"، " }}</span></div>
+      {% else %}
+      <button type="button" class="btn btn-ghost btn-xs text-error" hx-post="{% url 'panel-resume-image-delete' r.im.asset_id %}" hx-target="#resume-images" hx-swap="outerHTML" hx-confirm="این تصویر برای همیشه حذف شود؟">{% icon "trash-2" "size-3" %}حذف</button>
+      {% endif %}
     </div>
+    {% empty %}
+    <p class="col-span-3 text-xs text-3">تصویری نیست.</p>
     {% endfor %}
   </div>
 </div>
