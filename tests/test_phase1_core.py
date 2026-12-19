@@ -56,7 +56,7 @@ def test_seeded_profiles_match_the_plan():
     assert steps == ["gemini-3-5-flash-lite", "gemini-3-1-flash-lite", "deepseek-flash"]
     assert list(
         Profile.objects.get(slug="transcript").steps.values_list("model__slug", flat=True)
-    ) == ["gemini-3-5-flash-lite"]
+    ) == ["whisper-1", "gemini-3-5-flash-lite"]
     ds = LLMModel.objects.get(slug="deepseek-flash")
     assert ds.model_id == "gapgpt/deepseek-v4.1-flash-1017"
     assert ds.supports_vision is True

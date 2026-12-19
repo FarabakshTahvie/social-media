@@ -139,7 +139,7 @@ MODELS = [
 # rejects the parameter. Suggested once verified: cleaner/transcript low, builder medium, orchestrator high.
 PROFILES = {
     "chat": ("Playground chat", "smart", ["gemini-3-5-flash-lite", "deepseek-flash"]),
-    "transcript": ("Transcript", "smart", ["gemini-3-5-flash-lite"]),
+    "transcript": ("Transcript", "smart", ["whisper-1", "gemini-3-5-flash-lite"]),
     "web_cleaner": (
         "Web content filter",
         "smart",

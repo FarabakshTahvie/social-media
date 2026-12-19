@@ -46,6 +46,7 @@
 | ۳۶ | انتشار چندشبکه‌ای و اینستاگرام | ⚠ تمام ولی مورد باز دارد | `SocialAccount.Platform.INSTAGRAM` + `SocialPost.reported_at` (`0003_instagram_and_report`)، `apps/social/instagram.py` (`v27.0`، هدر Bearer، کانتینر/کروسل)، مسیر عمومی امضاشده‌ی `/public/slide/<token>.jpg` (`media.py`، `views.py`)، `publish.py` (`propose_many`، `take_report`، `CAPTION_MAX[bale]=1024`)، `tools_social.py` (`list_social_accounts`، `publish_social`) در Orchestrator و Solo، `threads.note`، کارت‌های چندشبکه و فرم اینستاگرام در پنل، `tests/test_social_multi.py` (۱۰ تست جدید) |
 | ۳۷ | رزومه‌ی شرکت | ⚠ تمام ولی مورد باز دارد | apps/resume (مدل‌ها، service، kit، agent، md2pdf)، صفحه‌ی /panel/resume/ با ۵ قالب و قالب پیش‌فرض، نسخه‌های فقط‌افزودنی و تایید، رزومه‌ساز پایدار، کتابخانه‌ی تصویر، ویرایش دستی، tests/test_resume.py |
 | ۳۸ | بریف اصلاحی رزومه | ⚠ تمام ولی مورد باز دارد | حذف نسخه، تصویر بی‌استفاده و گفتگو، ‏seeded و last_number، starter و latest بدون crash، پیش‌نمایش با عکس صفحه‌ها (pypdfium2)، کارت‌های قالب، PDF فقط دانلود |
+| ۳۹ | اتصال به فرابخش (site sync) | ◐ در حال انجام | P0، P1، AI-1 (webm + Whisper اول پروفایل + هشدار doctor/setup) و FB-6 (رونویسی صوت روی `feature/content-sync`) انجام و تست شدند؛ باقی از FB-1 ادامه دارد. نکته: Gemini رسمی webm را پشتیبانی نمی‌کند و رونویسی webm به Whisper وابسته است. |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 

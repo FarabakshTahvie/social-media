@@ -124,6 +124,25 @@ def setup_status() -> list[Check]:
                     "/panel/keys/",
                 )
             )
+    tp = Profile.objects.filter(slug="transcript", is_active=True).first()
+    if tp is not None:
+        has_whisper = any(
+            len(router.usable_keys(step, tp)) > 0
+            for step in tp.steps.select_related("model__provider").filter(
+                model__is_active=True, model__api="transcriptions"
+            )
+        )
+        if not has_whisper:
+            checks.append(
+                Check(
+                    "transcript-whisper",
+                    "پروفایل رونویسی (Whisper برای webm)",
+                    False,
+                    "Gemini رسمی webm را پشتیبانی نمی‌کند؛ برای رونویسی صدای مرورگر Chrome یک کلید Whisper فعال لازم است",
+                    "/panel/keys/",
+                    False,
+                )
+            )
     return checks
 
 

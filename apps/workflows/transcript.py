@@ -18,6 +18,7 @@ FORMATS = {
     ".aac": "aac",
     ".ogg": "ogg",
     ".flac": "flac",
+    ".webm": "webm",
 }
 
 
