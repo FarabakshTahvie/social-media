@@ -33,7 +33,7 @@ config/            تنظیمات، urls
 apps/core/         رمزنگاری، دستور doctor
 apps/llm/          Provider, ApiKey, LLMModel, Profile, router, adapters, structured output
 apps/services/     ServiceKey (Tavily/Firecrawl) و کلاینت‌ها و keytest
-apps/social/       SocialAccount (توکن رمزنگاری‌شده)، SocialPost، telegram.py (کلاینت REST و پیام Rich)، publish.py (propose/claim/send)
+apps/social/       SocialAccount (توکن رمزنگاری‌شده)، SocialPost، telegram.py/bale.py/rubika.py/eitaa.py/instagram.py (کلاینت هر شبکه)، media.py + views.py (مسیر عمومی اسلاید)، publish.py (propose/claim/send/take_report)
 apps/leads/        کمپین، Lead/Project/Evidence، fetcher، resolve، pipeline، tasks (Celery)
 apps/workflows/    Run/Event، workspace فایل، assetها، uploads.py، image_finder، حلقه‌ی ایجنت، ابزارها، رندر، skill_runtime.py، گراف‌ها، runner
                    orchestrate.py (Orchestrator تیم)، builders.py (سازنده به‌ازای هر اسلاید)، image_agent.py (ایجنت تصویر)، writer.py (مقاله‌نویس)، articles.py (lint و متادیتای مقاله)، views.py (اندپوینت رونویسی)، threads.py (رشته‌ی پایدار)، guards.py (لغو و scrub)، vision_multi.py (بینایی چندتصویری: برچسب روی پیکسل، schema بسته، متن خروجی)
@@ -83,8 +83,8 @@ tests/
 - **۳۹. مقاله‌نویس:** `apps/workflows/writer.py`. ایجنت پایدار با رشته‌های `writer`، `writer-search`، `writer-image` و پروفایل `writer`. فقط با `ask_writer` از Orchestrator بیدار می‌شود (بدون گیت تایید سناریو). همه‌ی اتچمنت‌های پروژه را با کد می‌شناسد. خروجی فقط Markdown زیر `article/`. نوشتن فقط با `fs_write`/`fs_edit` و `with_article_lint`. رسانه‌ی مقاله فقط محلی است (`assets/` ثبت‌شده یا `renders/`)، هرگز URL. گزارشش همیشه با کد مقاله (`articles.report_block`) به Orchestrator می‌رسد. Orchestrator برای مقاله دستور یا پیشنهاد نمی‌دهد و فقط اصلاح کاربر را عیناً منتقل می‌کند.
 - **۴۰. ویدیو:** فقط از `store_upload` (stream، سقف ۳۰۰MB). به‌صورت `Asset` با `vid_<sha8>` ثبت می‌شود. هیچ مدل یا ابزار دیدنی آن را نمی‌بیند (`resolve_image` رد می‌کند) و فقط در مقاله `<video controls>` می‌شود. هرگز به سازنده‌ی اسلاید داده نمی‌شود.
 - **۴۱. رونویسی HTTP:** `POST /api/transcribe/` فقط با `Authorization: Bearer <TRANSCRIBE_API_TOKEN>` (مقایسه با `hmac.compare_digest`). توکن خالی = اندپوینت وجود ندارد. از همان `transcribe_audio` می‌گذرد. فایل موقت همیشه پاک می‌شود. خطای provider با `safe_error` برمی‌گردد.
-- **۴۲. شبکه اجتماعی:** توکن هر شبکه فقط در `SocialAccount.token` (رمزنگاری‌شده؛ در UI فقط `masked`؛ روی آن فیلتر SQL نزن) و در `guards._secrets` هست. هر درخواست به تلگرام فقط از `telegram.call`؛ URL آن توکن دارد: لاگر `httpx` روی WARNING بماند و پیام خطا فقط از `scrub` و نام کلاس استثنا ساخته شود.
-- **۴۳. انتشار = تایید کاربر:** Orchestrator فقط `publish_telegram` را دارد که **فقط** `SocialPost(pending)` می‌سازد و نوبت را تمام می‌کند (`pauses`). ارسال واقعی تنها در view تایید (`panel-publish-approve`) با `publish.claim` + `publish.send` انجام می‌شود و فقط اگر `sha256` اسلایدها با پیش‌نمایش یکی باشد. هیچ مسیر دیگری `sendRichMessage` را صدا نمی‌زند. تصمیم کاربر (تایید یا رد) یک `RunMessage` برای Orchestrator می‌شود.
+42. **شبکه اجتماعی:** توکن هر شبکه فقط در `SocialAccount.token` (رمزنگاری‌شده؛ در UI فقط `masked`؛ روی آن فیلتر SQL نزن) و در `guards._secrets` هست. هر درخواست به تلگرام فقط از `telegram.call`؛ URL آن توکن دارد: لاگر `httpx` روی WARNING بماند و پیام خطا فقط از `scrub` و نام کلاس استثنا ساخته شود. توکن اینستاگرام فقط در هدر `Authorization` می‌رود، هرگز در URL.
+43. **انتشار = تایید کاربر:** ایجنت (Orchestrator یا تک‌نفره) فقط `publish_social` را دارد که برای هر شبکه‌ی انتخاب‌شده‌ی خودش یک `SocialPost(pending)` با کپشن همان شبکه می‌سازد و نوبت را تمام می‌کند (`pauses`)؛ `list_social_accounts` شبکه‌های آماده و قوانین‌شان را می‌گوید. ارسال واقعی تنها در view تایید (`panel-publish-approve`) با `publish.claim` + `publish.send` است، برای یک پست در هر کلیک (پس چند شبکه خطی می‌روند) و فقط اگر `sha256` اسلایدها با پیش‌نمایش یکی باشد. هیچ مسیر دیگری `send` را صدا نمی‌زند.
 - **۴۴. پیام Rich:** اسلایدها فقط از `renders/main/<scene>.png` (با `Workspace.resolve`) خوانده و آپلود می‌شوند؛ کپشن بدون HTML، `![` و `tg://`؛ `$` و `#` ابتدای خط در `_escape` می‌گریزند.
 - **۴۵. اجرای بی‌ناظر فقط با Celery:** `workflow="leads"` فقط از `apps/leads/tasks.py` (worker تکی `-P threads -c 2 -B`) اجرا می‌شود، هرگز با `runner.start` یا thread در پروسه‌ی وب. اسلایدها و چت همچنان thread‌اند. شروع فقط با `runner.claim_for_worker` و worker هر ۱۵ ثانیه `Run.heartbeat_at` می‌نویسد؛ orphan بودن leads فقط از heartbeat است. به `time_limit`/`revoke(terminate)` تکیه نکن؛ سقف زمان در pipeline است.
 - **۴۶. دانلود صفحه فقط از `apps/leads/fetcher.fetch`:** httpx فقط آنجا import می‌شود؛ SSRF guard، robots، throttle، دروازه‌ی دامنه و fallback به Firecrawl (فقط از `clients.firecrawl_scrape`) همان‌جاست. وضعیت سایت هدف از `metadata.statusCode` خوانده می‌شود و کد HTTP خود Firecrawl با آن اشتباه گرفته نمی‌شود.
@@ -95,6 +95,8 @@ tests/
 - **۵۱. خطای صفحه نتیجه است:** هر شکست صفحه به `SourcePage.status` و retry طبق جدول تبدیل می‌شود و اجرا را نمی‌اندازد. خطای ذخیره‌شده از `safe_error` می‌گذرد (قاعده‌ی ۱۹).
 - **۵۲. داده‌ی شخصی:** فقط تماس کاری عمومی؛ صفحه‌ی ورود (login) خوانده نمی‌شود؛ `robots.txt` رعایت می‌شود؛ هیچ کدی برای دورزدن بلاک یا captcha نوشته نمی‌شود (تنها escalation همان `proxy=auto` فایرکراول است).
 - **۵۳. ضد اضافه‌کاری (دائمی برای همه‌ی فازها):** فقط چیزی بساز که سند فاز گفته. فایل، مدل، فیلد، endpoint، صفحه، تنظیم، ابزار، کتابخانه، migration و تست خارج از سند ممنوع است؛ abstraction و flag برای آینده ممنوع؛ refactor و فرمت‌دهی کد بی‌ربط ممنوع؛ ایده‌ی جدید فقط در `STATUS.md` ثبت می‌شود؛ ابهام یعنی بپرس.
+- **۵۴. مسیر عمومی اسلاید:** تنها مسیر بدون ورود پروژه `/public/slide/<token>.jpg` است: توکن امضاشده (`django.core.signing`، salt `social-slide`، ۱ ساعت) وابسته به sha256 رندر؛ فقط `renders/main/<scene>.png` را به‌صورت JPEG می‌دهد. مسیر عمومی دیگری اضافه نکن. `PUBLIC_BASE_URL` خالی یعنی اینستاگرام پیش‌نمایش نمی‌گیرد.
+- **۵۵. چندشبکه:** `propose` فقط پست‌های pending **همان شبکه** را superseded می‌کند. هر کارت جدا تایید می‌شود و هر کلیک فقط یک پست می‌فرستد. ایجنت فقط وقتی خبر می‌شود که هیچ پستی منتظر نیست (`publish.take_report`)، یا بی‌صدا پیش از پیام بعدی کاربر (`threads.note`). کانتینر نیمه‌کاره‌ی اینستاگرام در `SocialPost.remote_id` می‌ماند تا تلاش دوباره پست دوم نسازد.
 
 ## روش کار
 1. `docs/README.md` را بخوان، بعد فایل فاز جاری را.
@@ -133,3 +135,6 @@ tests/
 - `select_for_update(skip_locked=True)` روی SQLite نادیده گرفته می‌شود. تست tick روی SQLite فقط منطق را می‌سنجد، نه قفل را؛ قفل واقعی روی Postgres است.
 - تلفن مرکزی یک فهرست یا شرکت، شناسه‌ی هویتی نیست. قاعده‌ی «ادعای دو lead در یک صفحه» و «هم‌نوع» برای همین است. این‌ها را شل نکن.
 - Persian: همیشه `names.name_key` را برای مقایسه به کار ببر و هرگز نام خام را مقایسه نکن (`ي/ی`، `ك/ک`، نیم‌فاصله).
+- اینستاگرام عکس را از `PUBLIC_BASE_URL` دانلود می‌کند، پس میزبان باید در `DJANGO_ALLOWED_HOSTS` و از بیرون قابل دسترس باشد (از بیرون `curl -I <PUBLIC_BASE_URL>/health/` را بزن).
+- توکن Instagram Login هر ۶۰ روز منقضی می‌شود و تمدید خودکار نداریم؛ خطای `auth` یعنی توکن تازه در پنل بگذار.
+- سقف انتشار API اینستاگرام در ۲۴ ساعت با «تست اتصال» (`quota_total`) دیده می‌شود.

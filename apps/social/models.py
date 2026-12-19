@@ -8,6 +8,10 @@ class SocialAccount(models.Model):
 
     class Platform(models.TextChoices):
         TELEGRAM = "telegram", "تلگرام"
+        BALE = "bale", "بله"
+        RUBIKA = "rubika", "روبیکا"
+        EITAA = "eitaa", "ایتا"
+        INSTAGRAM = "instagram", "اینستاگرام"
 
     platform = models.CharField(max_length=20, choices=Platform.choices, unique=True)
     token = EncryptedTextField(blank=True)
@@ -49,6 +53,7 @@ class SocialPost(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     sent_at = models.DateTimeField(null=True, blank=True)
+    reported_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-id"]

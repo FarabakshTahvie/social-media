@@ -1,0 +1,60 @@
+{% load panel_extras %}
+<div id="social-instagram" class="surface p-4">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2">
+      {% icon "camera" "size-5" %}
+      <h2 class="text-base font-semibold">اینستاگرام</h2>
+      {% if account and account.token and account.channel_id %}<span class="chip" data-s="ok">ذخیره شده</span>{% else %}<span class="chip" data-s="needs_attention">ناقص</span>{% endif %}
+    </div>
+    {% if account and account.token %}<span class="ltr mono text-xs text-3">{{ account.masked }}</span>{% endif %}
+  </div>
+
+  <form class="grid gap-3 md:grid-cols-2" hx-post="{% url 'panel-social-instagram-save' %}" hx-target="#social-instagram" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <div class="md:col-span-2">
+      <label for="ig-token" class="mb-1 block text-xs text-2">توکن دسترسی</label>
+      <input id="ig-token" type="password" name="token" autocomplete="off" class="input input-bordered w-full ltr"
+             placeholder="{% if account and account.token %}{{ account.masked }} (برای تغییر، توکن تازه را بنویس){% else %}EAAB...{% endif %}">
+      <p class="mt-1 text-xs text-3">از داشبورد Meta (بخش Use cases، سپس Instagram و API setup) برای حساب حرفه‌ای خودت بساز؛ مجوزها: <span class="ltr mono">instagram_basic</span> و <span class="ltr mono">instagram_content_publish</span>.</p>
+      {% for e in form.token.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <div>
+      <label for="ig-channel" class="mb-1 block text-xs text-2">شناسه‌ی حساب اینستاگرام (عدد)</label>
+      <input id="ig-channel" name="channel_id" value="{{ form.channel_id.value|default_if_none:'' }}" class="input input-bordered w-full ltr" placeholder="17841400000000000">
+      <p class="mt-1 text-xs text-3">عدد حساب حرفه‌ای، نه نام کاربری (از <span class="ltr mono">GET /me/assigned_instagram_accounts</span> یا <span class="ltr mono">GET /me</span> با همان توکن).</p>
+      {% for e in form.channel_id.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <div>
+      <label for="ig-base" class="mb-1 block text-xs text-2">آدرس پایه API (اختیاری)</label>
+      <input id="ig-base" name="base_url" value="{{ form.base_url.value|default_if_none:'' }}" class="input input-bordered w-full ltr" placeholder="https://graph.facebook.com">
+      <p class="mt-1 text-xs text-3">خالی = <span class="ltr mono">https://graph.facebook.com</span>. برای توکن Instagram Login: <span class="ltr mono">https://graph.instagram.com</span>. اگر پروکسی داری ریشه‌ی آن را بنویس.</p>
+      {% for e in form.base_url.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <p class="md:col-span-2 text-xs text-3">اینستاگرام عکس‌ها را از سرور تو دانلود می‌کند: <span class="ltr mono">PUBLIC_BASE_URL</span> را در <span class="ltr mono">.env</span> بگذار، سرور را از اینترنت قابل دسترس کن و میزبانش را به <span class="ltr mono">DJANGO_ALLOWED_HOSTS</span> هم اضافه کن. خطای <span class="ltr mono">auth</span> یعنی توکن تازه لازم است (تمدید خودکار نداریم).</p>
+    <div class="md:col-span-2">
+      <button class="btn btn-primary btn-sm">ذخیره</button>
+    </div>
+  </form>
+
+  <div class="mt-4 border-t border-base-300 pt-4">
+    <button type="button" class="btn btn-sm" hx-post="{% url 'panel-social-instagram-test' %}" hx-target="#social-instagram" hx-swap="outerHTML" hx-disabled-elt="this"{% if not account or not account.token %} disabled{% endif %}>{% icon "plug" %}تست اتصال</button>
+    {% if result %}
+    <div class="mt-3 rounded-[8px] border border-base-300 p-3 text-sm">
+      {% if result.ok %}
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {% include "panel/_status.html" with s="ok" %}
+          <span class="ltr mono">@{{ result.bot }}</span>
+          <span>{{ result.channel }}</span>
+        </div>
+      {% else %}
+        <div class="text-error">{{ result.fa_error }}</div>
+        {% if result.error %}
+        <details class="mt-1 text-xs text-3">
+          <summary class="cursor-pointer">جزئیات فنی</summary>
+          <div class="ltr mono break-all">{{ result.error }}</div>
+        </details>
+        {% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>

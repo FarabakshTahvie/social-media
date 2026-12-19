@@ -1,0 +1,57 @@
+{% load panel_extras %}
+<div id="social-rubika" class="surface p-4">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2">
+      {% icon "send" "size-5" %}
+      <h2 class="text-base font-semibold">روبیکا</h2>
+      {% if account and account.token and account.channel_id %}<span class="chip" data-s="ok">ذخیره شده</span>{% else %}<span class="chip" data-s="needs_attention">ناقص</span>{% endif %}
+    </div>
+    {% if account and account.token %}<span class="ltr mono text-xs text-3">{{ account.masked }}</span>{% endif %}
+  </div>
+
+  <form class="grid gap-3 md:grid-cols-2" hx-post="{% url 'panel-social-rubika-save' %}" hx-target="#social-rubika" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <div class="md:col-span-2">
+      <label for="rubika-token" class="mb-1 block text-xs text-2">توکن بات (از @BotFather روبیکا)</label>
+      <input id="rubika-token" type="password" name="token" autocomplete="off" class="input input-bordered w-full ltr"
+             placeholder="{% if account and account.token %}{{ account.masked }} (برای تغییر، توکن تازه را بنویس){% else %}توکن بات روبیکا{% endif %}">
+      {% for e in form.token.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <div>
+      <label for="rubika-channel" class="mb-1 block text-xs text-2">شناسه‌ی کانال (chat_id)</label>
+      <input id="rubika-channel" name="channel_id" value="{{ form.channel_id.value|default_if_none:'' }}" class="input input-bordered w-full ltr" placeholder="c0...">
+      {% for e in form.channel_id.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <div>
+      <label for="rubika-base" class="mb-1 block text-xs text-2">آدرس پایه API v3 (اختیاری)</label>
+      <input id="rubika-base" name="base_url" value="{{ form.base_url.value|default_if_none:'' }}" class="input input-bordered w-full ltr" placeholder="https://botapi.rubika.ir/v3">
+      {% for e in form.base_url.errors %}<div class="mt-1 text-xs text-error">{{ e }}</div>{% endfor %}
+    </div>
+    <p class="md:col-span-2 text-xs text-3">بات باید در کانال ادمین باشد. اسلایدها با آپلود دو مرحله‌ای به صورت متوالی ارسال می‌شوند. آدرس خالی = https://botapi.rubika.ir/v3</p>
+    <div class="md:col-span-2">
+      <button class="btn btn-primary btn-sm">ذخیره</button>
+    </div>
+  </form>
+
+  <div class="mt-4 border-t border-base-300 pt-4">
+    <button type="button" class="btn btn-sm" hx-post="{% url 'panel-social-rubika-test' %}" hx-target="#social-rubika" hx-swap="outerHTML" hx-disabled-elt="this"{% if not account or not account.token %} disabled{% endif %}>{% icon "plug" %}تست اتصال</button>
+    {% if result %}
+    <div class="mt-3 rounded-[8px] border border-base-300 p-3 text-sm">
+      {% if result.ok %}
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {% include "panel/_status.html" with s="ok" %}
+          <span class="ltr mono">@{{ result.bot }}</span>
+          <span>{{ result.channel }}</span>
+        </div>
+      {% else %}
+        <div class="text-error">{{ result.fa_error }}</div>
+        {% if result.error %}
+        <details class="mt-1 text-xs text-3">
+          <summary class="cursor-pointer">جزئیات فنی</summary>
+          <div class="ltr mono break-all">{{ result.error }}</div>
+        </details>
+        {% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>

@@ -5,4 +5,4 @@
 <span id="run-status" hx-swap-oob="true">{% include "panel/_status.html" with s=status_key %}</span>
 {% if tree %}{% include "panel/_tree.html" %}{% endif %}
 {% if with_approval %}<div id="approval-slot" class="mt-4" hx-swap-oob="true">{% if approval %}{% include "panel/_approval.html" %}{% endif %}</div>{% endif %}
-{% if with_publish %}<div id="publish-slot" class="mt-4" hx-swap-oob="true">{% if publish %}{% include "panel/_publish_card.html" %}{% endif %}</div>{% endif %}
+{% if with_publish %}<div id="publish-slot" class="mt-4" hx-swap-oob="true">{% if publish_posts %}{% include "panel/_publish_card.html" %}{% endif %}</div>{% endif %}

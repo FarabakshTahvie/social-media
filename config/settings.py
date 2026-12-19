@@ -133,6 +133,7 @@ CACHE_WARN_MIN_TOKENS = env.int("CACHE_WARN_MIN_TOKENS", default=3000)
 TRANSCRIBE_API_TOKEN = env(
     "TRANSCRIBE_API_TOKEN", default=""
 )  # empty = POST /api/transcribe/ does not exist
+PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="").strip().rstrip("/")  # for networks that download pictures (Instagram)
 LAB_PROFILES = ("chat", "vision", "transcript")
 
 # رندر اسلاید: offline | allowlist (پیش‌فرض) | open

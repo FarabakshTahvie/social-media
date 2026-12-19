@@ -204,21 +204,25 @@ def test_tool_pauses_and_only_prepares(env, acc, monkeypatch):
     run = make_run(env)
     fake = FakeTg()
     monkeypatch.setattr(telegram, "call", fake)
-    spec = next(t for t in orchestrate.tools() if t.name == "publish_telegram")
+    spec = next(t for t in orchestrate.tools() if t.name == "publish_social")
     assert spec.pauses
     ctx = Ctx(
         run.id, "orchestrator", Workspace(runner.workspace_root(run.id), SCOPES["orchestrator"]), {}
     )
-    out = spec.fn(ctx, spec.args(slides=["s1", "s2"], caption="متن"))
+    out = spec.fn(
+        ctx, spec.args(slides=["s1", "s2"], posts=[{"platform": "telegram", "caption": "متن"}])
+    )
     assert not out.text.startswith("ERROR") and fake.calls == []
     assert SocialPost.objects.get(run=run).status == "pending"
-    assert spec.fn(ctx, spec.args(slides=["s7"], caption="x")).text.startswith("ERROR:")
+    assert spec.fn(
+        ctx, spec.args(slides=["s7"], posts=[{"platform": "telegram", "caption": "x"}])
+    ).text.startswith("ERROR:")
 
 
 def test_orchestrator_prompt_has_publish_rules_in_both_modes():
     for one_builder in (False, True):
         text = prompts.orchestrator_prompt(one_builder)
-        assert "publish_telegram" in text and "Ask first" in text
+        assert "publish_social" in text and "Ask first" in text
 
 
 # ---------------------------------------------------------------- approve / reject
@@ -302,8 +306,9 @@ def test_run_page_and_flow_show_the_preview_card(owner, env, acc):
     assert f"/publish/{post.id}/approve/" in html
     flow = owner.get(f"/panel/runs/{run.id}/flow/").content.decode()
     assert 'id="publish-slot"' in flow and 'id="publish-card"' in flow
+    sig = publish.card_ctx(run)["publish_sig"]
     publish.reject(post.id, run.id, "")
-    gone = owner.get(f"/panel/runs/{run.id}/flow/", {"pp": "1"}).content.decode()
+    gone = owner.get(f"/panel/runs/{run.id}/flow/", {"pp": sig}).content.decode()
     assert 'id="publish-slot"' in gone and 'id="publish-card"' not in gone
 
 

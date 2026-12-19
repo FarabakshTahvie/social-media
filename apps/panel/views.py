@@ -898,7 +898,7 @@ def _flow_response(request, run, *, force: bool = False):
     ctx["oob"] = True
     # کارت تایید فقط هنگام ورود/خروج از حالت waiting عوض می‌شود تا ویرایش کاربر پاک نشود
     ctx["with_approval"] = force or (q.get("ap") == "1") != bool(ctx.get("approval"))
-    ctx["with_publish"] = force or (q.get("pp") == "1") != bool(ctx.get("publish"))
+    ctx["with_publish"] = force or (q.get("pp") or "") != ctx.get("publish_sig", "")
     return render(request, "panel/_flow_oob.html", ctx)
 
 
@@ -1148,6 +1148,8 @@ def run_chat(request, pk):
                 attachments.append(str(u.pk))
     except (documents.DocumentError, AssetError) as exc:
         return toast(HttpResponse(status=422), str(exc), "error")
+    if note := social_publish.take_report(run.pk, wait_for_all=False):
+        threads.note(run.pk, solo.SOLO_THREAD if run.is_solo else orchestrate.THREAD, note)
     msg = RunMessage.objects.create(run=run, role="user", content=text, attachments=attachments)
     Run.objects.filter(pk=pk).update(busy=True)  # قبل از شروع ترد: ارسال دوباره‌ی همزمان ممکن نیست
     runner.start_chat(run.id, text, user_message_id=msg.pk)

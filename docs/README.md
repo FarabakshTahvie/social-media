@@ -45,6 +45,7 @@
 | ۳۳ | مقاله‌نویس و اندپوینت رونویسی | ایجنت پایدار مقاله‌نویس با پژوهشگر و ایجنت تصویر خودش، ویدیو به‌عنوان اتچمنت، پیش‌نمای مقاله در درخت فایل، `POST /api/transcribe/` با توکن | [phase-33](phases/phase-33-article-writer.md) |
 | ۳۴ | شبکه اجتماعی (تلگرام) و انتشار اسلاید | صفحه‌ی `/panel/social/` (توکن بات، کانال، پروکسی)، ابزار `publish_telegram` که فقط پیش‌نمایش می‌سازد، کارت تایید در روند کار، ارسال با `sendRichMessage` پس از تایید | [phase-34](phases/phase-34-social-telegram.md) |
 | ۳۵ | مشتری‌یاب | کمپین، pipeline (plan/collect/process/enrich/finalize)، Celery تکی با heartbeat، dedupe بدون توکن، صفحه‌ی `/panel/leads/` و CSV | [phase-35](phases/phase-35-leads.md) |
+| ۳۶ | انتشار چندشبکه‌ای و اینستاگرام | ایجنت با `publish_social` برای چند شبکه کارت جدا می‌سازد؛ تایید و ارسال خطی؛ اینستاگرام با آدرس عمومی امضاشده‌ی اسلاید | [phase-36](phases/phase-36.md) |
 | — | معماری ایجنت‌ها | فایل، ویرایش، رندر، جابه‌جایی تصویر | [architecture-agents](architecture-agents.md) |
 
 نحوه‌ی استفاده از اندپوینت رونویسی از پروژه‌ی دیگر روی همین سرور (`TRANSCRIBE_API_TOKEN` در `.env`، تماس هم‌زمان با `timeout` بلند):

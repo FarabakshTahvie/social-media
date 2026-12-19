@@ -9,11 +9,11 @@
     <div class="ws-scrollwrap">
       <div id="flow-scroll" class="ws-scroll">
         <div id="flow-poll" hidden hx-get="{% url 'panel-run-flow' run.pk %}" hx-trigger="every 1s [!document.hidden]" hx-swap="none"
-             hx-vals='js:{v: flowParam("flow", "data-v"), tv: flowParam("tree", "data-tv"), ap: document.getElementById("approval-card") ? "1" : "", pp: document.getElementById("publish-card") ? "1" : ""}'></div>
+             hx-vals='js:{v: flowParam("flow", "data-v"), tv: flowParam("tree", "data-tv"), ap: document.getElementById("approval-card") ? "1" : "", pp: flowParam("publish-card", "data-sig")}'></div>
         <div class="ws-col">
           {% include "panel/_flow.html" %}
           <div id="approval-slot" class="mt-4">{% if approval %}{% include "panel/_approval.html" %}{% endif %}</div>
-          <div id="publish-slot" class="mt-4">{% if publish %}{% include "panel/_publish_card.html" %}{% endif %}</div>
+          <div id="publish-slot" class="mt-4">{% if publish_posts %}{% include "panel/_publish_card.html" %}{% endif %}</div>
         </div>
       </div>
       <button type="button" id="jump-bottom" class="btn btn-circle btn-sm ws-jump" aria-label="رفتن به آخرین رویداد" title="رفتن به آخرین رویداد" hidden>{% icon "arrow-down" %}</button>

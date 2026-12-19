@@ -12,7 +12,7 @@ from django.conf import settings
 
 from apps.llm import router
 from apps.workflows import orchestrator_chat as oc
-from apps.workflows import prompts, runner, skill_runtime, threads
+from apps.workflows import prompts, runner, skill_runtime, threads, tools_social
 from apps.workflows.agent_loop import IMAGES_SOLO, AgentResult, Ctx, ToolOutput, ToolSpec, run_agent
 from apps.workflows.contracts import Canvas, DesignSpec, ScenarioPackage, snap_canvas
 from apps.workflows.events import step
@@ -122,6 +122,7 @@ def solo_tools() -> list[ToolSpec]:
         oc.FIND_IMAGE_TOOL,
         LOOK_TOOL,
         VIEW_TOOL,
+        *tools_social.TOOLS,
     ]
 
 

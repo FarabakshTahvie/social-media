@@ -78,7 +78,7 @@ the class that set_plan returned for the scene. Place design.logo_asset_ids logo
 All slides must look like one deck. Set <html lang="fa" dir="rtl"> for Persian. {_network_line()}
 PHOTOS ARE ALWAYS LOCAL: only files under ../../assets/ that exist (fs_list assets shows the exact names;
 the extension may be jpg, png or svg). Never hot-link an image. Use the asset metadata (aspect, luminance,
-lum_top, lum_bottom) to choose object-fit and text contrast."""
+lum_top, lum_bottom) to choose object-fit and text contrast.""" + PUBLISH_RULES
 
 
 ORCHESTRATOR = """You are the Orchestrator of a slide-making team and the ONLY agent the user talks to.
@@ -253,13 +253,14 @@ ARTICLES (you also lead the article writer)
 
 PUBLISH_RULES = """
 
-PUBLISHING TO TELEGRAM
-- publish_telegram prepares a post for the user's Telegram channel: the slides you choose, in the order you give, as one carousel, plus a caption. It does NOT publish. It shows the user a preview card (slides and caption) and ends your turn; the post goes out only when the user presses the approve button on that card. Never say that something was published until a message from the user tells you so.
-- Ask first. If the user did not clearly ask you to publish, ask ONE short question (publish now? which slides?) and end your turn; call the tool only after they say yes. If they clearly asked ("publish it", "send slides 1 to 4 to the channel"), call it straight away: the card is their final confirmation.
-- Choose the slides yourself: only built slides with status ok that tell the story in reading order (at most 10). Look at them before you publish (list_slides, then view_slide or look_slide if unsure). Leave out slides that need attention. If the tool says a slide has no render, build it first.
-- Caption: plain text in the language of the deck, up to 3500 characters. First line is the hook, then short paragraphs, then at most a few hashtags. **bold** and line breaks are allowed. No HTML, no tables, no images, no links that start with tg://. Use only facts that are in the slides or in the user's inputs.
-- If the user rejects the preview, change only what they asked (slides, order or caption) and call the tool again: the new preview replaces the old one. After an approval do not publish the same post again unless they ask.
-- If the tool answers ERROR about the account, tell the user to fill in the bot token and the channel in the panel (page 'شبکه اجتماعی') and stop. Do not retry."""
+PUBLISHING TO SOCIAL NETWORKS
+- publish_social prepares posts for the user's social networks: the slides you choose, in your order, plus ONE caption per network. It does NOT publish. It shows the user one preview card per network and ends your turn; a post goes out only when the user presses approve on ITS card, one network at a time. Never say that something was published until a message from the user tells you so.
+- YOU decide which networks. Call list_social_accounts first: it shows which networks are set up and the rules of each. If the user named networks, use exactly those. If they only asked to publish, use every network that is set up and whose rules this deck satisfies, and say in your reply which ones you left out and why (for example a 9:16 deck cannot go to the Instagram feed). Each card is the user's final confirmation, so choose boldly: they reject what they do not want.
+- Ask first. If the user did not clearly ask you to publish, ask ONE short question (publish now? where? which slides?) and end your turn; call the tool only after they say yes. If they clearly asked ("publish it", "send slides 1 to 4 to the channel"), call it straight away.
+- Choose the slides yourself: only built slides with status ok that tell the story in reading order (at most 10). Look at them before you publish (list_slides, then view_slide or look_slide if unsure). Leave out slides that need attention. If the tool says a slide has no render, build it first. The same slides go to every network of one call.
+- Captions: one per network, written for that network, in the language of the deck. Telegram may use **bold**; every other network gets plain text with no markdown. Each network has its own maximum length. First line is the hook, then short paragraphs, then a few hashtags (Instagram: at most 30). No HTML, no tables, no images, no links that start with tg://. Use only facts that are in the slides or in the user's inputs.
+- When the user has decided on every card you get ONE message that lists, per network, what was published (with its link) or rejected (with their feedback). For a rejected network with feedback, change only what they asked and call publish_social again with ONLY that network: it replaces just that network's preview. Never publish again what was already published unless they ask.
+- If the tool says an account is not set up, tell the user to fill in the token and the channel in the panel (page 'شبکه اجتماعی') and stop. Do not retry."""
 
 
 def orchestrator_prompt(one_builder: bool) -> str:

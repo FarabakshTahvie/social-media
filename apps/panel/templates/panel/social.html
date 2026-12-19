@@ -3,5 +3,11 @@
 {% block title %}شبکه اجتماعی{% endblock %}
 {% block content %}
 {% include "panel/_page_header.html" with title="شبکه اجتماعی" subtitle="حساب‌هایی که Orchestrator می‌تواند اسلایدها را در آن‌ها منتشر کند؛ هر انتشار اول پیش‌نمایش می‌شود و فقط با تایید شما می‌رود." %}
-{% include "panel/_social_telegram.html" %}
+<div class="space-y-6">
+  {% include "panel/_social_telegram.html" with account=telegram_account form=telegram_form %}
+  {% include "panel/_social_bale.html" with account=bale_account form=bale_form %}
+  {% include "panel/_social_rubika.html" with account=rubika_account form=rubika_form %}
+  {% include "panel/_social_eitaa.html" with account=eitaa_account form=eitaa_form %}
+  {% include "panel/_social_instagram.html" with account=instagram_account form=instagram_form %}
+</div>
 {% endblock %}
