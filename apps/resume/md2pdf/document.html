@@ -50,8 +50,8 @@
     {% endif %}
 
     <div class="cover-footer">
-      <div class="cover-footer-right">{{ company.legal_name }} · شماره ثبت {{ company.registration_no }} · تأسیس {{ company.founded }}</div>
-      <div class="cover-footer-left">{{ company.website }} | {{ company.email }}</div>
+      <div class="cover-footer-right">{{ company.legal_name }}{% if company.registration_no %} · شماره ثبت {{ company.registration_no }}{% endif %}{% if company.founded %} · تأسیس {{ company.founded }}{% endif %}</div>
+      <div class="cover-footer-left">{{ company.website }}{% if company.email %} | {{ company.email }}{% endif %}</div>
     </div>
   </section>
 
@@ -95,8 +95,8 @@
     </div>
 
     <div class="cover-bottom">
-      <div>{{ company.address }}</div>
-      <div class="ltr">{{ company.website }} · {{ company.email }}</div>
+      <div>{% if company.address %}{{ company.address }}{% else %}{{ company.city }}{% endif %}</div>
+      <div class="ltr">{{ company.website }}{% if company.email %} · {{ company.email }}{% endif %}</div>
     </div>
   </section>
 
@@ -141,7 +141,7 @@
 
     <div class="cover-footer">
       <div>{{ company.legal_name }} · {{ company.city }}</div>
-      <div class="ltr">{{ company.website }} | {{ company.email }} | {{ company.phone }}</div>
+      <div class="ltr">{{ company.website }}{% if company.email %} | {{ company.email }}{% endif %} | {{ company.phone }}</div>
     </div>
   </section>
 
@@ -184,8 +184,8 @@
       {% endif %}
 
       <div class="cover-footer">
-        <div>{{ company.legal_name }} · شماره ثبت {{ company.registration_no }}</div>
-        <div class="ltr">{{ company.website }} · {{ company.email }}</div>
+        <div>{{ company.legal_name }}{% if company.registration_no %} · شماره ثبت {{ company.registration_no }}{% endif %}</div>
+        <div class="ltr">{{ company.website }}{% if company.email %} · {{ company.email }}{% endif %}</div>
       </div>
     </div>
     <div class="cover-rail">
@@ -224,7 +224,7 @@
       <div class="split-footer">
         <div>{{ company.legal_name }}</div>
         <div>{{ company.city }} · {{ company.website }}</div>
-        <div>{{ company.email }}</div>
+        {% if company.email %}<div>{{ company.email }}</div>{% endif %}
       </div>
     </div>
 
@@ -251,14 +251,14 @@
       <div>
         <div class="cs-brand">{{ company.legal_name }}</div>
         <div class="cs-meta">
-          {{ company.address }}<br>
-          تلفن: {{ company.phone }} · فکس: {{ company.fax }} · شماره ثبت: {{ company.registration_no }}
+          {% if company.address %}{{ company.address }}<br>{% endif %}
+          دفتر: <span dir="ltr">{{ company.phone }}</span>{% if company.mobile %} · همراه: <span dir="ltr">{{ company.mobile }}</span>{% endif %}{% if company.fax %} · فکس: <span dir="ltr">{{ company.fax }}</span>{% endif %}{% if company.registration_no %} · شماره ثبت: {{ company.registration_no }}{% endif %}{% if company.working_hours %}<br>ساعت کاری: {{ company.working_hours }}{% endif %}
         </div>
       </div>
       <div class="cs-details">
-        <div>{{ company.website }}</div>
-        <div>{{ company.email }}</div>
-        <div>{{ company.linkedin }}</div>
+        {% if company.website %}<div>{{ company.website }}</div>{% endif %}
+        {% if company.email %}<div>{{ company.email }}</div>{% endif %}
+        {% if company.linkedin %}<div>{{ company.linkedin }}</div>{% endif %}
       </div>
     </footer>
   </main>
