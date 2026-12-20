@@ -7,10 +7,17 @@ User=www-data
 Group=www-data
 WorkingDirectory=/var/www/slidegen/app
 StateDirectory=slidegen-celery
-Environment=PLAYWRIGHT_BROWSERS_PATH=/var/www/slidegen/browsers PYTHONUTF8=1
-ExecStart=/var/www/slidegen/app/.venv/bin/celery -A config worker -Q leads -P threads -c 2 -B -l INFO --schedule=/var/lib/slidegen-celery/celerybeat-schedule
+Environment=HOME=/var/www/slidegen PLAYWRIGHT_BROWSERS_PATH=/var/www/slidegen/browsers PYTHONUTF8=1
+ExecStart=/var/www/slidegen/app/.venv/bin/celery -A config worker -Q leads -n leads@%h -P threads -c 2 -B -l INFO --schedule=/var/lib/slidegen-celery/celerybeat-schedule
 Restart=always
 RestartSec=5
+Nice=10
+CPUWeight=50
+OOMScoreAdjust=500
+MemoryHigh=320M
+MemoryMax=450M
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target

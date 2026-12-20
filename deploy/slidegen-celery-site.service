@@ -6,10 +6,17 @@ After=network.target postgresql.service redis-server.service
 User=www-data
 Group=www-data
 WorkingDirectory=/var/www/slidegen/app
-Environment=PLAYWRIGHT_BROWSERS_PATH=/var/www/slidegen/browsers PYTHONUTF8=1
-ExecStart=/var/www/slidegen/app/.venv/bin/celery -A config worker -Q site -n site@%h -P threads -c 2 -l INFO
+Environment=HOME=/var/www/slidegen PLAYWRIGHT_BROWSERS_PATH=/var/www/slidegen/browsers PYTHONUTF8=1
+ExecStart=/var/www/slidegen/app/.venv/bin/celery -A config worker -Q site -n site@%h -P threads -c 1 -l INFO
 Restart=always
 RestartSec=5
+Nice=10
+CPUWeight=50
+OOMScoreAdjust=500
+MemoryHigh=450M
+MemoryMax=600M
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target

@@ -1,9 +1,0 @@
-[Unit]
-Description=Run Slidegen backup nightly at 03:10
-
-[Timer]
-OnCalendar=*-*-* 03:10:00
-Persistent=true
-
-[Install]
-WantedBy=timers.target

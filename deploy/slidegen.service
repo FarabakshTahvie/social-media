@@ -6,12 +6,20 @@ After=network.target postgresql.service redis-server.service
 User=www-data
 Group=www-data
 WorkingDirectory=/var/www/slidegen/app
-Environment=PLAYWRIGHT_BROWSERS_PATH=/var/www/slidegen/browsers PYTHONUTF8=1
-# MUST stay --workers 1: runner._threads and is_orphan live in process memory.
-ExecStart=/var/www/slidegen/app/.venv/bin/gunicorn config.wsgi:application --workers 1 --threads 8 --timeout 330 --graceful-timeout 30 --bind 127.0.0.1:8001
+Environment=HOME=/var/www/slidegen PLAYWRIGHT_BROWSERS_PATH=/var/www/slidegen/browsers PYTHONUTF8=1
+# --workers 1 is mandatory: runner._threads and is_orphan live in process memory.
+# Never set --max-requests (would restart the process and kill active runs).
+ExecStart=/var/www/slidegen/app/.venv/bin/gunicorn config.wsgi:application --workers 1 --threads 6 --timeout 330 --graceful-timeout 30 --bind 127.0.0.1:8001
 Restart=always
 RestartSec=3
 TimeoutStopSec=40
+Nice=10
+CPUWeight=50
+OOMScoreAdjust=500
+MemoryHigh=500M
+MemoryMax=700M
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
