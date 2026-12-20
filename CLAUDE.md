@@ -105,7 +105,7 @@ tests/
 - **۶۰. تایید پیش از ارسال:** هیچ محتوایی بدون تایید کاربر push نمی‌شود: رزومه و لندینگ فقط نسخه‌ی `published`، مقاله فقط با کلیک کاربر روی «انتشار در سایت». ایجنت ابزار انتشار ندارد؛ فقط لینک پیش‌نمایش موقت (`noindex`) مجاز است.
 - **۶۱. لندینگ:** لندینگ مثل رزومه نسخه‌های تغییرناپذیر دارد (`LandingVersion` با قید یک `draft` و یک `published`). `apps/landing/kit.py` و `apps/landing/agent.py:GUIDE` همیشه هم‌خوان‌اند (تست سازگاری). HTML خروجی فقط از `nh3` می‌گذرد.
 - **۶۲. قرارداد sync:** هر تغییر قرارداد API یعنی بالابردن `schema_version` و به‌روزرسانی `docs/CONTENT_SYNC_API.md` در هر دو ریپو.
-- **۶۳. استقرار production:** gunicorn روی سرور فقط با `--workers 1` اجرا می‌شود (چون `runner._threads` و `is_orphan` در حافظه‌ی پروسه‌اند). صف‌های Celery جدا هستند: `leads` (با beat) و `site`.
+- **۶۳. استقرار production:** gunicorn روی سرور فقط با `--workers 1 --threads 6` اجرا می‌شود (چون `runner._threads` و `is_orphan` در حافظه‌ی پروسه‌اند). صف‌های Celery جدا هستند: `leads` (`-P threads -c 2 -B` با beat) و `site` (`-P threads -c 1`).
 - **۶۴. کتابخانه‌ی تصویر مشترک:** رزومه و لندینگ هر دو از `ResumeImage` استفاده می‌کنند و `resume.service.image_usage()` استفاده‌ی هر دو را می‌شمارد.
 
 ## روش کار

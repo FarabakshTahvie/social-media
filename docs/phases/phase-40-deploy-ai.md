@@ -45,16 +45,17 @@
 | D8 | انتقال media | [x] | `media.tar.gz` (`39.24 MB`، `463` فایل با tar PAX پایتون) منتقل و sha256 تطبیق شد (`e542b06c...`)؛ استخراج در `/var/www/slidegen/app/media/` با مالک `www-data`؛ شمارش سرور: `jobs`: 424، `uploads`: 19، `skills`: 20، `resume/images`: 0 (جمع `463`) |
 | D9 | migrate، seed، اصلاح پروفایل رونویسی، چک رمزگشایی، collectstatic، doctor | [x] | `migrate` و `seed_models` (`providers=6 models=10 profiles=17`) OK؛ `transcript` مرتب شد (`whisper-1` اول و کلید `whisper` status=`'ok'`)؛ رمزگشایی `total=8 bad=0`؛ کمپین‌های فعال leads: `0`؛ `collectstatic` OK؛ `doctor` خروج 0 (همه OK)؛ رندر Chromium واقعی با `www-data`: `4863 B` |
 | D10 | سرویس‌های systemd با سقف منابع | [x] | `slidegen` (1 worker / 6 threads, `MemoryHigh=500M/MemoryMax=700M`)، `slidegen-celery` (`leads`, `-c 2 -B`, `320M/450M`)، `slidegen-celery-site` (`site`, `-c 1`, `450M/600M`) — مجموع `MemoryMax = 1750M` (۴۴٫۷٪ از 3915M)؛ هر سه `active` و `celery inspect ping` پاسخ `pong` داد (`leads@`, `site@`) |
-| D11 | nginx و SSL | [ ] | vhost `/etc/nginx/sites-available/slidegen` فعال و `nginx -t && reload` OK (HTTP محلی: `/health/` 200، `/admin/login/` 200، `/panel/` 302، `/static/panel/panel.css` 200). **certbot مسدود به خاطر CDN آروان:** دامنه‌ی `ai.farabakhshtahvieh.com` پشت ابر آروان (`185.143.233.235/234.235`) است و challenge با HTTP 400 رد شد. بعد از خاموش‌کردن ابر (یا DNS-01) دستور certbot باید اجرا شود |
+| D11 | nginx و SSL | [x] | vhost `/etc/nginx/sites-available/slidegen` فعال؛ بعد از خاموش‌کردن ابر آروان (`ai.farabakhshtahvieh.com` ← `87.107.161.116`) گواهی Let's Encrypt صادر شد (`Expiry: 2027-03-20`، `redirect` فعال)؛ `certbot renew --dry-run --cert-name ai.farabakhshtahvieh.com` موفق (`Congratulations, all simulated renewals succeeded`) |
 | D12 | `deploy/update.sh` و آزمایش آن | [x] | بدنه داخل `main()` و بدون backup؛ هر ۳ آزمون روی سرور PASS: رد با ایجنت فعال بدون `FORCE`، رد با تغییر محلی (untracked)، و اجرای موفق تمیز (`health 1/15: HTTP 200`) |
-| D13 | تست دود و مقایسه‌ی با baseline فرابخش | [x] | `/health/` 200، `/admin/login/` 200، `/panel/` 302، `/static/panel/panel.css` 200، `/api/transcribe/` بدون توکن 401 / با توکن بی‌فایل 400؛ رندر Chromium OK (`3400 B`)؛ **baseline فرابخش دقیقاً بی‌تغییر:** `MainPID`ها (`2465944`, `2466062`, `2466060`) و `ActiveEnterTimestamp`ها عیناً ثابت، FB login HTTP 200، Redis db0=9/db1=3/db2=7، گواهی‌های certbot بی‌تغییر؛ diff nginx فقط `nasb` و `slidegen`؛ PG connections `6/100`؛ RAM available `2158 MB` |
-| D14 | پاکسازی، گزارش به کاربر، به‌روزرسانی `STATUS.md` و `deploy/SETUP.md` | [x] | `/tmp/srv_ai` روی سرور و `%TEMP%\srv_ai` روی لوکال حذف شدند؛ `/root/slidegen-deploy-backup/` باقی ماند؛ `deploy/SETUP.md`، `STATUS.md` و همین جدول به‌روز شدند (`CLAUDE.md` توسط گارد محافظ فایل نیاز به تایید دستی کاربر دارد) |
+| D13 | تست دود و مقایسه‌ی با baseline فرابخش | [x] | از داخل و بیرون با HTTPS: `/health/` 200، `/admin/login/` 200، `/panel/` 302، `/static/panel/panel.css` 200، `/api/transcribe/` بدون توکن 401 / با توکن بی‌فایل 400، ریدایرکت HTTP→HTTPS (`301`)؛ رندر Chromium OK (`3400 B`)؛ **baseline فرابخش دقیقاً بی‌تغییر:** `MainPID`ها (`2465944`, `2466062`, `2466060`) و `ActiveEnterTimestamp`ها عیناً ثابت، FB login HTTP 200 (محلی و HTTPS)، Redis db0=9/db1=3/db2=7، گواهی‌های فرابخش و nasb بی‌تغییر؛ diff nginx فقط `nasb` و `slidegen`؛ PG connections `6/100`؛ RAM available `2158 MB` |
+| D14 | پاکسازی، گزارش به کاربر، به‌روزرسانی `STATUS.md` و `deploy/SETUP.md` | [x] | `/tmp/srv_ai` روی سرور و `%TEMP%\srv_ai` روی لوکال حذف شدند؛ `/root/slidegen-deploy-backup/` باقی ماند؛ `deploy/SETUP.md`، `CLAUDE.md` (قاعده‌ی ۶۳)، `STATUS.md` و همین جدول به‌روز شدند |
 
 ### لاگ سشن‌ها
 
 | تاریخ | شناسه‌های کارشده | مانده یا مسدود | commit |
 |---|---|---|---|
 | 2026-12-20 | D0..D10، D12..D14 انجام شدند؛ D11 nginx فعال و certbot آماده | SSL در D11 منتظر خاموش‌کردن ابر آروان برای `ai.farabakhshtahvieh.com` و اجرای certbot (و تنظیم ۲ توکن در `.env` فرابخش) | `36dc536` |
+| 2026-12-20 | D11 (SSL + renew dry-run)، تست دود HTTPS بیرونی، به‌روزرسانی `CLAUDE.md` (قاعده‌ی ۶۳) | فاز ۴۰ کامل شد؛ فقط کارهای دستی کاربر (توکن‌های `.env` فرابخش و تغییر رمز root) | `—` |
 
 ## ۳. تصمیم‌ها (ثابت)
 
