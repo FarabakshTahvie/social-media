@@ -2,7 +2,7 @@
 
 > قانون: هر سشن Claude Code اول `CLAUDE.md` و این فایل را بخواند، و **آخر کار** این فایل را به‌روز و commit کند. چیزی که اینجا نیست، سشن بعدی نمی‌داند.
 
-**آخرین به‌روزرسانی:** 2026-12-20 · **فاز جاری:** ۳۹ (کد هر دو ریپو تمام، فقط INT-1 و INT-2 باز) · **آخرین `make test`:** `491 passed` (روی Postgres 18.6؛ `ruff` OK؛ همه‌ی چک‌های اصلی `doctor` OK)
+**آخرین به‌روزرسانی:** 2026-12-20 · **فاز جاری:** ۴۰ (استقرار AI روی سرور انجام شد؛ فقط SSL در D11 منتظر تنظیم ابر آروان) · **آخرین `make test`:** `490 passed, 1 failed` (`test_setup_ready...` فقط به‌خاطر `FARABAKHSH_*` در `.env` محلی؛ `ruff` OK؛ `doctor` سرور همه‌ی چک‌ها OK)
 
 ## پیشرفت فازها
 | فاز | وضعیت | یادداشت |
@@ -47,6 +47,7 @@
 | ۳۷ | رزومه‌ی شرکت | ⚠ تمام ولی مورد باز دارد | apps/resume (مدل‌ها، service، kit، agent، md2pdf)، صفحه‌ی /panel/resume/ با ۵ قالب و قالب پیش‌فرض، نسخه‌های فقط‌افزودنی و تایید، رزومه‌ساز پایدار، کتابخانه‌ی تصویر، ویرایش دستی، tests/test_resume.py |
 | ۳۸ | بریف اصلاحی رزومه | ⚠ تمام ولی مورد باز دارد | حذف نسخه، تصویر بی‌استفاده و گفتگو، ‏seeded و last_number، starter و latest بدون crash، پیش‌نمایش با عکس صفحه‌ها (pypdfium2)، کارت‌های قالب، PDF فقط دانلود |
 | ۳۹ | اتصال به فرابخش (site sync) | ⚠ تمام ولی مورد باز دارد | FB-1..FB-8 (commit `4280848` روی `feature/content-sync` در FB) و AI-1..AI-8 (apps `sync` و `landing`، sync رزومه/مقاله/لندینگ، `deploy/`، قوانین ۵۹–۶۴، `491 passed`) تکمیل شدند؛ فقط INT-1 (تست سرتاسری با دو سرور و Redis) و INT-2 (rollout دستی) باز است. اندازه‌ی PDF نمونه: `3.92 MB` (۱۲ عکس رنگی ≈ `3.70 MB`؛ صفحه‌ی ۱ WebP برای وب `137.9 KB`). |
+| ۴۰ | استقرار پروژه‌ی AI روی سرور | ⚠ تمام ولی مورد باز دارد | D0..D10 و D12..D14 تمام شدند؛ سرویس‌های `slidegen`/`slidegen-celery`/`slidegen-celery-site` فعال و تست‌های `update.sh` و دود PASS؛ ۵۷ جدول DB و ۴۶۳ فایل media تطبیق دقیق؛ baseline فرابخش بدون تغییر؛ فقط صدور SSL (`certbot`) در D11 به‌خاطر قرارگرفتن `ai.farabakhshtahvieh.com` پشت ابر ArvanCloud منتظر کاربر است. |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -163,6 +164,15 @@
 - (خالی)
 
 ## سشن بعدی از اینجا شروع کند
+فاز ۴۰ (استقرار AI روی سرور `87.107.161.116`، دامنه‌ی `ai.farabakhshtahvieh.com`) به‌جز SSL در D11 کامل شد:
+- `nasb` غیرفعال شد (vhost ۵۰۳، `php8.3-fpm` و `mariadb` متوقف و disable، بکاپ در `/root/slidegen-deploy-backup/nasb/`).
+- `uv 0.14.0`، Python `3.13.18`، ۶۳ بسته‌ی Chromium (با `NEEDRESTART_SUSPEND=1`)، Chromium 159.0.8154.6 از mirror `cdn.npmmirror.com/binaries/playwright`، و swapfile ۲GB نصب شدند.
+- DB `slidegen` (۵۷ جدول، تطبیق دقیق) و ۴۶۳ فایل `media` منتقل و چک رمزگشایی (`total=8, bad=0`) و `doctor` (خروج 0) سبز شدند.
+- سه سرویس systemd فعال‌اند: `slidegen` (`--workers 1 --threads 6`، `MemoryMax=700M`)، `slidegen-celery` (`leads`, `-c 2 -B`، `MemoryMax=450M`)، `slidegen-celery-site` (`site`, `-c 1`، `MemoryMax=600M`). مجموع `MemoryMax = 1750M` (۴۴٫۷٪ RAM).
+- `deploy/update.sh` (داخل `main()`، بدون backup) در هر ۳ حالت (رد با ایجنت فعال، رد با تغییر محلی، اجرای تمیز) PASS شد.
+- baseline فرابخش کاملاً بی‌تغییر تایید شد (`MainPID`: `2465944`, `2466062`, `2466060`، FB login HTTP 200، Redis db0=9/db1=3، certbot فرابخش بی‌تغییر).
+- **مانده (کار کاربر):** (۱) خاموش‌کردن ابر آروان برای `ai.farabakhshtahvieh.com` (یا DNS-01) و اجرای `certbot --nginx -d ai.farabakhshtahvieh.com --non-interactive --agree-tos --no-eff-email -m farabakhshmashhad@gmail.com --redirect` و `certbot renew --dry-run --cert-name ai.farabakhshtahvieh.com`، (۲) قرار دادن توکن‌های D7 در `.env` فرابخش، (۳) تغییر رمز root سرور، (۴) به‌روزرسانی قاعده‌ی ۶۳ در `CLAUDE.md` (`--threads 6` و `-c 2 -B` / `-c 1`).
+
 فاز ۳۹ در سطح کد و تست در هر دو ریپو کامل شد (`AI: 491 passed` روی Postgres 18.6 و `FB: commit 4280848` روی `feature/content-sync`). فقط **INT-1** (اجرای سرتاسری لوکال با دو سرور زنده و Redis) و **INT-2** (چک‌لیست rollout دستی روی سرور) باز مانده است.
 
 یافته‌های فاز ۳۹ (AI-2..AI-8):
