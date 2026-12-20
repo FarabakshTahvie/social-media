@@ -49,13 +49,15 @@
 | D12 | `deploy/update.sh` و آزمایش آن | [x] | بدنه داخل `main()` و بدون backup؛ هر ۳ آزمون روی سرور PASS: رد با ایجنت فعال بدون `FORCE`، رد با تغییر محلی (untracked)، و اجرای موفق تمیز (`health 1/15: HTTP 200`) |
 | D13 | تست دود و مقایسه‌ی با baseline فرابخش | [x] | از داخل و بیرون با HTTPS: `/health/` 200، `/admin/login/` 200، `/panel/` 302، `/static/panel/panel.css` 200، `/api/transcribe/` بدون توکن 401 / با توکن بی‌فایل 400، ریدایرکت HTTP→HTTPS (`301`)؛ رندر Chromium OK (`3400 B`)؛ **baseline فرابخش دقیقاً بی‌تغییر:** `MainPID`ها (`2465944`, `2466062`, `2466060`) و `ActiveEnterTimestamp`ها عیناً ثابت، FB login HTTP 200 (محلی و HTTPS)، Redis db0=9/db1=3/db2=7، گواهی‌های فرابخش و nasb بی‌تغییر؛ diff nginx فقط `nasb` و `slidegen`؛ PG connections `6/100`؛ RAM available `2158 MB` |
 | D14 | پاکسازی، گزارش به کاربر، به‌روزرسانی `STATUS.md` و `deploy/SETUP.md` | [x] | `/tmp/srv_ai` روی سرور و `%TEMP%\srv_ai` روی لوکال حذف شدند؛ `/root/slidegen-deploy-backup/` باقی ماند؛ `deploy/SETUP.md`، `CLAUDE.md` (قاعده‌ی ۶۳)، `STATUS.md` و همین جدول به‌روز شدند |
+| D15 | nginx فرابخش (`farabakhsh-content.conf`) و تست سرتاسری AI↔FB | [x] | snippet `/etc/nginx/snippets/farabakhsh-content.conf` (`^~ /pub/`, `^~ /_pubfile/` internal, `^~ /api/content/` با `client_max_body_size 320m`) + یک خط `include` در بلوک 443 `/etc/nginx/sites-available/farabakhsh`؛ بکاپ در `/root/slidegen-deploy-backup/nginx-farabakhsh-2026-12-20/`؛ `media/public` ساخته شد (`www-data`, `namei -l` OK)؛ `nginx -t && reload` OK؛ تست‌ها: 6a `ping` OK (`schema_version=1`)، 6b آپلود و دریافت `/pub/c4/c414cd0e...png` HTTP 200 با `immutable` و `nosniff`، 6c PUT ۳۰MB ← `400 hash_mismatch`، 6d هردو جفت توکن `EQUAL` و `/api/transcribe/` ← `400`، 6e `farabakhsh-celery-ai` active و صف `ai` آنلاین، 6f هنوز رزومه‌ای sync نشده (`404`، بعد از اولین sync دوباره بررسی شود)؛ `/_pubfile/` از بیرون `404`؛ ۴ سرویس فرابخش دقیقاً برابر baseline (`2613063`, `2613265`, `2613235`, `2613222`) |
 
 ### لاگ سشن‌ها
 
 | تاریخ | شناسه‌های کارشده | مانده یا مسدود | commit |
 |---|---|---|---|
 | 2026-12-20 | D0..D10، D12..D14 انجام شدند؛ D11 nginx فعال و certbot آماده | SSL در D11 منتظر خاموش‌کردن ابر آروان برای `ai.farabakhshtahvieh.com` و اجرای certbot (و تنظیم ۲ توکن در `.env` فرابخش) | `36dc536` |
-| 2026-12-20 | D11 (SSL + renew dry-run)، تست دود HTTPS بیرونی، به‌روزرسانی `CLAUDE.md` (قاعده‌ی ۶۳) | فاز ۴۰ کامل شد؛ فقط کارهای دستی کاربر (توکن‌های `.env` فرابخش و تغییر رمز root) | `—` |
+| 2026-12-20 | D11 (SSL + renew dry-run)، تست دود HTTPS بیرونی، به‌روزرسانی `CLAUDE.md` (قاعده‌ی ۶۳) | فاز ۴۰ کامل شد؛ فقط کارهای دستی کاربر (توکن‌های `.env` فرابخش و تغییر رمز root) | `57556c4` |
+| 2026-12-20 | D15 (snippet nginx فرابخش + تست سرتاسری 6a..6f) | تمام؛ ارسال اولین محتوای منتشرشده از پنل AI و چک دوباره `/resume.pdf` (6f) | `—` |
 
 ## ۳. تصمیم‌ها (ثابت)
 

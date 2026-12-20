@@ -47,7 +47,7 @@
 | ۳۷ | رزومه‌ی شرکت | ⚠ تمام ولی مورد باز دارد | apps/resume (مدل‌ها، service، kit، agent، md2pdf)، صفحه‌ی /panel/resume/ با ۵ قالب و قالب پیش‌فرض، نسخه‌های فقط‌افزودنی و تایید، رزومه‌ساز پایدار، کتابخانه‌ی تصویر، ویرایش دستی، tests/test_resume.py |
 | ۳۸ | بریف اصلاحی رزومه | ⚠ تمام ولی مورد باز دارد | حذف نسخه، تصویر بی‌استفاده و گفتگو، ‏seeded و last_number، starter و latest بدون crash، پیش‌نمایش با عکس صفحه‌ها (pypdfium2)، کارت‌های قالب، PDF فقط دانلود |
 | ۳۹ | اتصال به فرابخش (site sync) | ⚠ تمام ولی مورد باز دارد | FB-1..FB-8 (commit `4280848` روی `feature/content-sync` در FB) و AI-1..AI-8 (apps `sync` و `landing`، sync رزومه/مقاله/لندینگ، `deploy/`، قوانین ۵۹–۶۴، `491 passed`) تکمیل شدند؛ فقط INT-1 (تست سرتاسری با دو سرور و Redis) و INT-2 (rollout دستی) باز است. اندازه‌ی PDF نمونه: `3.92 MB` (۱۲ عکس رنگی ≈ `3.70 MB`؛ صفحه‌ی ۱ WebP برای وب `137.9 KB`). |
-| ۴۰ | استقرار پروژه‌ی AI روی سرور | ☑ تمام | D0..D14 تمام شدند؛ سرویس‌های `slidegen`/`slidegen-celery`/`slidegen-celery-site` فعال، SSL Let's Encrypt معتبر (تا `2027-03-20`، `renew --dry-run` موفق)، تست‌های دود HTTPS از داخل و بیرون و `update.sh` همگی PASS؛ ۵۷ جدول DB و ۴۶۳ فایل media تطبیق دقیق؛ baseline فرابخش بدون تغییر؛ `CLAUDE.md` (قاعده‌ی ۶۳) به‌روز شد. |
+| ۴۰ | استقرار پروژه‌ی AI روی سرور | ☑ تمام | D0..D15 تمام شدند؛ سرویس‌های `slidegen`/`slidegen-celery`/`slidegen-celery-site` فعال، SSL Let's Encrypt معتبر (تا `2027-03-20`، `renew --dry-run` موفق)، snippet nginx فرابخش (`farabakhsh-content.conf`) فعال و تست‌های سرتاسری 6a..6e همگی PASS (6f بعد از اولین sync رزومه چک شود)؛ ۵۷ جدول DB و ۴۶۳ فایل media تطبیق دقیق؛ baseline فرابخش بدون تغییر؛ `CLAUDE.md` (قاعده‌ی ۶۳) به‌روز شد. |
 
 وضعیت‌ها: ☐ شروع‌نشده · ◐ در حال انجام · ☑ تمام (معیار پذیرش سبز) · ⚠ تمام ولی مورد باز دارد.
 
@@ -172,7 +172,8 @@
 - SSL با Let's Encrypt صادر شد (`Expiry: 2027-03-20`، ریدایرکت HTTP→HTTPS فعال، `certbot renew --dry-run` موفق). تست‌های دود HTTPS از داخل و بیرون PASS شدند.
 - `deploy/update.sh` (داخل `main()`، بدون backup) در هر ۳ حالت (رد با ایجنت فعال، رد با تغییر محلی، اجرای تمیز) PASS شد.
 - baseline فرابخش کاملاً بی‌تغییر تایید شد (`MainPID`: `2465944`, `2466062`, `2466060`، FB login HTTP 200، Redis db0=9/db1=3، گواهی‌های certbot فرابخش و nasb بی‌تغییر).
-- **مانده (کار کاربر):** (۱) قرار دادن توکن‌های D7 در `.env` فرابخش، (۲) تغییر رمز root سرور.
+- **D15 (nginx فرابخش):** snippet `/etc/nginx/snippets/farabakhsh-content.conf` اضافه شد (`^~ /pub/`, `^~ /_pubfile/` internal, `^~ /api/content/` با `client_max_body_size 320m`)، پوشه‌ی `media/public` ساخته شد و تست‌های 6a..6e (ping، آپلود و دریافت `/pub/`، سقف حجم ۳۰MB، تساوی هش دو جفت توکن و `/api/transcribe/`، و صف Celery `ai`) PASS شدند (6f منتظر اولین sync رزومه).
+- **مانده (کار کاربر):** (۱) ارسال محتوای منتشرشده (رزومه، مقاله، لندینگ) از پنل AI و بررسی دوباره `/resume.pdf` (6f)، (۲) تغییر رمز root سرور.
 
 فاز ۳۹ در سطح کد و تست در هر دو ریپو کامل شد (`AI: 491 passed` روی Postgres 18.6 و `FB: commit 4280848` روی `feature/content-sync`). فقط **INT-1** (اجرای سرتاسری لوکال با دو سرور زنده و Redis) و **INT-2** (چک‌لیست rollout دستی روی سرور) باز مانده است.
 
