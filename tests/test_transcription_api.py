@@ -154,6 +154,19 @@ def test_adapter_errors_are_normalised_and_never_call_the_api_for_bad_input():
     assert tr.kwargs is None
 
 
+def test_adapter_drops_chat_only_params_like_max_tokens():
+    resp = SimpleNamespace(model_dump=lambda mode="json": VERBOSE)
+    tr = FakeTranscriptions(resp)
+    run(
+        tr,
+        [audio_msg("webm")],
+        {"max_tokens": 8000, "max_completion_tokens": 4000, "top_p": 0.9, "response_format": "json"},
+    )
+    assert tr.kwargs["response_format"] == "json"
+    for bad in ("max_tokens", "max_completion_tokens", "top_p", "top_k"):
+        assert bad not in tr.kwargs
+
+
 def test_generate_model_prefers_json_text():
     class A(BaseModel):
         a: int

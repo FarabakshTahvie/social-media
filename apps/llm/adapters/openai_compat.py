@@ -135,6 +135,10 @@ class OpenAICompatAdapter:
                 f"audio format {audio.fmt!r} is not accepted by the transcriptions endpoint",
             )
         kwargs = {"model": model.model_id, "file": (name, base64.b64decode(audio.b64)), **params}
+        # structured.generate_model sets chat ceiling params (e.g. max_tokens) that
+        # Transcriptions.create() rejects with TypeError.
+        for chat_only in ("max_tokens", "max_completion_tokens", "top_p", "top_k"):
+            kwargs.pop(chat_only, None)
         if audio.language:
             kwargs.setdefault("language", audio.language)  # an explicit param (step/model) wins
         client = self.client(provider, api_key, timeout)
