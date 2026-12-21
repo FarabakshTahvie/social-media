@@ -1,6 +1,9 @@
 """Transcript module: standalone, reusable. Input: audio file OR plain text. Output: TranscriptDoc."""
 
 import base64
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import TypedDict
 
@@ -38,14 +41,47 @@ class TranscriptDoc(BaseModel):
         return "\n".join(s.text for s in self.segments)
 
 
+def _normalize_webm_for_whisper(path: Path) -> tuple[bytes, str]:
+    """Transcode .webm to 16kHz mono WAV when ffmpeg is installed.
+
+    Some Whisper gateways reject browser-recorded WebM files with:
+    "webm duration parsing requires full EBML parser".
+    """
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return path.read_bytes(), "webm"
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+        out_path = Path(tf.name)
+    try:
+        proc = subprocess.run(
+            [ffmpeg, "-y", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000", "-f", "wav", str(out_path)],
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        if proc.returncode == 0 and out_path.exists() and out_path.stat().st_size > 44:
+            return out_path.read_bytes(), "wav"
+        return path.read_bytes(), "webm"
+    except (OSError, subprocess.TimeoutExpired):
+        return path.read_bytes(), "webm"
+    finally:
+        out_path.unlink(missing_ok=True)
+
+
 def transcribe_audio(path: Path, *, run_id=None, language_hint: str = "fa") -> TranscriptDoc:
     path = Path(path)
     fmt = FORMATS.get(path.suffix.lower())
     if not fmt:
         raise ValueError(f"unsupported audio type {path.suffix}; supported: {sorted(FORMATS)}")
-    data = path.read_bytes()
-    if len(data) > MAX_INLINE_BYTES:
+    raw_size = path.stat().st_size
+    if raw_size > MAX_INLINE_BYTES:
         raise ValueError("audio too large for inline upload: split it or add Files API support")
+    if fmt == "webm":
+        data, fmt = _normalize_webm_for_whisper(path)
+        if len(data) > MAX_INLINE_BYTES:
+            data, fmt = path.read_bytes(), "webm"
+    else:
+        data = path.read_bytes()
     msgs = [
         {
             "role": "system",
