@@ -10,6 +10,12 @@ def test_health(client):
     assert r.json() == {"status": "ok"}
 
 
+def test_root_redirects_to_panel(client):
+    r = client.get("/")
+    assert r.status_code == 302
+    assert r.headers["Location"] == "/panel/"
+
+
 def test_static_files_served_in_debug_client(client, settings):
     import sys
 
