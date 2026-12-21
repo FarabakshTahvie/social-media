@@ -95,7 +95,7 @@ def test_playground_all_failed_returns_502(client):
     assert r.status_code == 502 and r.json()["attempts"][0]["skipped"] == "no_usable_key"
 
 
-def test_panel_page_renders_with_cdn_assets():
+def test_panel_page_renders_with_local_assets():
     u = get_user_model().objects.create_user("a2", password="x", is_staff=True)
     from django.test import Client
 
@@ -103,13 +103,15 @@ def test_panel_page_renders_with_cdn_assets():
     c.force_login(u)
     html = c.get("/panel/lab/").content.decode()
     for needle in [
-        "Vazirmatn-font-face.css",
-        "daisyui@",
-        "@tailwindcss/browser@",
-        "marked@",
-        "dompurify@",
-        "highlight.min.js",
+        "panel/vendor/vazirmatn.css",
+        "panel/vendor/daisyui.css",
+        "panel/vendor/tailwindcss-browser.js",
+        "panel/vendor/marked.umd.js",
+        "panel/vendor/purify.min.js",
+        "panel/vendor/highlight.min.js",
+        "panel/vendor/lucide.min.js",
         'dir="rtl"',
     ]:
         assert needle in html
+    assert "cdn.jsdelivr.net" not in html
     assert Client().get("/panel/playground/").status_code == 302  # anonymous -> login

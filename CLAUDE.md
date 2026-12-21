@@ -9,7 +9,7 @@
 
 ## استک
 Python 3.13 · uv · Django 6.1 · DRF · **htmx + django-htmx** (پنل) · LangGraph · PostgreSQL 17 · OpenAI SDK (Claude و DeepSeek، `base_url` را کاربر می‌گذارد) · google-genai (Gemini، AI Studio) · Tavily · Firecrawl · Pillow · Playwright.
-رابط کاربری: Tailwind + daisyUI + فونت وزیرمتن + htmx + marked + DOMPurify + highlight.js، **همه از CDN با نسخه‌ی pin‌شده** (نه self-host).
+رابط کاربری: Tailwind + daisyUI + فونت وزیرمتن + htmx + marked + DOMPurify + highlight.js + lucide، **همه به‌صورت self-hosted** زیر `apps/panel/static/panel/vendor/` (نسخه‌های pin‌شده، بدون CDN خارجی در پنل).
 
 ## دستورها
 ```bash
@@ -60,7 +60,7 @@ tests/
 15. هر قابلیت جدید با تست رفتاری. بدون تست، کار تمام نشده است.
 16. **اسکیل راهنما** فقط با ابزارهای `skill_*` خوانده می‌شود: فقط‌خواندنی، فقط از snapshot همان `Run.skills` و همان ایجنت؛ هیچ فایلی از `scripts/` اجرا یا خوانده نمی‌شود.
 17. **آپلود کاربر** فقط از `store_upload` وارد می‌شود (اعتبارسنجی و بازکدگذاری). بایت آپلود در state گراف، `RunEvent`، `RunMessage` و تاریخچه نمی‌ماند؛ فقط `upload_id` و `asset_id`.
-18. **UI:** بدون ایموجی؛ آیکون فقط با `{% icon %}`؛ رنگ فقط از توکن‌های `panel.css`؛ هر CDN pin‌شده. تست guard فاز ۱۳ سبز بماند.
+18. **UI:** بدون ایموجی؛ آیکون فقط با `{% icon %}`؛ رنگ فقط از توکن‌های `panel.css`؛ همه کتابخانه‌های فرانت‌اند self-hosted زیر `static/panel/vendor/`. تست guard فاز ۱۳ سبز بماند.
 19. **هر پیام خطایی** که ذخیره یا نمایش داده می‌شود از `scrub` می‌گذرد.
 20. **ادامه‌ی گفتگوی قدیمی** (آخرین تماس موفق قدیمی‌تر از `Provider.cache_ttl_seconds` و حجم ≥ `CACHE_WARN_MIN_TOKENS`) فقط با تایید کاربر در مودال؛ تاریخچه‌ی گفتگو append-only است و وسطش چیزی عوض نمی‌شود.
 21. **ورودی‌های کاربر (سند/صوت)** فقط از `store_upload` وارد می‌شوند و متنشان فقط با ابزار `read_document` خوانده می‌شود؛ پژوهش وب فقط با تصمیم Orchestrator و حداکثر ۳ بار در هر نوبت.

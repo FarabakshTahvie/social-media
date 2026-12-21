@@ -13,18 +13,18 @@
       document.documentElement.dataset.theme = "slidegen-" + t;
     })();
   </script>
-  <!-- Every front-end library comes from a CDN (not self-hosted). Versions are pinned. -->
-  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/daisyui@5.8.0/daisyui.css" rel="stylesheet">
-  <link id="hl-light" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/styles/github.min.css" rel="stylesheet">
-  <link id="hl-dark" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/styles/github-dark.min.css" rel="stylesheet" disabled>
+  <!-- Every front-end library is self-hosted under static/panel/vendor/ (pinned versions). -->
+  <link href="{% static 'panel/vendor/vazirmatn.css' %}" rel="stylesheet">
+  <link href="{% static 'panel/vendor/daisyui.css' %}" rel="stylesheet">
+  <link id="hl-light" href="{% static 'panel/vendor/hljs/github.min.css' %}" rel="stylesheet">
+  <link id="hl-dark" href="{% static 'panel/vendor/hljs/github-dark.min.css' %}" rel="stylesheet" disabled>
   <link href="{% static 'panel/panel.css' %}" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
-  <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/marked@18.2.0/lib/marked.umd.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.18/dist/purify.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/lucide@1.88.0/dist/umd/lucide.min.js"></script>
+  <script src="{% static 'panel/vendor/tailwindcss-browser.js' %}"></script>
+  <script src="{% static 'panel/vendor/htmx.min.js' %}"></script>
+  <script src="{% static 'panel/vendor/marked.umd.js' %}"></script>
+  <script src="{% static 'panel/vendor/purify.min.js' %}"></script>
+  <script src="{% static 'panel/vendor/highlight.min.js' %}"></script>
+  <script src="{% static 'panel/vendor/lucide.min.js' %}"></script>
   <style type="text/tailwindcss">@theme { --font-sans: Vazirmatn, ui-sans-serif, system-ui, sans-serif; }</style>
 </head>
 <body class="min-h-screen bg-base-200 text-base-content" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>

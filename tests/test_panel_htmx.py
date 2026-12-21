@@ -26,7 +26,7 @@ def c(settings, tmp_path, monkeypatch):
     return client
 
 
-def test_pages_are_staff_only_and_load_htmx_from_cdn(c):
+def test_pages_are_staff_only_and_load_htmx(c):
     for url in [
         "/panel/",
         "/panel/lab/",
@@ -38,7 +38,7 @@ def test_pages_are_staff_only_and_load_htmx_from_cdn(c):
         assert Client().get(url).status_code == 302
         html = c.get(url).content.decode()
         assert (
-            "htmx.org@2.0.11/dist/htmx.min.js" in html
+            "panel/vendor/htmx.min.js" in html
             and "hx-headers" in html
             and "csrf" in html.lower()
         )

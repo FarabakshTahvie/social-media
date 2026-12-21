@@ -25,11 +25,27 @@ def test_no_emoji_or_arrow_glyphs_in_templates():
     assert not bad, bad
 
 
-def test_cdn_urls_are_pinned_and_icons_loaded():
+def test_vendor_assets_are_self_hosted_and_no_cdn_urls():
     html = Path(TEMPLATES / "panel/base.html").read_text(encoding="utf-8")
-    assert "@latest" not in html and "github-markdown" not in html
-    assert re.search(r"lucide@\d+\.\d+\.\d+/", html), "pin an exact lucide version"
+    assert "http://" not in html and "https://" not in html, "panel base.html must not load external CDNs"
+    assert "github-markdown" not in html
     assert "themes.css" not in html, "themes come from panel.css, not a second stylesheet"
+    for asset in [
+        "panel/vendor/vazirmatn.css",
+        "panel/vendor/daisyui.css",
+        "panel/vendor/hljs/github.min.css",
+        "panel/vendor/hljs/github-dark.min.css",
+        "panel/vendor/tailwindcss-browser.js",
+        "panel/vendor/htmx.min.js",
+        "panel/vendor/marked.umd.js",
+        "panel/vendor/purify.min.js",
+        "panel/vendor/highlight.min.js",
+        "panel/vendor/lucide.min.js",
+    ]:
+        assert asset in html
+        assert finders.find(asset), f"missing static vendor file: {asset}"
+    for weight in ["Thin", "ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black"]:
+        assert finders.find(f"panel/vendor/fonts/webfonts/Vazirmatn-{weight}.woff2")
 
 
 def test_shell_renders_nav_and_theme():
