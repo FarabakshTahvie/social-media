@@ -40,6 +40,7 @@ from apps.services import seed as services_seed
 from apps.services.keytest import test_service_key
 from apps.services.models import ServiceConfig, ServiceKey
 from apps.social import publish as social_publish
+from apps.sync import articles as sync_articles
 from apps.workflows import assets as workflow_assets
 from apps.workflows import (
     documents,
@@ -807,7 +808,8 @@ def tree_version(run) -> str:
     a = Asset.objects.filter(run_id=run.pk).aggregate(n=Count("id"), m=Max("id"))
     rev = FileRevision.objects.filter(run_id=run.pk).aggregate(m=Max("id"))["m"] or 0
     rnd = RunEvent.objects.filter(run_id=run.pk, type="render").aggregate(m=Max("id"))["m"] or 0
-    return f"{a['n']}.{a['m'] or 0}.{rev}.{rnd}.{pngs}.{len(uploads.run_upload_ids(run))}"
+    sig = sync_articles.status_signature(run.pk)
+    return f"{a['n']}.{a['m'] or 0}.{rev}.{rnd}.{pngs}.{len(uploads.run_upload_ids(run))}.{sig}"
 
 
 def _approval_ctx(run) -> dict:

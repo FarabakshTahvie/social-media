@@ -10,7 +10,7 @@
               hx-get="{% url 'panel-article-publish-modal' run_pk %}?path={{ article_path|urlencode }}"
               hx-target="body" hx-swap="beforeend">
         {% icon "globe" "size-3" %}
-        {% if article_site_status == "published" or article_site_status == "outdated" %}به‌روزرسانی / برداشتن{% else %}انتشار در سایت{% endif %}
+        {% if article_site_status == "published" or article_site_status == "outdated" or article_is_live %}به‌روزرسانی / برداشتن{% else %}انتشار در سایت{% endif %}
       </button>
       {% endif %}
       {% if download %}<a class="btn btn-ghost btn-xs btn-square" href="{{ download }}" download title="دانلود" aria-label="دانلود">{% icon "download" %}</a>{% endif %}
