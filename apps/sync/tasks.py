@@ -73,10 +73,12 @@ def run_record(record_id: int) -> str:
         return "skipped"
 
     rec = SyncRecord.objects.get(pk=record_id)
+    # Only this claim may write the outcome: a newer enqueue() must not be overwritten.
+    mine = SyncRecord.objects.filter(pk=record_id, status=SyncRecord.Status.RUNNING, started_at=now)
     try:
         res = _dispatch(rec)
     except Skip as exc:
-        SyncRecord.objects.filter(pk=record_id).update(
+        mine.update(
             status=SyncRecord.Status.IDLE,
             last_error=safe_error(exc)[:500],
             next_attempt_at=None,
@@ -86,7 +88,7 @@ def run_record(record_id: int) -> str:
         attempts = rec.attempts + 1
         fatal = exc.is_fatal
         delay_s = min(30 * (2**attempts), 3600)
-        SyncRecord.objects.filter(pk=record_id).update(
+        mine.update(
             status=SyncRecord.Status.FAILED,
             attempts=attempts,
             fatal=fatal,
@@ -97,7 +99,7 @@ def run_record(record_id: int) -> str:
     except Exception as exc:  # noqa: BLE001
         attempts = rec.attempts + 1
         delay_s = min(30 * (2**attempts), 3600)
-        SyncRecord.objects.filter(pk=record_id).update(
+        mine.update(
             status=SyncRecord.Status.FAILED,
             attempts=attempts,
             fatal=False,
@@ -106,16 +108,21 @@ def run_record(record_id: int) -> str:
         )
         return "failed"
 
-    remote_url = (res or {}).get("url") or rec.remote_url
-    SyncRecord.objects.filter(pk=record_id).update(
+    pushed = {
+        "content_sha": rec.wanted_sha,
+        "pushed_at": timezone.now(),
+        "remote_url": (res or {}).get("url") or rec.remote_url,
+    }
+    done = mine.update(
         status=SyncRecord.Status.DONE,
-        content_sha=rec.wanted_sha,
         fatal=False,
         last_error="",
         next_attempt_at=None,
-        pushed_at=timezone.now(),
-        remote_url=remote_url,
+        **pushed,
     )
+    if not done:
+        # Superseded while sending: this version is live now, the newer one stays queued.
+        SyncRecord.objects.filter(pk=record_id, status=SyncRecord.Status.PENDING).update(**pushed)
     return "done"
 
 
