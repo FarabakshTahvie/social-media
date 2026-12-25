@@ -29,7 +29,7 @@ def run_upload_ids(run) -> list[str]:
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 DOC_EXT = {".txt", ".md", ".pdf", ".docx"}
-VIDEO_EXT = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
+VIDEO_EXT = {".mp4": "video/mp4", ".webm": "video/webm"}
 MAX_IMAGE, MAX_SVG, MAX_DOC = 15 * 1024 * 1024, 5 * 1024 * 1024, 10 * 1024 * 1024
 MAX_VIDEO = 300 * 1024 * 1024
 
@@ -64,7 +64,7 @@ def check_document(ext: str, raw: bytes) -> bytes:
 def _video_head_ok(ext: str, head: bytes) -> bool:
     if ext == ".webm":
         return head.startswith(b"\x1a\x45\xdf\xa3")
-    return head[4:8] in (b"ftyp", b"moov", b"mdat", b"free", b"wide", b"skip")
+    return head[4:8] == b"ftyp"
 
 
 def _store_video(f, name: str, ext: str) -> Upload:
@@ -104,6 +104,8 @@ def _store_video(f, name: str, ext: str) -> Upload:
 def store_upload(f) -> Upload:
     name = Path(f.name).name[:120] or "file"
     ext = Path(name).suffix.lower()
+    if ext == ".mov":
+        raise UploadError("ویدیوی MOV پشتیبانی نمی‌شود؛ آن را به MP4 تبدیل کن و دوباره بارگذاری کن")
     if ext in VIDEO_EXT:
         return _store_video(f, name, ext)
     raw = f.read()
