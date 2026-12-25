@@ -91,6 +91,8 @@ def article_publish_modal(request, pk):
 def article_publish(request, pk):
     run_obj = get_object_or_404(Run, pk=pk)
     rel = (request.POST.get("path") or "").strip()
+    if not (settings.FARABAKHSH_BASE_URL and settings.FARABAKHSH_SYNC_TOKEN):
+        return toast(HttpResponse(status=422), sync_error_fa("config"), "error")
     st = sync_articles.state(run_obj, rel)
     if st["problems"]:
         return toast(
@@ -119,5 +121,6 @@ def article_unpublish(request, pk):
     try:
         article_push.unpublish_article(ext_id)
     except SyncError as exc:
-        return toast(HttpResponse(status=502), sync_error_fa(exc.kind), "error")
+        status = 409 if exc.kind == "busy" else 502
+        return toast(HttpResponse(status=status), sync_error_fa(exc.kind), "error")
     return toast(HttpResponse(status=204), "مقاله از سایت برداشته شد.", "success")
