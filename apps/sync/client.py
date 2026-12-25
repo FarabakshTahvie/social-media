@@ -23,7 +23,7 @@ class MediaItem:
 class SyncError(Exception):
     """Typed sync error.
 
-    kind: config | auth | disabled | validation | missing_media | server | network | timeout | gone
+    kind: config | auth | disabled | validation | missing_media | server | network | timeout | gone | stale | busy
     """
 
     def __init__(self, kind: str, message: str = "", *, status: int | None = None, payload=None):
@@ -36,7 +36,7 @@ class SyncError(Exception):
 
     @property
     def is_fatal(self) -> bool:
-        return self.kind in ("config", "auth", "disabled", "validation", "gone")
+        return self.kind in ("config", "auth", "disabled", "validation", "gone", "stale")
 
 
 class Skip(Exception):
