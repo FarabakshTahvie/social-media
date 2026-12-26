@@ -237,6 +237,7 @@ THE ARTICLE FILE
 </figure>
 
 - A blank line before and after every <figure> block. The cover picture comes first, right after the lead. Use a picture once.
+- Only jpg, png and webp pictures and mp4 and webm videos can be published: never place an SVG logo or a .mov file in an article. Links must be full https:// addresses, never paths to local files.
 - Sources you used appear as normal links in the text or in a list at the end. A tool answer that contains LINT is a list of problems in the file: fix all of them at once.
 
 WHEN YOU ARE DONE

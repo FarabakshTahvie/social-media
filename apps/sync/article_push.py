@@ -17,6 +17,9 @@ def push_article(rec: SyncRecord, *, client: FarabakhshClient | None = None) -> 
     st = sync_articles.state(run_obj, rel)
     if not st["exists"]:
         raise SyncError("gone", "فایل مقاله در فضای کاری پروژه دیگر نیست")
+    # Only the version the user approved may go out (retries and "sync all" included).
+    if st["content_sha"] != rec.wanted_sha:
+        raise SyncError("stale", "مقاله بعد از تأیید تغییر کرده است")
     if st["problems"]:
         raise SyncError("validation", "؛ ".join(st["problems"][:3]))
 
@@ -45,17 +48,43 @@ def push_article(rec: SyncRecord, *, client: FarabakhshClient | None = None) -> 
 
 
 def unpublish_article(ext_id: str, *, client: FarabakhshClient | None = None) -> dict:
+    records = SyncRecord.objects.filter(kind=SyncRecord.Kind.ARTICLE, key=ext_id)
+    previous = records.first()
+    if previous:
+        # Leave the queue first, atomically, so that a queued sync.run can no longer claim it.
+        taken = records.exclude(status=SyncRecord.Status.RUNNING).update(
+            status=SyncRecord.Status.IDLE
+        )
+        if not taken:
+            raise SyncError("busy", "مقاله در حال ارسال است")
+
     own_client = client is None
-    cli = client or FarabakhshClient.from_settings()
+    cli = None
     try:
-        res = cli.post_json(f"articles/{ext_id}/unpublish/", {})
+        cli = client or FarabakhshClient.from_settings()
+        try:
+            res = cli.post_json(f"articles/{ext_id}/unpublish/", {})
+        except SyncError as exc:
+            # "never reached the site" is success; any other 404 means the API itself is off
+            if not (exc.status == 404 and (exc.payload or {}).get("code") == "not_found"):
+                raise
+            res = {}
+    except Exception:
+        if previous:
+            records.filter(status=SyncRecord.Status.IDLE).update(status=previous.status)
+        raise
     finally:
-        if own_client:
+        if own_client and cli is not None:
             cli.close()
-    SyncRecord.objects.filter(kind=SyncRecord.Kind.ARTICLE, key=ext_id).update(
-        status=SyncRecord.Status.IDLE,
+
+    # filter on IDLE: a publish pressed while we were waiting must survive
+    records.filter(status=SyncRecord.Status.IDLE).update(
         fatal=False,
         last_error="",
+        next_attempt_at=None,
+        content_sha="",
+        wanted_sha="",
+        remote_url="",
         meta={"unpublished": True},
     )
     return res

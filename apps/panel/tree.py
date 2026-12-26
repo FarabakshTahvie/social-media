@@ -126,8 +126,8 @@ def build_tree(run: Run) -> dict:
                 if rec.status in (SyncRecord.Status.PENDING, SyncRecord.Status.RUNNING):
                     site_status = "pending"
                 elif rec.status == SyncRecord.Status.DONE:
-                    st_sha = sync_articles.quick_sha(root, rel)
-                    site_status = "published" if rec.content_sha == st_sha else "outdated"
+                    current = sync_articles.content_hash(root, rel)
+                    site_status = "published" if rec.content_sha == current else "outdated"
                 else:
                     site_status = rec.status
             article_items.append(
@@ -313,16 +313,18 @@ def preview_ctx(run: Run, ref: str) -> dict:
 
                 ext_id = sync_articles.external_id(str(run.pk), rel)
                 rec = SyncRecord.objects.filter(kind=SyncRecord.Kind.ARTICLE, key=ext_id).first()
-                if rec and rec.status == SyncRecord.Status.DONE:
-                    out["article_site_status"] = (
-                        "published"
-                        if rec.content_sha == sync_articles.quick_sha(root, rel)
-                        else "outdated"
-                    )
-                elif rec and rec.status in (SyncRecord.Status.PENDING, SyncRecord.Status.RUNNING):
-                    out["article_site_status"] = "pending"
+                known = rec is not None and rec.status != SyncRecord.Status.IDLE
+                if not known:
+                    status = ""
+                elif rec.status == SyncRecord.Status.DONE:
+                    current = sync_articles.content_hash(root, rel)
+                    status = "published" if rec.content_sha == current else "outdated"
+                elif rec.status in (SyncRecord.Status.PENDING, SyncRecord.Status.RUNNING):
+                    status = "pending"
                 else:
-                    out["article_site_status"] = ""
+                    status = rec.status  # failed | disabled
+                out["article_site_status"] = status
+                out["article_is_live"] = bool(known and rec.remote_url)
         else:
             raise PreviewError("type")
         m = SLIDE.match(rel)

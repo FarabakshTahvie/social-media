@@ -6,6 +6,7 @@ from pathlib import Path
 
 DIR = "article"
 IMG_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+PUBLISHABLE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm"}
 MD_IMG = re.compile(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)")
 TAG = re.compile(r"<(img|video|source)\b([^>]*)>", re.I)
 ATTR = re.compile(r"\b(src|poster)\s*=\s*[\"']([^\"']+)[\"']", re.I)
@@ -34,6 +35,7 @@ def lint_article(text: str, known_assets: set[str], root: Path) -> list[str]:
         issues.append("scripts, styles, iframes, embeds and on* handlers are not allowed")
     for ref in dict.fromkeys(refs(text)):
         if ref.startswith("data:"):
+            issues.append("data: URIs are not published; use a local file: ../assets/<file>")
             continue
         if re.match(r"(?i)^(https?:)?//", ref):
             issues.append(
@@ -43,6 +45,11 @@ def lint_article(text: str, known_assets: set[str], root: Path) -> list[str]:
         rel = local(ref)
         if rel is None or not rel.startswith(("assets/", "renders/")):
             issues.append(f"{ref!r}: use ../assets/<file> or ../renders/<deck>/<scene>.png")
+        elif Path(rel).suffix.lower() not in PUBLISHABLE_EXT:
+            issues.append(
+                f"{ref!r}: this format cannot be published (no SVG logos, no .mov); "
+                "use jpg, png, webp, mp4 or webm"
+            )
         elif rel.startswith("assets/") and rel not in known_assets:
             issues.append(f"{ref!r}: no such asset. Known: {sorted(known_assets)[:8]}")
         elif rel.startswith("renders/") and not (root / rel).is_file():
@@ -50,13 +57,25 @@ def lint_article(text: str, known_assets: set[str], root: Path) -> list[str]:
     return issues
 
 
+def _plain(text: str) -> str:
+    """Inline Markdown to plain text (links keep their label, emphasis markers go away)."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    return " ".join(re.sub(r"[*`]|__", "", text).split())
+
+
 def _excerpt(text: str, limit: int = 170) -> str:
-    for block in re.split(r"\n\s*\n", text):
+    body = re.sub(r"(?ms)^(```|~~~).*?^\1[^\n]*$", "", text)  # fenced code
+    body = re.sub(r"(?m)^#{1,6}[ \t].*$", "", body)  # headings, even with no blank line after
+    for block in re.split(r"\n\s*\n", body):
         b = block.strip()
-        if not b or b[0] in "#<!|>-*`" or re.match(r"\d+\.\s", b):
+        if (
+            not b
+            or b[0] in "#<!|>`~"
+            or re.match(r"([-*+]|\d+[.)])\s", b)  # list item (needs the space: '**bold' is a lead)
+            or re.fullmatch(r"([-*_][ \t]*){3,}", b)  # horizontal rule
+        ):
             continue
-        b = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", b)
-        b = " ".join(re.sub(r"[*_`]", "", b).split())
+        b = _plain(b)
         return b if len(b) <= limit else b[: limit - 1].rstrip() + "…"
     return ""
 
@@ -73,10 +92,10 @@ def _cover(root: Path, text: str) -> str:
 def meta(root: Path, rel: str) -> dict:
     """What the panel shows for one article: title, excerpt, cover picture (workspace path) and word count."""
     text = (root / rel).read_text(encoding="utf-8")
-    title = next((m.group(1).strip() for m in re.finditer(r"(?m)^#\s+(.+)$", text)), Path(rel).stem)
+    heading = next((m.group(1) for m in re.finditer(r"(?m)^#\s+(.+)$", text)), "")
     return {
         "path": rel,
-        "title": title,
+        "title": _plain(heading) or Path(rel).stem,
         "excerpt": _excerpt(text),
         "cover": _cover(root, text),
         "words": len(text.split()),
