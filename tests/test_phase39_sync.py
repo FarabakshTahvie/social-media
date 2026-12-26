@@ -245,7 +245,9 @@ class TestArticleSync:
         assert "onerror" not in st["body_html"]
         assert 'src="media/' in st["body_html"]
         assert st["cover"] is not None
-        assert not st["problems"]
+        # Unsendable/stripped inline elements (<iframe src>, <img src="x"> without alt/file, javascript: link) are now reported in problems
+        assert st["problems"]
+        assert any("x" in p for p in st["problems"])
 
 
 @pytest.mark.django_db
